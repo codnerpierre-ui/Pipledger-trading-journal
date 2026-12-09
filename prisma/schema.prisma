@@ -1,0 +1,46 @@
+// PipLedger database schema. Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Direction {
+  LONG
+  SHORT
+}
+
+enum TradeStatus {
+  OPEN
+  CLOSED
+}
+
+model Trade {
+  id          String      @id @default(cuid())
+  pair        String // e.g. "EURUSD"
+  direction   Direction
+  status      TradeStatus @default(OPEN)
+  entryPrice  Float
+  exitPrice   Float?
+  stopLoss    Float?
+  takeProfit  Float?
+  lotSize     Float
+  openedAt    DateTime
+  closedAt    DateTime?
+  pnl         Float? // realised profit/loss in account currency
+  fees        Float       @default(0)
+  setup       String? // strategy or setup name
+  notes       String?
+  // Discipline: did the trade follow the trading plan?
+  followedPlan Boolean?
+  emotion      String? // e.g. "calm", "fomo", "revenge"
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([openedAt])
+  @@index([pair])
+}
