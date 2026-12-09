@@ -31,18 +31,13 @@ model Trade {
   lotSize     Float
   openedAt    DateTime
   closedAt    DateTime?
-  pnl         Float? // realised profit/loss in USD, net of fees
-  pnlPips     Float? // realised profit/loss in pips
-  initialRisk Float? // USD at risk from entry to stop loss, for R-multiples
+  pnl         Float? // realised profit/loss in account currency
   fees        Float       @default(0)
   setup       String? // strategy or setup name
   notes       String?
-  tags        String[]    @default([])
   // Discipline: did the trade follow the trading plan?
   followedPlan Boolean?
   emotion      String? // e.g. "calm", "fomo", "revenge"
-  checklist    Json? // pre-trade checklist answers, { [itemId]: boolean }
-  ruleBreaks   String[] @default([]) // which rules were broken, e.g. "moved-stop"
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 

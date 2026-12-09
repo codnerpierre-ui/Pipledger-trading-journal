@@ -1,4 +1,0 @@
--- AlterTable
-ALTER TABLE "Trade" ADD COLUMN     "initialRisk" DOUBLE PRECISION,
-ADD COLUMN     "pnlPips" DOUBLE PRECISION,
-ADD COLUMN     "tags" TEXT[] DEFAULT ARRAY[]::TEXT[];
