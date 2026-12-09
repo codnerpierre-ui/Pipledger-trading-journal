@@ -1,0 +1,57 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { db } from "@/lib/db";
+import { updateTrade } from "../../actions";
+import { DeleteTradeButton } from "../../delete-button";
+import { TradeForm, type TradeFormValues } from "../../trade-form";
+
+export const metadata: Metadata = { title: "Edit trade · PipLedger" };
+
+export default function EditTradePage({ params }: PageProps<"/trades/[id]/edit">) {
+  return (
+    <main className="mx-auto w-full max-w-3xl px-6 py-12">
+      <h1 className="mb-8 text-2xl font-semibold tracking-tight">Edit trade</h1>
+      <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+        <EditTrade params={params} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function EditTrade({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const t = await db.trade.findUnique({ where: { id } });
+  if (!t) notFound();
+
+  const str = (n: number | null) => (n == null ? "" : String(n));
+  const pipsOnlyPnl = t.pnl == null ? "" : String(t.pnl + t.fees);
+  const initial: TradeFormValues = {
+    pair: t.pair,
+    direction: t.direction,
+    entryPrice: str(t.entryPrice),
+    exitPrice: str(t.exitPrice),
+    stopLoss: str(t.stopLoss),
+    takeProfit: str(t.takeProfit),
+    lotSize: str(t.lotSize),
+    openedAt: t.openedAt.toISOString(),
+    closedAt: t.closedAt?.toISOString() ?? null,
+    fees: t.fees ? String(t.fees) : "",
+    // Only prefill the override when we couldn't have calculated it ourselves.
+    pnl: isUsdPair(t.pair) ? "" : pipsOnlyPnl,
+    setup: t.setup ?? "",
+    tags: t.tags.join(", "),
+    notes: t.notes ?? "",
+  };
+
+  return (
+    <div className="flex flex-col gap-10">
+      <TradeForm action={updateTrade.bind(null, t.id)} initial={initial} submitLabel="Save changes" />
+      <DeleteTradeButton id={t.id} />
+    </div>
+  );
+}
+
+function isUsdPair(pair: string) {
+  return pair.startsWith("USD") || pair.endsWith("USD");
+}
