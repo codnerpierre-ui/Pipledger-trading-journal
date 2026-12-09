@@ -65,6 +65,7 @@ body {
 }
 .pl-nav-links {
   display: flex;
+  min-width: 0;
   gap: 2px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -107,4 +108,34 @@ body {
   .pl-logo-text {
     display: none;
   }
+}
+.pl-nav-pro {
+  margin-left: 6px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #052e16;
+  background: linear-gradient(180deg, #86efac, #22c55e);
+  vertical-align: 1px;
+}
+.pl-nav-avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(135deg, #22c55e, #15803d);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.pl-nav-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }

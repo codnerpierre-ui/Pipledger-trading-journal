@@ -1,0 +1,48 @@
+/** Plans and what Premium unlocks. Pure, so pages and tests share it. */
+
+export const FREE_ACCOUNT_LIMIT = 1;
+
+export const PREMIUM_FEATURES = [
+  "Edge proof: strategy grades, setup distribution and edge score",
+  "Consistency map, streaks, hour-by-day heatmap and commission tracker",
+  "Tilt meter, revenge trades and time between trades",
+  "Trading pulse, behavioral metrics and trade quality",
+  "Account lens for every prop and personal account",
+  "Currency strength, currency index and correlation tools",
+] as const;
+
+export const FREE_FEATURES = [
+  "Unlimited trade log with P&L in pips and dollars",
+  "Performance dashboard: P/L chart, calendar, sessions and days",
+  "Stats, discipline tagging and pre-trade checklist",
+  "Live economic calendar",
+  `${FREE_ACCOUNT_LIMIT} trading account`,
+] as const;
+
+interface PlanUser {
+  email: string;
+  plan: string;
+  subscriptionStatus: string | null;
+}
+
+/** Comma-separated emails in ADMIN_EMAILS get Premium without paying (the owner). */
+export function isAdmin(email: string, adminEmails = process.env.ADMIN_EMAILS ?? ""): boolean {
+  return adminEmails
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(email.toLowerCase());
+}
+
+// past_due keeps access while Stripe retries a failed payment.
+const ACTIVE = new Set(["active", "trialing", "past_due"]);
+
+export function isPremium(user: PlanUser, adminEmails?: string): boolean {
+  if (isAdmin(user.email, adminEmails)) return true;
+  return user.plan === "premium" && ACTIVE.has(user.subscriptionStatus ?? "");
+}
+
+/** Plan to store for a Stripe subscription status. */
+export function planForStatus(status: string | null | undefined): "premium" | "free" {
+  return ACTIVE.has(status ?? "") ? "premium" : "free";
+}

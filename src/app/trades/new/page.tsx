@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
 import { createTrade } from "../actions";
 import { TradeForm, emptyTrade } from "../trade-form";
 
@@ -21,6 +22,7 @@ export default function NewTradePage() {
 // Suggest the accounts you've set up in the Account field.
 async function NewTradeForm() {
   await io();
-  const accounts = await db.account.findMany({ select: { name: true }, orderBy: { name: "asc" } });
+  const user = await requireUser("/trades/new");
+  const accounts = await db.account.findMany({ where: { userId: user.id }, select: { name: true }, orderBy: { name: "asc" } });
   return <TradeForm action={createTrade} initial={emptyTrade} submitLabel="Save trade" accountOptions={accounts.map((a) => a.name)} />;
 }

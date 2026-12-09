@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
 import { updateTrade } from "../../actions";
 import { DeleteTradeButton } from "../../delete-button";
 import { DisciplineTagger } from "@/components/discipline-tagger";
@@ -23,9 +24,10 @@ export default function EditTradePage({ params }: PageProps<"/trades/[id]/edit">
 
 async function EditTrade({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const user = await requireUser(`/trades/${id}/edit`);
   const [t, accounts] = await Promise.all([
-    db.trade.findUnique({ where: { id } }),
-    db.account.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
+    db.trade.findFirst({ where: { id, userId: user.id } }),
+    db.account.findMany({ where: { userId: user.id }, select: { name: true }, orderBy: { name: "asc" } }),
   ]);
   if (!t) notFound();
 

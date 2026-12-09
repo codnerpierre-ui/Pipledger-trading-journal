@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   accountLenses,
@@ -41,12 +42,16 @@ const noopSubscribe = () => () => {};
  * The PipLedger dashboard. Runs in the browser so days and hours are bucketed
  * in the viewer's own time zone; the server renders a skeleton.
  */
-export function Dashboard({ trades, accounts, now: nowIso, actions }: {
+export function Dashboard({ trades, accounts, now: nowIso, actions, premium = true, greeting }: {
   trades: DashTrade[];
   accounts: DashAccount[];
   now: string;
   /** Header buttons (e.g. links), rendered by the server page. */
   actions?: ReactNode;
+  /** Free users see the premium sections blurred, filled with sample data. */
+  premium?: boolean;
+  /** e.g. "Welcome back, Pierre" */
+  greeting?: string;
 }) {
   const isClient = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const [demo, setDemo] = useState(false);
@@ -58,7 +63,7 @@ export function Dashboard({ trades, accounts, now: nowIso, actions }: {
     <div className="pl-dash">
       <header className="pl-dash-head">
         <div>
-          <div className="pl-eyebrow">PipLedger · Trading journal</div>
+          <div className="pl-eyebrow">{greeting ?? "PipLedger · Trading journal"}</div>
           <h1>Dashboard</h1>
           <p className="pl-dash-date" suppressHydrationWarning>
             {isClient ? now.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }) : ""}
@@ -80,13 +85,16 @@ export function Dashboard({ trades, accounts, now: nowIso, actions }: {
         </div>
       )}
 
-      {isClient ? <Panels trades={data} accounts={accts} now={now} key={demo ? "demo" : "live"} /> : <Skeleton />}
+      {isClient ? (
+        <Panels trades={data} accounts={accts} now={now} premium={premium || demo} key={demo ? "demo" : "live"} />
+      ) : (
+        <Skeleton />
+      )}
     </div>
   );
 }
 
-function Panels({ trades, accounts, now }: { trades: DashTrade[]; accounts: DashAccount[]; now: Date }) {
-  const m = useMemo(() => {
+function metrics(trades: DashTrade[], accounts: DashAccount[], now: Date) {
     const grades = strategyGrades(trades);
     const lenses = accountLenses(trades, accounts);
     return {
@@ -112,7 +120,15 @@ function Panels({ trades, accounts, now }: { trades: DashTrade[]; accounts: Dash
       moves: accountMoves(lenses),
       closed: closedByTime(trades).length,
     };
-  }, [trades, accounts, now]);
+}
+
+function Panels({ trades, accounts, now, premium }: { trades: DashTrade[]; accounts: DashAccount[]; now: Date; premium: boolean }) {
+  const real = useMemo(() => metrics(trades, accounts, now), [trades, accounts, now]);
+  // Locked sections show sample data, so a free user sees what Premium looks like without seeing a blank page.
+  const m = useMemo(
+    () => (premium ? real : metrics(demoTrades(now.toISOString()), DEMO_ACCOUNTS, now)),
+    [premium, real, now],
+  );
   const [selected, setSelected] = useState<string | null>(null);
   const lens = m.lenses.find((l) => l.name === selected) ?? m.lenses[0] ?? null;
 
@@ -124,24 +140,25 @@ function Panels({ trades, accounts, now }: { trades: DashTrade[]; accounts: Dash
   return (
     <>
       <Section id="performance" label="Performance evidence"
-        next={m.k.closedTrades ? `Use the calendar to review your red days. MTD ${signed(m.k.mtdPnl)} across ${m.k.closedTrades} closed trades.` : "Log trades to build your performance record."}>
-        <KpiRow k={m.k} equity={m.equity} />
+        next={real.k.closedTrades ? `Use the calendar to review your red days. MTD ${signed(real.k.mtdPnl)} across ${real.k.closedTrades} closed trades.` : "Log trades to build your performance record."}>
+        <KpiRow k={real.k} equity={real.equity} />
         <div className="pl-grid pl-grid-main">
           <PnlCard trades={trades} now={now} />
           <CalendarCard trades={trades} now={now} />
         </div>
         <div className="pl-grid pl-grid-4">
           <Card title="Instruments" info="Net P/L by pair.">
-            <RankList rows={m.pairs.slice(0, 5)} empty="No closed trades yet." />
+            <RankList rows={real.pairs.slice(0, 5)} empty="No closed trades yet." />
           </Card>
           <Card title="Setups" info="Net P/L by setup.">
-            <RankList rows={m.setups.slice(0, 5)} empty="Name your setups when you log trades." />
+            <RankList rows={real.setups.slice(0, 5)} empty="Name your setups when you log trades." />
           </Card>
-          <SessionCard rows={m.sessions} />
-          <WeekdayCard rows={m.weekdays} />
+          <SessionCard rows={real.sessions} />
+          <WeekdayCard rows={real.weekdays} />
         </div>
       </Section>
 
+      <PremiumGate locked={!premium}>
       <Section id="edge" label="Setup / edge proof"
         next={leak ? `Restrict ${leak.key} until it proves itself (${signed(leak.net)}).` : best ? `Size up only on proven setups: ${best.key} is your ${best.grade}.` : "Grade setups by naming them on each trade."}>
         <div className="pl-grid pl-grid-3">
@@ -194,10 +211,31 @@ function Panels({ trades, accounts, now }: { trades: DashTrade[]; accounts: Dash
         </div>
       </Section>
 
+      </PremiumGate>
+
       <footer className="pl-dash-foot">
-        {m.closed} closed trades · win rate {pct(m.k.winRate)} · all figures in USD, net of fees
+        {real.closed} closed trades · win rate {pct(real.k.winRate)} · all figures in USD, net of fees
       </footer>
     </>
+  );
+}
+
+function PremiumGate({ locked, children }: { locked: boolean; children: ReactNode }) {
+  if (!locked) return <>{children}</>;
+  return (
+    <div className="pl-gate">
+      <div className="pl-gate-content" aria-hidden inert>
+        {children}
+      </div>
+      <div className="pl-gate-overlay">
+        <div className="pl-gate-card">
+          <span className="pl-gate-badge">PREMIUM</span>
+          <h3>Unlock your full edge</h3>
+          <p>Strategy grades, edge score, consistency map, tilt meter, revenge tracking, behavior scores and account lens. Below is a preview with sample data.</p>
+          <Link href="/pricing" className="pl-btn pl-btn-primary">See Premium</Link>
+        </div>
+      </div>
+    </div>
   );
 }
 

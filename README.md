@@ -41,7 +41,7 @@ After changing `prisma/schema.prisma`, run `npm run db:migrate` and then
 ## Project layout
 
 ```
-prisma/schema.prisma     Data model (Trade, Account)
+prisma/schema.prisma     Data model (User, Session, Trade, Account)
 prisma/migrations/       SQL migrations
 prisma.config.ts         Prisma CLI config (reads DATABASE_URL from .env)
 src/app/                 Next.js routes
@@ -54,6 +54,15 @@ src/lib/dashboard.ts     Dashboard analytics (pure, tested)
 src/lib/account-form.ts  Validates the account settings form
 src/components/dashboard/ Dashboard panels, charts and styles
 src/app/accounts/        Account settings: add, edit, remove
+src/app/api/auth/        Google sign-in, callback and sign-out
+src/app/api/stripe/      Stripe webhook
+src/app/api/market/      Daily FX rates for the Markets page
+src/app/pricing/         Plans and checkout
+src/app/settings/        Profile, preferences, billing, delete account
+src/app/calendar/        Economic calendar and market sessions
+src/app/markets/         Currency strength, index and correlation (Premium)
+src/lib/auth.ts          Current user, sessions, requireUser / requirePremium
+src/lib/market.ts        Strength, index and correlation math (pure, tested)
 src/generated/prisma/    Generated Prisma client (git-ignored)
 ```
 
@@ -106,6 +115,44 @@ accounts) to link it.
 4. **Discipline tracking**: did each trade follow the plan, emotion tags, rule-break streaks.
 5. **Review**: weekly/monthly reviews, notes, screenshots of setups.
 6. **Later**: CSV import from brokers (e.g. MT4/MT5), accounts and auth, deployment.
+
+## Users, Google sign-in and Premium
+
+- **Sign in** with Google at `/login` (plain OAuth 2.0 + PKCE, no auth library).
+  Sessions are stored in the `Session` table by the SHA-256 of the cookie token.
+  Every trade and account belongs to a user; the first user to sign in claims
+  any trades logged before sign-in existed.
+- **Plans**: Free (trade log, performance dashboard, stats, calendar, 1 account)
+  and Premium (every dashboard panel, Markets tools, unlimited accounts).
+  `src/lib/plan.ts` decides; emails in `ADMIN_EMAILS` always get Premium.
+- **Billing** with Stripe over its REST API: `/pricing` → Checkout, Settings →
+  billing portal, and `/api/stripe/webhook` keeps the plan in sync.
+- **Settings** (`/settings`): profile, risk per trade, the currencies you trade,
+  plan, sign out and delete account.
+- **Calendar** (`/calendar`): TradingView's economic calendar widget filtered to
+  your currencies, plus a live market-sessions clock.
+- **Markets** (`/markets`, Premium): currency strength, currency index and pair
+  correlation from daily ECB reference rates via [Frankfurter](https://frankfurter.dev)
+  (`/api/market/rates`, cached for an hour).
+
+Environment variables are listed in `.env.example`.
+
+### Google sign-in setup
+
+1. [Google Cloud Console](https://console.cloud.google.com) → create a project →
+   **APIs & Services → OAuth consent screen**: External, add your app name and email.
+2. **Credentials → Create credentials → OAuth client ID → Web application**.
+   Authorized redirect URI: `https://<your-site>/api/auth/callback/google`.
+3. Put the client ID and secret in `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
+
+### Stripe setup
+
+1. In Stripe, create a product "PipLedger Premium" with a monthly price; copy its
+   `price_…` id into `STRIPE_PRICE_ID` and your secret key into `STRIPE_SECRET_KEY`.
+2. **Developers → Webhooks → Add endpoint** `https://<your-site>/api/stripe/webhook`
+   with `checkout.session.completed` and `customer.subscription.created`,
+   `.updated`, `.deleted`. Copy the signing secret into `STRIPE_WEBHOOK_SECRET`.
+3. **Settings → Billing → Customer portal**: save the default settings once.
 
 ## Deploying to Vercel
 

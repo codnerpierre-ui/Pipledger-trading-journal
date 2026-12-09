@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAV_LINKS } from "./nav-config";
 
-export function NavLinks() {
+export function NavLinks({ premium }: { premium: boolean }) {
   const path = usePathname();
   const active = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
   return (
@@ -12,6 +12,7 @@ export function NavLinks() {
       {NAV_LINKS.map((l) => (
         <Link key={l.href} href={l.href} aria-current={active(l.href) ? "page" : undefined}>
           {l.label}
+          {"premium" in l && l.premium && !premium && <span className="pl-nav-pro">PRO</span>}
         </Link>
       ))}
     </div>

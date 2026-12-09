@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
 import { accountLenses, UNASSIGNED } from "@/lib/dashboard";
 import { toDashTrade } from "@/lib/dash-trade";
 import { AccountForm, DeleteAccountButton } from "./account-form";
@@ -43,9 +44,10 @@ const signedUsd = (v: number) => `${v > 0 ? "+" : v < 0 ? "-" : ""}${usd(Math.ab
 
 async function AccountList() {
   await io();
+  const user = await requireUser("/accounts");
   const [accounts, trades] = await Promise.all([
-    db.account.findMany({ orderBy: { createdAt: "asc" } }),
-    db.trade.findMany(),
+    db.account.findMany({ where: { userId: user.id }, orderBy: { createdAt: "asc" } }),
+    db.trade.findMany({ where: { userId: user.id } }),
   ]);
   const lenses = accountLenses(trades.map(toDashTrade), accounts);
   const unlinked = lenses.filter((l) => !l.configured && l.name !== UNASSIGNED && l.name !== "All trades");

@@ -21,6 +21,8 @@ enum TradeStatus {
 
 model Trade {
   id          String      @id @default(cuid())
+  userId      String? // owner; null only for trades logged before sign-in existed
+  user        User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
   pair        String // e.g. "EURUSD"
   direction   Direction
   status      TradeStatus @default(OPEN)
@@ -50,16 +52,58 @@ model Trade {
   @@index([openedAt])
   @@index([pair])
   @@index([account])
+  @@index([userId])
 }
 
 // Settings for a trading account (prop challenge, funded, personal…). Trades link by name.
 model Account {
   id              String   @id @default(cuid())
-  name            String   @unique
+  userId          String?
+  user            User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name            String
   kind            String   @default("Personal") // e.g. "Prop challenge", "Funded", "Personal"
   startingBalance Float    @default(0)
   profitTarget    Float? // USD profit needed to pass, if any
   maxDrawdown     Float? // USD drawdown allowed, if any
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+
+  @@unique([userId, name])
+}
+
+// A trader who signs in with Google.
+model User {
+  id                   String    @id @default(cuid())
+  googleId             String    @unique
+  email                String    @unique
+  name                 String?
+  image                String?
+  // Profile settings
+  displayName          String?
+  riskPerTrade         Float? // default risk per trade, % of balance
+  favoriteCurrencies   String[]  @default([]) // e.g. ["USD", "EUR"], filters news and highlights strength
+  // Billing (Stripe)
+  plan                 String    @default("free") // "free" | "premium"
+  stripeCustomerId     String?   @unique
+  stripeSubscriptionId String?   @unique
+  subscriptionStatus   String? // active, trialing, past_due, canceled…
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean   @default(false)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  sessions Session[]
+  trades   Trade[]
+  accounts Account[]
+}
+
+// A signed-in browser. The id is a SHA-256 hash of the cookie token.
+model Session {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }
