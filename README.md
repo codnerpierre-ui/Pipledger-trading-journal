@@ -107,6 +107,14 @@ accounts) to link it.
 5. **Review**: weekly/monthly reviews, notes, screenshots of setups.
 6. **Later**: CSV import from brokers (e.g. MT4/MT5), accounts and auth, deployment.
 
+## Deploying to Vercel
+
+1. Import the GitHub repo at [vercel.com/new](https://vercel.com/new).
+2. In the project's **Storage** tab, add a Neon Postgres database and connect
+   it. Vercel sets `DATABASE_URL` (and `DATABASE_URL_UNPOOLED`) for you.
+3. Redeploy. Vercel runs `npm run vercel-build`, which applies migrations
+   (`prisma migrate deploy`) and then builds, so the database is always up to date.
+
 ## License
 
 [Boost Software License 1.0](LICENSE)
