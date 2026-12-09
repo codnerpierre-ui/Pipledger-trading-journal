@@ -23,7 +23,10 @@ export default function EditTradePage({ params }: PageProps<"/trades/[id]/edit">
 
 async function EditTrade({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const t = await db.trade.findUnique({ where: { id } });
+  const [t, accounts] = await Promise.all([
+    db.trade.findUnique({ where: { id } }),
+    db.account.findMany({ select: { name: true }, orderBy: { name: "asc" } }),
+  ]);
   if (!t) notFound();
 
   const str = (n: number | null) => (n == null ? "" : String(n));
@@ -44,12 +47,13 @@ async function EditTrade({ params }: { params: Promise<{ id: string }> }) {
     setup: t.setup ?? "",
     tags: t.tags.join(", "),
     notes: t.notes ?? "",
+    account: t.account ?? "",
     checklist: t.checklist && typeof t.checklist === "object" && !Array.isArray(t.checklist) ? (t.checklist as ChecklistAnswers) : null,
   };
 
   return (
     <div className="flex flex-col gap-10">
-      <TradeForm action={updateTrade.bind(null, t.id)} initial={initial} submitLabel="Save changes" />
+      <TradeForm action={updateTrade.bind(null, t.id)} initial={initial} submitLabel="Save changes" accountOptions={accounts.map((a) => a.name)} />
       {t.status === "CLOSED" && (
         <section className="flex flex-col gap-3 border-t border-zinc-200 pt-6 dark:border-zinc-800">
           <h2 className="text-sm font-medium">Did you follow your rules on this trade?</h2>

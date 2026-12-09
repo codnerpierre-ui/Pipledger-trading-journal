@@ -41,7 +41,7 @@ After changing `prisma/schema.prisma`, run `npm run db:migrate` and then
 ## Project layout
 
 ```
-prisma/schema.prisma     Data model (Trade)
+prisma/schema.prisma     Data model (Trade, Account)
 prisma/migrations/       SQL migrations
 prisma.config.ts         Prisma CLI config (reads DATABASE_URL from .env)
 src/app/                 Next.js routes
@@ -50,8 +50,41 @@ src/lib/db.ts            Shared Prisma client
 src/lib/pips.ts          Pip size, pip distance, P&L and risk in USD
 src/lib/trade-form.ts    Validates the trade form and computes P&L
 src/lib/trade-sort.ts    Trade list sort options
+src/lib/dashboard.ts     Dashboard analytics (pure, tested)
+src/lib/account-form.ts  Validates the account settings form
+src/components/dashboard/ Dashboard panels, charts and styles
+src/app/accounts/        Account settings: add, edit, remove
 src/generated/prisma/    Generated Prisma client (git-ignored)
 ```
+
+## Dashboard
+
+`/` is the premium dashboard. Every panel is computed from your trades in the
+browser (so days and hours use your own time zone) by pure functions in
+`src/lib/dashboard.ts`, and drawn with hand-built SVG/CSS components in
+`src/components/dashboard/` (no chart library):
+
+- **Performance evidence**: Net P/L, win rate, profit factor, expectancy, max
+  drawdown, trades today; daily P/L bars or equity curve (30D/90D/6M/All);
+  monthly P/L calendar; instruments, setups, best session and weekdays.
+- **Setup / edge proof**: strategy grades (A+ to D) per setup, setup
+  distribution and a 0–100 edge score.
+- **Consistency archive**: a year-long trading consistency map with green-day streaks.
+- **Execution rhythm**: win/loss streaks, weekday × hour heatmap, commission tracker.
+- **Revenge / timing**: tilt meter for today's session, revenge trades
+  (tagged, or opened within 15 minutes of a loss) and time between trades.
+- **Behavior risk**: trading pulse, behavioral scores and trade quality.
+- **Account & costs**: account lens per account, selected account with target
+  and drawdown progress, and suggested next move.
+
+Click **Preview sample data** to see every panel filled with generated trades
+(nothing is saved).
+
+## Accounts
+
+`/accounts` stores each account's starting balance, profit target and max
+drawdown. Type the same account name on a trade (the field suggests your
+accounts) to link it.
 
 ## Trade log
 

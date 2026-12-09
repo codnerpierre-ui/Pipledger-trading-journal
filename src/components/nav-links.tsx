@@ -1,0 +1,19 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { NAV_LINKS } from "./nav-config";
+
+export function NavLinks() {
+  const path = usePathname();
+  const active = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
+  return (
+    <div className="pl-nav-links">
+      {NAV_LINKS.map((l) => (
+        <Link key={l.href} href={l.href} aria-current={active(l.href) ? "page" : undefined}>
+          {l.label}
+        </Link>
+      ))}
+    </div>
+  );
+}

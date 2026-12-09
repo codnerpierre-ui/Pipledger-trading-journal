@@ -1,8 +1,12 @@
 @import "tailwindcss";
 
+/* PipLedger is dark-first: `dark:` utilities follow the .dark class on <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #060709;
+  --foreground: #ededed;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -12,15 +16,95 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+::selection {
+  background: rgba(34, 197, 94, 0.35);
+}
+
+/* Top navigation */
+.pl-nav {
+  font-family: var(--font-geist-sans, ui-sans-serif), system-ui, sans-serif;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(6, 7, 9, 0.72);
+  backdrop-filter: blur(14px) saturate(140%);
+}
+.pl-nav-inner {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: 1480px;
+  height: 58px;
+  margin: 0 auto;
+  padding: 0 28px;
+}
+.pl-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.pl-logo-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(150deg, #4ade80, #15803d);
+  box-shadow: 0 0 22px -4px rgba(34, 197, 94, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  color: #03170b;
+}
+.pl-nav-links {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pl-nav a {
+  text-decoration: none;
+}
+.pl-nav-links a {
+  padding: 7px 12px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  color: #8b919a;
+  white-space: nowrap;
+  transition: color 0.15s, background 0.15s;
+}
+.pl-nav-links a:hover {
+  color: #fff;
+}
+.pl-nav-links a[aria-current="page"] {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.pl-nav-cta {
+  margin-left: auto;
+  flex: none;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #02130a;
+  background: linear-gradient(180deg, #2ad06a, #16a34a);
+  box-shadow: 0 8px 24px -10px rgba(34, 197, 94, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+@media (max-width: 640px) {
+  .pl-nav-inner {
+    padding: 0 14px;
+    gap: 10px;
+  }
+  .pl-logo-text {
+    display: none;
+  }
 }
