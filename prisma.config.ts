@@ -9,6 +9,8 @@ export default defineConfig({
     path: "prisma/migrations",
   },
   datasource: {
-    url: process.env["DATABASE_URL"],
+    // Migrations need a direct connection. Hosts like Neon (via Vercel) give a
+    // pooled DATABASE_URL plus DATABASE_URL_UNPOOLED; use the direct one when set.
+    url: process.env["DATABASE_URL_UNPOOLED"] ?? process.env["DATABASE_URL"],
   },
 });
