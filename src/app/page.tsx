@@ -13,6 +13,9 @@ export default function Home() {
       <Link href="/trades" className="w-fit rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">
         Open trade log
       </Link>
+      <Link href="/stats" className="w-fit text-sm text-emerald-700 hover:underline dark:text-emerald-400">
+        See your stats and discipline
+      </Link>
       <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
         <TradeCount />
       </Suspense>

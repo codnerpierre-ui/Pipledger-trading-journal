@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { updateTrade } from "../../actions";
 import { DeleteTradeButton } from "../../delete-button";
+import { DisciplineTagger } from "@/components/discipline-tagger";
+import type { ChecklistAnswers } from "@/lib/checklist";
 import { TradeForm, type TradeFormValues } from "../../trade-form";
 
 export const metadata: Metadata = { title: "Edit trade · PipLedger" };
@@ -42,11 +44,18 @@ async function EditTrade({ params }: { params: Promise<{ id: string }> }) {
     setup: t.setup ?? "",
     tags: t.tags.join(", "),
     notes: t.notes ?? "",
+    checklist: t.checklist && typeof t.checklist === "object" && !Array.isArray(t.checklist) ? (t.checklist as ChecklistAnswers) : null,
   };
 
   return (
     <div className="flex flex-col gap-10">
       <TradeForm action={updateTrade.bind(null, t.id)} initial={initial} submitLabel="Save changes" />
+      {t.status === "CLOSED" && (
+        <section className="flex flex-col gap-3 border-t border-zinc-200 pt-6 dark:border-zinc-800">
+          <h2 className="text-sm font-medium">Did you follow your rules on this trade?</h2>
+          <DisciplineTagger tradeId={t.id} followedPlan={t.followedPlan} ruleBreaks={t.ruleBreaks} />
+        </section>
+      )}
       <DeleteTradeButton id={t.id} />
     </div>
   );

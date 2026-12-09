@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { db } from "@/lib/db";
 import { nextSortHref, orderBy, parseSort, type SortKey } from "@/lib/trade-sort";
 import { LocalDate } from "./local-date";
+import { reasonLabel } from "@/lib/discipline-form";
 
 export const metadata: Metadata = { title: "Trades · PipLedger" };
 
@@ -15,9 +16,12 @@ export default function TradesPage({ searchParams }: PageProps<"/trades">) {
           <Link href="/" className="text-sm text-zinc-500 hover:underline">PipLedger</Link>
           <h1 className="text-2xl font-semibold tracking-tight">Trades</h1>
         </div>
+        <div className="flex items-center gap-4">
+        <Link href="/stats" className="text-sm text-zinc-600 hover:underline dark:text-zinc-400">Stats</Link>
         <Link href="/trades/new" className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">
           Log a trade
         </Link>
+        </div>
       </div>
       <Suspense fallback={<p className="text-sm text-zinc-500">Loading trades…</p>}>
         <TradeTable searchParams={searchParams} />
@@ -36,6 +40,7 @@ const COLUMNS: { key: SortKey | null; label: string; align?: "right" }[] = [
   { key: "exitPrice", label: "Exit", align: "right" },
   { key: "pnlPips", label: "Pips", align: "right" },
   { key: "pnl", label: "P&L ($)", align: "right" },
+  { key: null, label: "Rules" },
   { key: null, label: "Tags" },
 ];
 
@@ -92,6 +97,13 @@ async function TradeTable({ searchParams }: { searchParams: Promise<Record<strin
               </td>
               <td className={`px-3 py-2 text-right tabular-nums ${tone(t.pnlPips)}`}>{fmt(t.pnlPips, 1)}</td>
               <td className={`px-3 py-2 text-right tabular-nums font-medium ${tone(t.pnl)}`}>{fmt(t.pnl, 2)}</td>
+              <td className="px-3 py-2 text-xs">
+                {t.followedPlan === true && <span className="text-emerald-700 dark:text-emerald-400">Followed</span>}
+                {t.followedPlan === false && (
+                  <span className="text-red-700 dark:text-red-400" title={t.ruleBreaks.map(reasonLabel).join(", ") || undefined}>Broken</span>
+                )}
+                {t.followedPlan == null && <span className="text-zinc-400">—</span>}
+              </td>
               <td className="px-3 py-2">
                 <div className="flex flex-wrap gap-1">
                   {t.tags.map((tag) => (

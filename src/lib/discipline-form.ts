@@ -3,6 +3,22 @@ import { BROKEN_RULE_REASONS, DEFAULT_CHECKLIST, type ChecklistAnswers, type Che
 /** Form field name for a checklist item. */
 export const checklistField = (id: string) => `checklist.${id}`;
 
+/** Hidden field that marks the checklist as filled in, so all-unticked still counts. */
+export const CHECKLIST_RECORDED = "checklistRecorded";
+
+/**
+ * Read the checklist from a trade form: null when the form didn't record one
+ * (no CHECKLIST_RECORDED field and nothing ticked), else the answers.
+ */
+export function parseRecordedChecklist(
+  form: FormData,
+  items: ChecklistItem[] = DEFAULT_CHECKLIST,
+): ChecklistAnswers | null {
+  const answers = parseChecklist(form, items);
+  const recorded = form.get(CHECKLIST_RECORDED) != null || Object.values(answers).some(Boolean);
+  return recorded ? answers : null;
+}
+
 /** Read pre-trade checklist checkboxes ("checklist.<id>") from a form. */
 export function parseChecklist(
   form: FormData,

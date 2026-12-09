@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseChecklist, parseDiscipline } from "./discipline-form";
+import { parseChecklist, parseDiscipline, parseRecordedChecklist } from "./discipline-form";
 
 const fd = (entries: [string, string][]) => {
   const f = new FormData();
@@ -32,5 +32,18 @@ describe("parseDiscipline", () => {
   });
   it("treats blank as untagged", () => {
     expect(parseDiscipline(fd([]))).toEqual({ followedPlan: null, ruleBreaks: [] });
+  });
+});
+
+describe("parseRecordedChecklist", () => {
+  it("is null when the form didn't record a checklist", () => {
+    expect(parseRecordedChecklist(fd([]))).toBeNull();
+  });
+  it("records an all-unticked checklist when marked as recorded", () => {
+    const a = parseRecordedChecklist(fd([["checklistRecorded", "1"]]));
+    expect(a && Object.values(a).every((v) => v === false)).toBe(true);
+  });
+  it("records ticks even without the marker", () => {
+    expect(parseRecordedChecklist(fd([["checklist.stop", "on"]]))?.stop).toBe(true);
   });
 });
