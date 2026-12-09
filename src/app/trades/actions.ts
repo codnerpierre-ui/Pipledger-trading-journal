@@ -33,6 +33,7 @@ export async function createTrade(prev: TradeFormState, formData: FormData): Pro
   await db.trade.create({ data: toDb(parsed.data) });
   revalidatePath("/trades");
   revalidatePath("/stats");
+  revalidatePath("/");
   redirect("/trades");
 }
 
@@ -41,11 +42,13 @@ export async function updateTrade(id: string, prev: TradeFormState, formData: Fo
   if (!parsed.ok) return invalid(prev, formData, parsed.errors);
   await db.trade.update({ where: { id }, data: toDb(parsed.data) });
   revalidatePath("/trades");
+  revalidatePath("/");
   redirect("/trades");
 }
 
 export async function deleteTrade(id: string): Promise<void> {
   await db.trade.deleteMany({ where: { id } });
   revalidatePath("/trades");
+  revalidatePath("/");
   redirect("/trades");
 }

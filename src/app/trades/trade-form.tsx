@@ -22,13 +22,14 @@ export interface TradeFormValues {
   setup: string;
   tags: string;
   notes: string;
+  account: string;
   /** Saved checklist answers; null when this trade has none. */
   checklist: ChecklistAnswers | null;
 }
 
 export const emptyTrade: TradeFormValues = {
   pair: "", direction: "LONG", entryPrice: "", exitPrice: "", stopLoss: "", takeProfit: "",
-  lotSize: "", openedAt: null, closedAt: null, fees: "", pnl: "", setup: "", tags: "", notes: "",
+  lotSize: "", openedAt: null, closedAt: null, fees: "", pnl: "", setup: "", tags: "", notes: "", account: "",
   checklist: {},
 };
 
@@ -78,7 +79,13 @@ function checklistFromValues(values: Record<string, string>, saved: ChecklistAns
   return Object.fromEntries(ticked.map((k) => [k.slice("checklist.".length), true]));
 }
 
-export function TradeForm({ action, initial: saved, submitLabel }: { action: Action; initial: TradeFormValues; submitLabel: string }) {
+export function TradeForm({ action, initial: saved, submitLabel, accountOptions = [] }: {
+  action: Action;
+  initial: TradeFormValues;
+  submitLabel: string;
+  /** Known account names, suggested in the Account field. */
+  accountOptions?: string[];
+}) {
   const [state, formAction, pending] = useActionState(action, {});
   const e = state.errors ?? {};
   // React resets the form after an action runs, so refill it with what was submitted.
@@ -156,6 +163,13 @@ export function TradeForm({ action, initial: saved, submitLabel }: { action: Act
           <input name="tags" placeholder="news, a-plus" defaultValue={initial.tags} className={inputCls(e.tags)} />
         </Field>
       </div>
+
+      <Field label="Account" hint="Optional. Prop challenge, funded or personal account this trade was on." error={e.account}>
+        <input name="account" list="account-options" placeholder="e.g. FTMO 100K" defaultValue={initial.account ?? ""} className={inputCls(e.account)} />
+        <datalist id="account-options">
+          {accountOptions.map((a) => <option key={a} value={a} />)}
+        </datalist>
+      </Field>
 
       <Field label="Notes" error={e.notes}>
         <textarea name="notes" rows={4} defaultValue={initial.notes} className={inputCls(e.notes)} />
