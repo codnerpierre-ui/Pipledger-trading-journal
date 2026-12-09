@@ -45,10 +45,25 @@ prisma/schema.prisma     Data model (Trade)
 prisma/migrations/       SQL migrations
 prisma.config.ts         Prisma CLI config (reads DATABASE_URL from .env)
 src/app/                 Next.js routes
+src/app/trades/          Trade log: list (sortable), new, edit, delete
 src/lib/db.ts            Shared Prisma client
-src/lib/pips.ts          Pip size / pip distance helpers
+src/lib/pips.ts          Pip size, pip distance, P&L and risk in USD
+src/lib/trade-form.ts    Validates the trade form and computes P&L
+src/lib/trade-sort.ts    Trade list sort options
 src/generated/prisma/    Generated Prisma client (git-ignored)
 ```
+
+## Trade log
+
+`/trades` lists every trade; click a column header to sort. Log a trade at
+`/trades/new`, and edit or delete it from its row.
+
+- P&L in pips and USD is calculated when you save a closed trade (one with an
+  exit price). USD values assume a USD account and are exact for pairs that
+  contain USD and for gold/silver. For crosses like EURGBP, type the P&L in.
+- Stored `pnl` is net of fees. `initialRisk` is the USD risk from entry to
+  stop loss, used for R-multiples.
+- Times are entered and shown in your browser's time zone, stored in UTC.
 
 ## Plan
 
