@@ -5,6 +5,8 @@
  * can run on the server, in the browser, or in tests.
  */
 
+import { evaluateChecklist, type ChecklistAnswers } from "./checklist";
+
 export type Direction = "LONG" | "SHORT" | "long" | "short";
 
 /** The fields stats need. A Prisma Trade row satisfies this shape. */
@@ -14,15 +16,17 @@ export interface StatsTrade {
   entryPrice: number;
   exitPrice?: number | null;
   stopLoss?: number | null;
-  /** Realized P&L in account currency. */
+  /** Realized P&L in account currency, already net of fees. */
   pnl?: number | null;
-  /** Fees in account currency, subtracted from pnl. */
-  fees?: number | null;
-  /** Initial risk in account currency. When set, R = net pnl / initialRisk. */
+  /** Initial risk in account currency. When set, R = pnl / initialRisk. */
   initialRisk?: number | null;
   closedAt?: Date | string | null;
   /** True if the trader followed their plan, false if broken, null if not tagged. */
   followedPlan?: boolean | null;
+  /** Broken-rule reasons, e.g. "moved-stop". */
+  ruleBreaks?: string[] | null;
+  /** Pre-trade checklist answers saved with the trade, if any. */
+  checklist?: unknown;
 }
 
 export interface Summary {
@@ -76,6 +80,8 @@ export interface DisciplineBreakdown {
   brokenSummary: Summary;
   /** Net P&L lost (or gained) on trades where rules were broken. */
   costOfBrokenRules: number;
+  /** How often each broken-rule reason was tagged, most common first. */
+  topRuleBreaks: { reason: string; count: number; netPnl: number }[];
 }
 
 const EPSILON = 1e-9;
@@ -116,9 +122,9 @@ export function rMultiple(t: StatsTrade): number | null {
   return reward / risk;
 }
 
-/** Realized P&L net of fees, in account currency; 0 when not recorded. */
+/** Realized P&L (net of fees) in account currency; 0 when not recorded. */
 export function netPnl(t: StatsTrade): number {
-  return (t.pnl ?? 0) - (t.fees ?? 0);
+  return t.pnl ?? 0;
 }
 
 /** Classify a closed trade by P&L, or by R when P&L is missing. */
@@ -208,5 +214,53 @@ export function disciplineBreakdown(trades: StatsTrade[]): DisciplineBreakdown {
     followedSummary: summarize(followed),
     brokenSummary,
     costOfBrokenRules: brokenSummary.netPnl,
+    topRuleBreaks: countRuleBreaks(broken),
+  };
+}
+
+function countRuleBreaks(trades: StatsTrade[]) {
+  const byReason = new Map<string, { reason: string; count: number; netPnl: number }>();
+  for (const t of trades) {
+    for (const reason of new Set(t.ruleBreaks ?? [])) {
+      const row = byReason.get(reason) ?? { reason, count: 0, netPnl: 0 };
+      row.count += 1;
+      if (isClosed(t)) row.netPnl += netPnl(t);
+      byReason.set(reason, row);
+    }
+  }
+  return [...byReason.values()].sort((a, b) => b.count - a.count || a.netPnl - b.netPnl);
+}
+
+export interface ChecklistBreakdown {
+  /** Trades that have checklist answers saved. */
+  recorded: number;
+  passed: number;
+  /** Passed / recorded, 0..1. Null when no trade has a checklist. */
+  passRate: number | null;
+  passedSummary: Summary;
+  skippedSummary: Summary;
+}
+
+function asAnswers(v: unknown): ChecklistAnswers | null {
+  if (v == null || typeof v !== "object" || Array.isArray(v)) return null;
+  return v as ChecklistAnswers;
+}
+
+/** Compare results when every required pre-trade check was ticked against when one was skipped. */
+export function checklistBreakdown(trades: StatsTrade[]): ChecklistBreakdown {
+  const passed: StatsTrade[] = [];
+  const skipped: StatsTrade[] = [];
+  for (const t of trades) {
+    const answers = asAnswers(t.checklist);
+    if (!answers) continue;
+    (evaluateChecklist(answers).passed ? passed : skipped).push(t);
+  }
+  const recorded = passed.length + skipped.length;
+  return {
+    recorded,
+    passed: passed.length,
+    passRate: recorded ? passed.length / recorded : null,
+    passedSummary: summarize(passed),
+    skippedSummary: summarize(skipped),
   };
 }

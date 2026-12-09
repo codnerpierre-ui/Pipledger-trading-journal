@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { disciplineBreakdown, equityCurve, rMultiple, summarize, type StatsTrade } from "./stats";
+import { checklistBreakdown, disciplineBreakdown, equityCurve, rMultiple, summarize, type StatsTrade } from "./stats";
 
 const t = (o: Partial<StatsTrade> & { id: number }): StatsTrade => ({
   direction: "LONG",
@@ -25,7 +25,7 @@ describe("rMultiple", () => {
 const sample: StatsTrade[] = [
   t({ id: 1, pnl: 200, initialRisk: 100, followedPlan: true }),
   t({ id: 2, pnl: -100, initialRisk: 100, followedPlan: true }),
-  t({ id: 3, pnl: -300, initialRisk: 100, followedPlan: false }),
+  t({ id: 3, pnl: -300, initialRisk: 100, followedPlan: false, ruleBreaks: ["moved-stop", "oversized"] }),
   t({ id: 4, pnl: 300, initialRisk: 100 }),
   t({ id: 5, pnl: 0, initialRisk: 100, followedPlan: true }),
   { id: 6, direction: "LONG", entryPrice: 1.1, closedAt: null }, // open
@@ -49,11 +49,6 @@ describe("summarize", () => {
     expect(s.expectancyR).toBeCloseTo(0.2);
     expect(s.avgR).toBeCloseTo(0.2);
   });
-  it("subtracts fees", () => {
-    const f = summarize([t({ id: 1, pnl: 100, fees: 10, initialRisk: 50 })]);
-    expect(f.netPnl).toBe(90);
-    expect(f.expectancyR).toBeCloseTo(1.8);
-  });
   it("handles no trades", () => {
     expect(summarize([])).toMatchObject({ winRate: null, expectancyR: null, netPnl: 0 });
   });
@@ -75,5 +70,23 @@ describe("disciplineBreakdown", () => {
     expect(d).toMatchObject({ tagged: 4, untagged: 2, followed: 3, broken: 1, costOfBrokenRules: -300 });
     expect(d.adherenceRate).toBeCloseTo(0.75);
     expect(d.followedSummary.netPnl).toBe(100);
+    expect(d.topRuleBreaks).toEqual([
+      { reason: "moved-stop", count: 1, netPnl: -300 },
+      { reason: "oversized", count: 1, netPnl: -300 },
+    ]);
+  });
+});
+
+describe("checklistBreakdown", () => {
+  it("splits trades by whether required checks passed", () => {
+    const all = { setup: true, stop: true, risk: true, state: true };
+    const c = checklistBreakdown([
+      t({ id: 1, pnl: 100, checklist: all }),
+      t({ id: 2, pnl: -50, checklist: { setup: true } }),
+      t({ id: 3, pnl: 20 }),
+    ]);
+    expect(c).toMatchObject({ recorded: 2, passed: 1, passRate: 0.5 });
+    expect(c.passedSummary.netPnl).toBe(100);
+    expect(c.skippedSummary.netPnl).toBe(-50);
   });
 });
