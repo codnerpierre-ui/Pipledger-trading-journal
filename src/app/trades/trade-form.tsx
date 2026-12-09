@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
+import { PreTradeChecklist } from "@/components/pre-trade-checklist";
+import type { ChecklistAnswers } from "@/lib/checklist";
+import { CHECKLIST_RECORDED } from "@/lib/discipline-form";
 import type { TradeFormState } from "./actions";
 
 export interface TradeFormValues {
@@ -19,11 +22,14 @@ export interface TradeFormValues {
   setup: string;
   tags: string;
   notes: string;
+  /** Saved checklist answers; null when this trade has none. */
+  checklist: ChecklistAnswers | null;
 }
 
 export const emptyTrade: TradeFormValues = {
   pair: "", direction: "LONG", entryPrice: "", exitPrice: "", stopLoss: "", takeProfit: "",
   lotSize: "", openedAt: null, closedAt: null, fees: "", pnl: "", setup: "", tags: "", notes: "",
+  checklist: {},
 };
 
 type Action = (state: TradeFormState, formData: FormData) => Promise<TradeFormState>;
@@ -65,12 +71,20 @@ function Field({ label, hint, error, children }: { label: string; hint?: string;
   );
 }
 
+// After a validation error, rebuild checklist answers from the submitted "checklist.<id>" fields.
+function checklistFromValues(values: Record<string, string>, saved: ChecklistAnswers | null): ChecklistAnswers | null {
+  const ticked = Object.keys(values).filter((k) => k.startsWith("checklist."));
+  if (!values[CHECKLIST_RECORDED] && ticked.length === 0) return saved;
+  return Object.fromEntries(ticked.map((k) => [k.slice("checklist.".length), true]));
+}
+
 export function TradeForm({ action, initial: saved, submitLabel }: { action: Action; initial: TradeFormValues; submitLabel: string }) {
   const [state, formAction, pending] = useActionState(action, {});
   const e = state.errors ?? {};
   // React resets the form after an action runs, so refill it with what was submitted.
   const initial: TradeFormValues = state.values
-    ? { ...saved, ...state.values, openedAt: state.values.openedAt || null, closedAt: state.values.closedAt || null } as TradeFormValues
+    ? { ...saved, ...state.values, openedAt: state.values.openedAt || null, closedAt: state.values.closedAt || null,
+        checklist: checklistFromValues(state.values, saved.checklist) } as TradeFormValues
     : saved;
 
   // Convert datetime-local values to ISO in the browser before sending.
@@ -82,7 +96,7 @@ export function TradeForm({ action, initial: saved, submitLabel }: { action: Act
     formAction(fd);
   }
 
-  const num = (name: keyof TradeFormValues, label: string, opts: { hint?: string; step?: string } = {}) => (
+  const num = (name: Exclude<keyof TradeFormValues, "checklist">, label: string, opts: { hint?: string; step?: string } = {}) => (
     <Field label={label} hint={opts.hint} error={e[name]}>
       <input name={name} inputMode="decimal" type="number" step={opts.step ?? "any"} defaultValue={initial[name] ?? ""} className={inputCls(e[name])} />
     </Field>
@@ -91,6 +105,18 @@ export function TradeForm({ action, initial: saved, submitLabel }: { action: Act
   return (
     <form key={state.attempt ?? 0} action={submit} className="flex flex-col gap-6">
       {state.message && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{state.message}</p>}
+
+      {initial.checklist ? (
+        <>
+          <input type="hidden" name={CHECKLIST_RECORDED} value="1" />
+          <PreTradeChecklist initial={initial.checklist} />
+        </>
+      ) : (
+        <details className="rounded-lg border border-zinc-200 p-4 text-sm dark:border-zinc-800">
+          <summary className="cursor-pointer text-zinc-600 dark:text-zinc-400">No pre-trade checklist saved for this trade. Add one?</summary>
+          <div className="mt-3"><PreTradeChecklist /></div>
+        </details>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Field label="Pair" error={e.pair}>

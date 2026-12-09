@@ -1,4 +1,6 @@
 // Parses and validates the add/edit trade form. Pure, so it is easy to test.
+import type { ChecklistAnswers } from "./checklist";
+import { parseRecordedChecklist } from "./discipline-form";
 import { computePnl, normalizePair, riskUsd, round, type Direction } from "./pips";
 
 export interface TradeInput {
@@ -19,6 +21,8 @@ export interface TradeInput {
   setup: string | null;
   notes: string | null;
   tags: string[];
+  /** Pre-trade checklist answers; null when not recorded. */
+  checklist: ChecklistAnswers | null;
 }
 
 export type FieldErrors = Partial<Record<string, string>>;
@@ -121,6 +125,7 @@ export function parseTradeForm(fd: FormData): ParseResult {
       setup: text(fd, "setup") || null,
       notes: text(fd, "notes") || null,
       tags: parseTags(text(fd, "tags")),
+      checklist: parseRecordedChecklist(fd),
     },
   };
 }

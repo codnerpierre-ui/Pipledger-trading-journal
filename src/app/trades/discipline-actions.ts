@@ -1,6 +1,6 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { parseDiscipline } from "@/lib/discipline-form";
 
@@ -18,6 +18,7 @@ export async function setTradeDiscipline(
   } catch {
     return { ok: false, error: "Couldn't save the tag. Try again." };
   }
+  revalidatePath("/trades");
   refresh();
   return { ok: true };
 }
