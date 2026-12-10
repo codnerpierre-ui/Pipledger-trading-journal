@@ -308,3 +308,33 @@ export function applyReleases(data: MacroData, events: ReleaseEvent[], now = Dat
   }
   return changed;
 }
+
+/**
+ * SDMX-JSON (OECD's format=jsondata with dimensionAtObservation=AllDimensions):
+ * points per value of one dimension (REF_AREA by default), oldest first.
+ */
+export function parseSdmxJson(json: unknown, groupBy = "REF_AREA"): Map<string, Point[]> {
+  const j = json as {
+    data?: {
+      dataSets?: { observations?: Record<string, (number | string | null)[]> }[];
+      structure?: { dimensions?: { observation?: { id: string; values: { id: string }[] }[] } };
+      structures?: { dimensions?: { observation?: { id: string; values: { id: string }[] }[] } }[];
+    };
+  } | null;
+  const dims = (j?.data?.structure ?? j?.data?.structures?.[0])?.dimensions?.observation ?? [];
+  const obs = j?.data?.dataSets?.[0]?.observations ?? {};
+  const g = dims.findIndex((d) => d.id === groupBy);
+  const t = dims.findIndex((d) => d.id === "TIME_PERIOD");
+  const out = new Map<string, Point[]>();
+  if (g < 0 || t < 0) return out;
+  for (const [key, arr] of Object.entries(obs)) {
+    const idx = key.split(":").map(Number);
+    const area = dims[g].values[idx[g]]?.id;
+    const period = dims[t].values[idx[t]]?.id;
+    const value = Number(arr?.[0]);
+    if (!area || !period || arr?.[0] == null || !Number.isFinite(value)) continue;
+    out.set(area, [...(out.get(area) ?? []), { period, value }]);
+  }
+  for (const pts of out.values()) pts.sort((a, b) => a.period.localeCompare(b.period));
+  return out;
+}

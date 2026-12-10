@@ -10,6 +10,7 @@ import {
   mom,
   parseFredCsv,
   parseSdmxCsv,
+  parseSdmxJson,
   withLatest,
   applyReleases,
   yoy,
@@ -59,26 +60,26 @@ async function oecd(flow: string, dataset: string, keys: string[], areaAt: numbe
   // One SDMX key for all series: each dimension lists its values joined with "+".
   const parts = keys.map((k) => k.split("."));
   const key = parts[0].map((_, i) => [...new Set(parts.map((p) => p[i]))].join("+")).join(".");
-  // The OECD API answers some Accept headers with a 500, so try the format parameter
-  // first, then the SDMX-CSV media type. It can also take a while to answer.
-  const attempts: [string, Record<string, string>][] = [
-    [`format=csvfile`, { "User-Agent": HEADERS["User-Agent"], Accept: "*/*" }],
-    [``, { "User-Agent": HEADERS["User-Agent"], Accept: "application/vnd.sdmx.data+csv;version=1.0.0" }],
+  const [agency, id, version] = flow.split(",");
+  const browser = "Mozilla/5.0 (compatible; PipLedger/1.0; +https://pipledger-trading-journal.vercel.app)";
+  // The OECD API has answered some formats and headers with a 500, so try several,
+  // SDMX-JSON first. It can also take a while to answer.
+  const attempts: { name: string; url: string; headers: Record<string, string>; json: boolean }[] = [
+    { name: "json", url: `https://sdmx.oecd.org/public/rest/data/${flow}/${key}?startPeriod=${startPeriod}&dimensionAtObservation=AllDimensions&format=jsondata`, headers: { "User-Agent": browser, Accept: "application/json" }, json: true },
+    { name: "v2", url: `https://sdmx.oecd.org/public/rest/v2/data/dataflow/${agency}/${id}/${version}/${key}?c[TIME_PERIOD]=ge:${startPeriod}&dimensionAtObservation=AllDimensions&format=jsondata`, headers: { "User-Agent": browser, Accept: "application/json" }, json: true },
+    { name: "csv", url: `https://sdmx.oecd.org/public/rest/data/${flow}/${key}?startPeriod=${startPeriod}&format=csvfile`, headers: { "User-Agent": HEADERS["User-Agent"], Accept: "*/*" }, json: false },
+    { name: "sdmx-csv", url: `https://sdmx.oecd.org/public/rest/data/${flow}/${key}?startPeriod=${startPeriod}`, headers: { "User-Agent": HEADERS["User-Agent"], Accept: "application/vnd.sdmx.data+csv;version=1.0.0" }, json: false },
   ];
   const tried: string[] = [];
-  for (const [qs, headers] of attempts) {
+  for (const a of attempts) {
     try {
-      const res = await fetch(`https://sdmx.oecd.org/public/rest/data/${flow}/${key}?startPeriod=${startPeriod}${qs ? `&${qs}` : ""}`, {
-        headers,
-        signal: AbortSignal.timeout(25_000),
-        cache: "no-store",
-      });
+      const res = await fetch(a.url, { headers: a.headers, signal: AbortSignal.timeout(20_000), cache: "no-store" });
       if (!res.ok) throw new Error(`${res.status}`);
-      const map = parseSdmxCsv(await res.text());
+      const map = a.json ? parseSdmxJson(await res.json()) : parseSdmxCsv(await res.text());
       if (map.size === 0) throw new Error("empty");
       return map;
     } catch (e) {
-      tried.push((e as Error).message.slice(0, 40));
+      tried.push(`${a.name} ${(e as Error).message.slice(0, 30)}`);
     }
   }
   console.error(`OECD ${dataset} failed (${tried.join(", ")}), trying DBnomics`);
@@ -123,6 +124,20 @@ async function eurostat(dataset: string, params: Record<string, string>, since: 
   throw new Error(`Eurostat ${dataset} empty`);
 }
 
+/** One Eurostat series with the geography given (some tables use "EA", the changing composition). */
+async function eurostatGeo(dataset: string, params: Record<string, string>, since: string): Promise<Point[]> {
+  const q = new URLSearchParams({ ...params, sinceTimePeriod: since, lang: "EN" });
+  const res = await fetch(`https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/${dataset}?${q}`, {
+    headers: { ...HEADERS, Accept: "application/json" },
+    signal: AbortSignal.timeout(15_000),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Eurostat ${dataset} ${res.status}`);
+  const pts = parseEurostat(await res.json());
+  if (!pts.length) throw new Error(`Eurostat ${dataset} empty`);
+  return pts;
+}
+
 /** UK Office for National Statistics time series (JSON, no key). */
 async function ons(path: string, freq: "months" | "quarters", since: string): Promise<Point[]> {
   const res = await fetch(`https://www.ons.gov.uk/${path}/data`, { headers: { ...HEADERS, Accept: "application/json" }, signal: AbortSignal.timeout(15_000), cache: "no-store" });
@@ -164,7 +179,7 @@ async function fred(id: string, from: string): Promise<Point[]> {
 export async function macroData(): Promise<{ data: MacroData; sources: { name: string; ok: boolean }[]; errors: Record<string, string>; fresh: string[] }> {
   const start = since(30);
   const calendar = safe("Economic calendar", loadCalendar());
-  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usUnemp, usGdp, usRate, euUnemp, euGdp, ukUnemp, ukGdp, ca, auUnemp] = await Promise.all([
+  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usUnemp, usGdp, usRate, euUnemp, euHicp, euGdp, ukUnemp, ukGdp, ca, auUnemp] = await Promise.all([
     safe("BIS policy rates", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/M.${bisAreas}/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
     safe("BIS policy rates (daily)", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${bisAreas}/all?lastNObservations=1&format=csv`).then(parseSdmxCsv)),
     safe("BIS CPI", text(`https://stats.bis.org/api/v1/data/WS_LONG_CPI/M.${bisAreas}.771/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
@@ -186,6 +201,8 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
     safe("FRED GDP", fred("A191RL1Q225SBEA", `${Number(start.slice(0, 4)) - 1}-01-01`)),
     safe("FRED fed funds target", fred("DFEDTARU", `${start}-01`)),
     safe("Eurostat unemployment", eurostat("une_rt_m", { s_adj: "SA", age: "TOTAL", sex: "T", unit: "PC_ACT" }, start)),
+    // HICP annual rate for the euro area, including the flash estimate (prc_hicp_manr was discontinued).
+    safe("Eurostat HICP", eurostatGeo("prc_hicp_minr", { unit: "RCH_A", coicop18: "TOTAL", geo: "EA" }, start)),
     safe("Eurostat GDP", eurostat("namq_10_gdp", { unit: "CLV_PCH_PRE", s_adj: "SCA", na_item: "B1GQ" }, `${Number(start.slice(0, 4)) - 1}-Q1`)),
     safe("ONS unemployment", ons("employmentandlabourmarket/peoplenotinwork/unemployment/timeseries/mgsx/lms", "months", start)),
     // The first-estimate release (pn2) comes out about six weeks before the full national accounts (qna).
@@ -219,6 +236,7 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
   // Euro area: Eurostat publishes sooner than the OECD sets.
   put("EUR", "unemployment", euUnemp ?? undefined, "Eurostat");
   put("EUR", "gdp", euGdp?.slice(-12), "Eurostat");
+  put("EUR", "cpi", euHicp?.slice(-25), "Eurostat HICP (latest month is the flash estimate)");
   // US: FRED is quicker than the international sets.
   // Fed funds: the upper bound of the target range (how traders quote it), month-end values plus today's.
   if (usRate?.length) {
@@ -242,7 +260,7 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
   const sources = [
     { name: "BIS", ok: Boolean(rateM || cpi) },
     { name: "OECD", ok: Boolean(unemp || unempQ || gdp) },
-    { name: "Eurostat", ok: Boolean(euUnemp || euGdp) },
+    { name: "Eurostat", ok: Boolean(euUnemp || euGdp || euHicp) },
     { name: "ONS", ok: Boolean(ukUnemp || ukGdp) },
     { name: "StatCan", ok: Boolean(ca) },
     { name: "ABS", ok: Boolean(auUnemp) },
