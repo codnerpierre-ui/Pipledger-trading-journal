@@ -148,7 +148,10 @@ accounts) to link it.
 - **Seasonality** (`/seasonality`, Premium): Seasonax-style seasonal chart for
   the 28 major crosses since 1999 (ECB rates), drag to test any window (hit rate,
   average, per-year returns), monthly returns heatmap and upcoming patterns.
-- **Retail sentiment** (`/sentiment`, Premium): Myfxbook Community Outlook
+- **Retail sentiment** (`/sentiment`, Premium): Dukascopy's free SWFX
+  Sentiment Index widget (no key; embedded in a sandboxed frame), current and
+  history, traders vs banks. Myfxbook's Community Outlook shows underneath only
+  if `MYFXBOOK_EMAIL`/`MYFXBOOK_PASSWORD` are set. Previously: Myfxbook Community Outlook
   (`MYFXBOOK_EMAIL` / `MYFXBOOK_PASSWORD`), long/short split per symbol with
   contrarian reads.
 - **Live squawk** (top of `/news`): FinancialJuice and InvestingLive wire,
@@ -163,7 +166,11 @@ accounts) to link it.
 - **News** (`/news`): headlines from InvestingLive, FXStreet, the Fed, ECB and
   Bank of England, and ING THINK research (`/api/news`, RSS, cached 3 minutes).
   Filter by type and currency; headlines link to the source.
-- **Fed watch** (`/fedwatch`, Premium): CME FedWatch End-of-Day API (needs
+- **Fed watch** (`/fedwatch`, Premium): free by default, computed from CBOT
+  30-Day Fed Funds futures (Yahoo, `ZQ{month}{yy}.CBT`) with CME's FedWatch
+  method and the target range from the New York Fed Markets API; FOMC dates in
+  `src/lib/fedwatch-free.ts` (update when the Fed publishes a new year). Uses
+  the CME FedWatch End-of-Day API instead when keys are set (needs
   `CME_API_ID` / `CME_API_SECRET`) → cut/hold/hike odds, target-range
   probabilities, meeting path and how the odds moved over 30 days.
 - **Markets** (`/markets`, Premium): currency strength, currency index and pair

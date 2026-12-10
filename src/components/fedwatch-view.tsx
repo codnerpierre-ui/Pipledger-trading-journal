@@ -12,6 +12,8 @@ export interface FedWatchViewData {
   forecasts: Forecast[];
   history: Forecast[];
   fetchedAt: string;
+  /** "cme": CME FedWatch API. "futures": computed here from fed funds futures (free). */
+  source?: "cme" | "futures";
 }
 
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
@@ -119,8 +121,20 @@ export function FedWatchView({ data, now }: { data: FedWatchViewData; now: strin
       </div>
 
       <p className="pl-fw-source">
-        Source: CME FedWatch (CME Group), end-of-day data as of {fmtDate(next.reportingDt)}. Probabilities are implied by 30-Day Fed Funds futures and are not a forecast or investment advice.{" "}
-        <a href="https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html" target="_blank" rel="noopener noreferrer">Open the CME FedWatch Tool</a>
+        {data.source === "futures" ? (
+          <>
+            Source: computed by PipLedger from CBOT 30-Day Fed Funds futures (Yahoo Finance, delayed ~10 min) with CME&apos;s FedWatch method; target range from the{" "}
+            <a href="https://www.newyorkfed.org/markets/reference-rates/effr" target="_blank" rel="noopener noreferrer">New York Fed</a>. Updated {new Date(data.fetchedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}. Can differ slightly from CME&apos;s own numbers. Not a forecast or investment advice. Compare:{" "}
+            <a href="https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html" target="_blank" rel="noopener noreferrer">CME FedWatch</a>
+            {" · "}
+            <a href="https://rateprobability.com/fed" target="_blank" rel="noopener noreferrer">RateProbability</a>
+          </>
+        ) : (
+          <>
+            Source: CME FedWatch (CME Group), end-of-day data as of {fmtDate(next.reportingDt)}. Probabilities are implied by 30-Day Fed Funds futures and are not a forecast or investment advice.{" "}
+            <a href="https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html" target="_blank" rel="noopener noreferrer">Open the CME FedWatch Tool</a>
+          </>
+        )}
       </p>
     </>
   );
