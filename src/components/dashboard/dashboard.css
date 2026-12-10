@@ -1362,3 +1362,7 @@ fieldset.pl-field { border: 0; padding: 0; margin: 0; }
   .pl-squawk a { grid-template-columns: 54px minmax(0, 1fr); }
   .pl-squawk-src, .pl-squawk-ccy { display: none; }
 }
+
+/* Dukascopy sentiment widget ---------------------------------------------------- */
+.pl-duka { margin-top: 12px; border-radius: 14px; overflow: hidden; background: #fff; border: 1px solid var(--pl-line); }
+.pl-duka iframe { display: block; width: 100%; border: 0; }

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { io } from "next/cache";
 import { requirePremium } from "@/lib/auth";
 import { communityOutlook, myfxbookConfigured } from "@/lib/myfxbook";
 import { SentimentView } from "@/components/sentiment-view";
+import { DukascopySentiment } from "@/components/dukascopy-sentiment";
 import { MarketTabs } from "@/components/market-tabs";
 import "@/components/dashboard/dashboard.css";
 
@@ -30,19 +31,20 @@ export default function SentimentPage() {
 async function SentimentContent() {
   await io();
   const user = await requirePremium("/sentiment");
-  if (!myfxbookConfigured()) {
-    return (
-      <div className="pl-card pl-fw-setup">
-        <div className="pl-card-head"><div className="pl-card-title">Connect Myfxbook</div></div>
-        <p>Retail positioning comes from the Myfxbook Community Outlook API. Add <code>MYFXBOOK_EMAIL</code> and <code>MYFXBOOK_PASSWORD</code> (a Myfxbook account) in your hosting settings to switch this page on.</p>
-      </div>
-    );
+  // Dukascopy's free widget is the main view. Myfxbook shows underneath only if its login is set.
+  let myfxbook: ReactNode = null;
+  if (myfxbookConfigured()) {
+    try {
+      const { rows, fetchedAt } = await communityOutlook();
+      myfxbook = <SentimentView rows={rows} favorites={user.favoriteCurrencies} fetchedAt={fetchedAt} />;
+    } catch (e) {
+      console.error(e);
+    }
   }
-  try {
-    const { rows, fetchedAt } = await communityOutlook();
-    return <SentimentView rows={rows} favorites={user.favoriteCurrencies} fetchedAt={fetchedAt} />;
-  } catch (e) {
-    console.error(e);
-    return <div className="pl-tip is-warn">Retail sentiment is unavailable right now. Check the Myfxbook login in your settings, then try again.</div>;
-  }
+  return (
+    <div className="pl-stack">
+      <DukascopySentiment />
+      {myfxbook}
+    </div>
+  );
 }
