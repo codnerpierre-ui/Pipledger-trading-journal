@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { requirePremium } from "@/lib/auth";
@@ -14,8 +15,8 @@ export default function SeasonalityPage() {
       <header className="pl-dash-head">
         <div>
           <div className="pl-eyebrow">PipLedger · Markets · Premium</div>
-          <h1>Seasonality</h1>
-          <p className="pl-dash-date">How each pair has behaved through the calendar year, since 1999. Drag across the chart to test any window.</p>
+          <h1><T>Seasonality</T></h1>
+          <p className="pl-dash-date"><T>How each pair has behaved through the calendar year, since 1999. Drag across the chart to test any window.</T></p>
         </div>
       </header>
       <MarketTabs active="/seasonality" />

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useT } from "./prefs";
 import { CAPTIONS, MAX_DIMENSION, MAX_SCREENSHOTS, MAX_UPLOAD_BYTES, captionLabel, type Caption } from "@/lib/screenshots";
 
 /** A screenshot in the trade form: already saved, uploading, or failed. */
@@ -72,6 +73,7 @@ export function ScreenshotField({ shots, setShots }: {
   setShots: React.Dispatch<React.SetStateAction<Shot[]>>;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const t = useT();
   const [notice, setNotice] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -135,7 +137,7 @@ export function ScreenshotField({ shots, setShots }: {
   return (
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-medium">Screenshots</h2>
+        <h2 className="text-sm font-medium">{t("Screenshots")}</h2>
         <span className="text-xs text-zinc-500">{shots.length}/{MAX_SCREENSHOTS} · Chart before entry, at entry and after exit</span>
       </div>
 
@@ -175,7 +177,7 @@ export function ScreenshotField({ shots, setShots }: {
                 className="min-w-0 flex-1 rounded border border-zinc-300 bg-white px-1.5 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-950"
               >
                 <option value="">No label</option>
-                {CAPTIONS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                {CAPTIONS.map((c) => <option key={c.value} value={c.value}>{t(c.label)}</option>)}
               </select>
               {shots.length > 1 && (
                 <>
@@ -201,7 +203,7 @@ export function ScreenshotField({ shots, setShots }: {
               <path d="m3 16 5-5 4 4 3-3 6 6" />
               <circle cx="16" cy="9" r="1.5" />
             </svg>
-            <span className="text-sm font-medium">Add screenshot</span>
+            <span className="text-sm font-medium">{t("Add screenshot")}</span>
             <span className="text-xs">Photos, files or paste · {room} left</span>
           </button>
         )}

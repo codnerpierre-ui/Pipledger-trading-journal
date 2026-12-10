@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { useT } from "../prefs";
 
 // ---------------------------------------------------------------------------
 // Formatting
@@ -68,12 +69,13 @@ export function Card({ title, info, right, className = "", children, glow }: {
   children: ReactNode;
   glow?: "up" | "down" | "amber" | "blue";
 }) {
+  const t = useT();
   return (
     <div className={`pl-card ${glow ? `pl-glow-${glow}` : ""} ${className}`}>
       {(title || right) && (
         <div className="pl-card-head">
           <div className="pl-card-title">
-            {title}
+            {title && t(title)}
             {info && <InfoDot text={info} />}
           </div>
           {right}
@@ -98,11 +100,12 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
   onChange: (v: T) => void;
   label: string;
 }) {
+  const t = useT();
   return (
     <div className="pl-seg" role="tablist" aria-label={label}>
       {options.map((o) => (
         <button key={o} type="button" role="tab" aria-selected={o === value} className={o === value ? "is-on" : ""} onClick={() => onChange(o)}>
-          {o}
+          {t(o)}
         </button>
       ))}
     </div>

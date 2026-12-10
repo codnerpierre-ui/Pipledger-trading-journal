@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import Link from "next/link";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
@@ -16,7 +17,7 @@ export default function TradesPage({ searchParams }: PageProps<"/trades">) {
       <div className="mb-8 flex items-center justify-between gap-4">
         <div>
           <Link href="/" className="text-sm text-zinc-500 hover:underline">PipLedger</Link>
-          <h1 className="text-2xl font-semibold tracking-tight">Trades</h1>
+          <h1 className="text-2xl font-semibold tracking-tight"><T>Trades</T></h1>
         </div>
         <div className="flex items-center gap-4">
         <Link href="/stats" className="text-sm text-zinc-600 hover:underline dark:text-zinc-400">Stats</Link>
@@ -80,9 +81,9 @@ async function TradeTable({ searchParams }: { searchParams: Promise<Record<strin
                   className={`px-3 py-2 font-medium ${c.align === "right" ? "text-right" : ""}`}>
                   {c.key ? (
                     <Link href={nextSortHref(current, c.key)} className={`hover:text-zinc-900 dark:hover:text-zinc-100 ${active ? "text-zinc-900 dark:text-zinc-100" : ""}`}>
-                      {c.label}{active ? (current.dir === "asc" ? " ▲" : " ▼") : ""}
+                      <T>{c.label}</T>{active ? (current.dir === "asc" ? " ▲" : " ▼") : ""}
                     </Link>
-                  ) : c.label}
+                  ) : <T>{c.label}</T>}
                 </th>
               );
             })}

@@ -7,6 +7,24 @@
   --background: #060709;
   --foreground: #ededed;
   color-scheme: dark;
+  /* Theme tokens shared with the dashboard CSS (RGB triplets for alpha mixing). */
+  --pl-ink: 255 255 255; /* lines and tints */
+  --pl-shade: 0 0 0; /* darker wells */
+  --pl-surface: 13 15 18; /* glassy panels: nav, tooltips */
+  --pl-strong: #fff; /* emphasised text */
+  --pl-muted: #8b919a;
+}
+
+/* Light theme: set by the theme switch (class on <html>, saved in localStorage). */
+html.light {
+  --background: #f4f6f9;
+  --foreground: #0f172a;
+  color-scheme: light;
+  --pl-ink: 15 23 42;
+  --pl-shade: 203 213 225;
+  --pl-surface: 255 255 255;
+  --pl-strong: #0f172a;
+  --pl-muted: #5b6574;
 }
 
 @theme inline {
@@ -32,8 +50,8 @@ body {
   position: sticky;
   top: 0;
   z-index: 40;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(6, 7, 9, 0.72);
+  border-bottom: 1px solid rgb(var(--pl-ink) / 0.06);
+  background: rgb(var(--pl-surface) / 0.72);
   backdrop-filter: blur(14px) saturate(140%);
 }
 .pl-nav-inner {
@@ -51,7 +69,7 @@ body {
   gap: 10px;
   font-weight: 600;
   letter-spacing: -0.02em;
-  color: #fff;
+  color: var(--pl-strong);
 }
 .pl-logo-mark {
   display: grid;
@@ -77,16 +95,16 @@ body {
   padding: 7px 12px;
   border-radius: 9px;
   font-size: 13.5px;
-  color: #8b919a;
+  color: var(--pl-muted);
   white-space: nowrap;
   transition: color 0.15s, background 0.15s;
 }
 .pl-nav-links a:hover {
-  color: #fff;
+  color: var(--pl-strong);
 }
 .pl-nav-links a[aria-current="page"] {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.07);
+  color: var(--pl-strong);
+  background: rgb(var(--pl-ink) / 0.07);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 .pl-nav-cta {
@@ -130,12 +148,26 @@ body {
   overflow: hidden;
   font-size: 13px;
   font-weight: 600;
-  color: #fff;
+  color: var(--pl-strong);
   background: linear-gradient(135deg, #22c55e, #15803d);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgb(var(--pl-ink) / 0.2);
 }
 .pl-nav-avatar img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
+
+/* Theme and language menu (nav) */
+.pl-prefs { position: relative; }
+.pl-prefs-btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid rgb(var(--pl-ink) / 0.1); background: rgb(var(--pl-ink) / 0.04); color: var(--pl-strong); font: 600 11px var(--font-geist-mono, ui-monospace), monospace; cursor: pointer; }
+.pl-prefs-btn:hover { background: rgb(var(--pl-ink) / 0.08); }
+.pl-prefs-pop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; display: grid; gap: 8px; width: 260px; padding: 14px; border-radius: 14px; border: 1px solid rgb(var(--pl-ink) / 0.1); background: rgb(var(--pl-surface) / 0.97); box-shadow: 0 20px 50px -12px rgb(0 0 0 / 0.45); backdrop-filter: blur(14px); }
+.pl-prefs-label { font: 600 10px var(--font-geist-mono, ui-monospace), monospace; letter-spacing: 0.1em; text-transform: uppercase; color: var(--pl-muted); }
+.pl-prefs-seg { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgb(var(--pl-ink) / 0.05); }
+.pl-prefs-seg button { flex: 1; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--pl-muted); font: 500 12.5px var(--font-geist-sans, ui-sans-serif), system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+.pl-prefs-seg button.is-on { background: rgb(var(--pl-surface) / 1); color: var(--pl-strong); box-shadow: 0 1px 3px rgb(0 0 0 / 0.2), inset 0 0 0 1px rgb(var(--pl-ink) / 0.1); }
+.pl-prefs-panel { display: grid; gap: 12px; max-width: 460px; }
+.pl-prefs-panel > div { display: grid; gap: 6px; }
+.pl-prefs-panel span { font: 600 10px var(--font-geist-mono, ui-monospace), monospace; letter-spacing: 0.1em; text-transform: uppercase; color: var(--pl-muted); }
+.pl-settings-note { margin: 0 0 12px; font-size: 13px; color: var(--pl-muted); }

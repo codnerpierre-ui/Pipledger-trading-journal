@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import Link from "next/link";
 import { Suspense } from "react";
 import { io } from "next/cache";
@@ -15,7 +16,7 @@ export default function StatsPage() {
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-6 py-12">
       <header className="flex items-baseline justify-between">
-        <h1 className="text-3xl font-semibold tracking-tight">Stats</h1>
+        <h1 className="text-3xl font-semibold tracking-tight"><T>Stats</T></h1>
         <Link href="/" className="text-sm text-zinc-500 hover:underline">
           Back to journal
         </Link>

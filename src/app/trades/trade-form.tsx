@@ -7,6 +7,7 @@ import type { ChecklistAnswers } from "@/lib/checklist";
 import { CHECKLIST_RECORDED } from "@/lib/discipline-form";
 import { ScreenshotField, shotUrl, type Shot } from "@/components/screenshot-field";
 import type { Caption } from "@/lib/screenshots";
+import { useT } from "@/components/prefs";
 import type { TradeFormState } from "./actions";
 
 export interface TradeFormValues {
@@ -67,9 +68,10 @@ const inputCls = (error?: string) =>
   `w-full rounded-md border bg-white px-3 py-2 text-sm dark:bg-zinc-900 ${error ? "border-red-500" : "border-zinc-300 dark:border-zinc-700"}`;
 
 function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: React.ReactNode }) {
+  const t = useT();
   return (
     <label className="flex flex-col gap-1 text-sm">
-      <span className="font-medium">{label}</span>
+      <span className="font-medium">{t(label)}</span>
       {children}
       {error ? <span className="text-xs text-red-600">{error}</span> : hint ? <span className="text-xs text-zinc-500">{hint}</span> : null}
     </label>
@@ -91,6 +93,7 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
   accountOptions?: string[];
 }) {
   const [state, formAction, pending] = useActionState(action, {});
+  const t = useT();
   // Kept outside the form element so uploads survive it re-rendering after a validation error.
   const [shots, setShots] = useState<Shot[]>(() =>
     saved.screenshots.map((s) => ({ key: s.id, id: s.id, caption: s.caption, src: shotUrl(s.id), status: "done", width: s.width, height: s.height })),
@@ -141,8 +144,8 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
         </Field>
         <Field label="Direction" error={e.direction}>
           <select name="direction" defaultValue={initial.direction} className={inputCls(e.direction)}>
-            <option value="LONG">Long (buy)</option>
-            <option value="SHORT">Short (sell)</option>
+            <option value="LONG">{t("Long (buy)")}</option>
+            <option value="SHORT">{t("Short (sell)")}</option>
           </select>
         </Field>
         {num("lotSize", "Lot size", { hint: "1 = standard lot" })}
@@ -190,9 +193,9 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
 
       <div className="flex items-center gap-3">
         <button type="submit" disabled={pending || uploading} className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
-          {pending ? "Saving…" : uploading ? "Uploading screenshots…" : submitLabel}
+          {pending ? t("Saving…") : uploading ? "Uploading screenshots…" : t(submitLabel)}
         </button>
-        <Link href="/trades" className="text-sm text-zinc-600 hover:underline dark:text-zinc-400">Cancel</Link>
+        <Link href="/trades" className="text-sm text-zinc-600 hover:underline dark:text-zinc-400">{t("Cancel")}</Link>
       </div>
     </form>
   );

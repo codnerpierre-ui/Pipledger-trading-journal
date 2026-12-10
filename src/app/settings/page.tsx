@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PrefsPanel, T } from "@/components/prefs";
 import Link from "next/link";
 import { Suspense } from "react";
 import { io } from "next/cache";
@@ -18,11 +19,11 @@ export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
       <header className="pl-dash-head">
         <div>
           <div className="pl-eyebrow">PipLedger · Settings</div>
-          <h1>Profile & settings</h1>
-          <p className="pl-dash-date">Your profile, preferences and plan.</p>
+          <h1><T>Profile & settings</T></h1>
+          <p className="pl-dash-date"><T>Your profile, preferences and plan.</T></p>
         </div>
       </header>
-      <Suspense fallback={<p className="pl-dash-date">Loading…</p>}>
+      <Suspense fallback={<p className="pl-dash-date"><T>Loading…</T></p>}>
         <SettingsContent searchParams={searchParams} />
       </Suspense>
     </main>
@@ -109,6 +110,12 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
           )}
         </section>
       </div>
+
+      <section className="pl-card pl-settings-wide">
+        <div className="pl-card-head"><div className="pl-card-title"><T>Appearance & language</T></div></div>
+        <p className="pl-settings-note"><T>Choose how PipLedger looks and which language it uses on this device.</T></p>
+        <PrefsPanel />
+      </section>
 
       <section className="pl-card pl-settings-wide">
         <div className="pl-card-head"><div className="pl-card-title">Trading preferences</div></div>

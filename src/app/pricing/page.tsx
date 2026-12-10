@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { getUser } from "@/lib/auth";
@@ -15,7 +16,7 @@ export default function PricingPage({ searchParams }: PageProps<"/pricing">) {
     <main className="pl-dash pl-page">
       <header className="pl-landing-head pl-pricing-head">
         <div className="pl-eyebrow">PipLedger · Pricing</div>
-        <h1>Trade with evidence</h1>
+        <h1><T>Trade with evidence</T></h1>
         <p>Journal for free. Go Premium to grade your setups, control tilt and read currency strength before you enter.</p>
       </header>
       <Suspense fallback={null}>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: "Edit trade · PipLedger" };
 export default function EditTradePage({ params }: PageProps<"/trades/[id]/edit">) {
   return (
     <main className="mx-auto w-full max-w-3xl px-6 py-12">
-      <h1 className="mb-8 text-2xl font-semibold tracking-tight">Edit trade</h1>
+      <h1 className="mb-8 text-2xl font-semibold tracking-tight"><T>Edit trade</T></h1>
       <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
         <EditTrade params={params} />
       </Suspense>
