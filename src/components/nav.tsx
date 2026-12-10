@@ -4,6 +4,7 @@ import { getUser } from "@/lib/auth";
 import { isAdmin, isPremium } from "@/lib/plan";
 import { BrandLogo } from "./brand";
 import { NavLinks } from "./nav-links";
+import { AvatarButton, NavMenu } from "./nav-menu";
 import { PrefsMenu, T } from "./prefs";
 
 /** Top bar shared by every page. Signed in: app links and your avatar. Signed out: pricing and sign in. */
@@ -11,15 +12,20 @@ export function Nav() {
   return (
     <nav className="pl-nav" aria-label="Main">
       <div className="pl-nav-inner">
-        <Link href="/" className="pl-logo" aria-label="PipLedger home">
-          <BrandLogo size={34} />
-        </Link>
         {/* Reading the session cookie makes this part dynamic, so it streams in. */}
-        <Suspense fallback={<div className="pl-nav-links" />}>
+        <Suspense fallback={<Logo />}>
           <NavUserArea />
         </Suspense>
       </div>
     </nav>
+  );
+}
+
+function Logo() {
+  return (
+    <Link href="/" className="pl-logo" aria-label="PipLedger home">
+      <BrandLogo size={34} />
+    </Link>
   );
 }
 
@@ -28,6 +34,7 @@ async function NavUserArea() {
   if (!user) {
     return (
       <>
+        <Logo />
         <div className="pl-nav-links">
           <Link href="/pricing"><T>Pricing</T></Link>
         </div>
@@ -39,17 +46,12 @@ async function NavUserArea() {
   const initial = (user.displayName ?? user.name ?? user.email).slice(0, 1).toUpperCase();
   return (
     <>
+      <NavMenu premium={isPremium(user)} admin={isAdmin(user.email)} />
+      <Logo />
       <NavLinks premium={isPremium(user)} admin={isAdmin(user.email)} />
       <PrefsMenu />
       <Link href="/trades/new" className="pl-nav-cta"><T>+ Log trade</T></Link>
-      <Link href="/settings" className="pl-nav-avatar" aria-label="Profile and settings">
-        {user.image ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={user.image} alt="" width={32} height={32} referrerPolicy="no-referrer" />
-        ) : (
-          initial
-        )}
-      </Link>
+      <AvatarButton image={user.image ?? null} initial={initial} />
     </>
   );
 }
