@@ -242,3 +242,15 @@ html, body { overflow-x: clip; max-width: 100%; }
   .pl-prefs-btn { padding: 0 8px; gap: 4px; }
   .pl-prefs-btn b { display: none; }
 }
+
+/* Alert pop-ups */
+.pl-toasts { position: fixed; z-index: 1100; right: 16px; bottom: 16px; display: grid; gap: 10px; width: min(360px, calc(100vw - 32px)); }
+.pl-toast { display: flex; gap: 12px; padding: 14px; border-radius: 14px; border: 1px solid rgba(245, 158, 11, 0.45); background: #111418; color: #f1f5f9; box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.8); animation: pl-toast-in 0.25s ease-out; }
+html.light .pl-toast { background: #fff; color: #0f172a; }
+.pl-toast-bell { font-size: 20px; }
+.pl-toast b { font: 700 14px var(--pl-mono, ui-monospace); }
+.pl-toast p { margin: 4px 0 0; font-size: 13px; opacity: 0.8; }
+.pl-toast-actions { display: flex; gap: 14px; margin-top: 8px; font-size: 13px; font-weight: 600; }
+.pl-toast-actions a { color: #22c55e; }
+.pl-toast-actions button { border: 0; background: none; color: inherit; opacity: 0.7; cursor: pointer; font: inherit; padding: 0; }
+@keyframes pl-toast-in { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }

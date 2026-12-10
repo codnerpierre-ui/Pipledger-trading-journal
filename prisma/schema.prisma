@@ -86,6 +86,7 @@ model User {
   displayName          String?
   riskPerTrade         Float? // default risk per trade, % of balance
   favoriteCurrencies   String[]  @default([]) // e.g. ["USD", "EUR"], filters news and highlights strength
+  watchlist            String[]  @default([]) // markets on the watchlist page, e.g. ["EURUSD", "XAUUSD"]
   // Billing (Stripe)
   plan                 String    @default("free") // "free" | "premium"
   stripeCustomerId     String?   @unique
@@ -102,6 +103,8 @@ model User {
   screenshots Screenshot[]
   backtests   BacktestSession[]
   charts      ChartDrawing[]
+  alerts      PriceAlert[]
+  pushSubs    PushSubscription[]
 }
 
 // A signed-in browser. The id is a SHA-256 hash of the cookie token.
@@ -190,4 +193,41 @@ model ChartDrawing {
   updatedAt DateTime @updatedAt
 
   @@id([userId, symbol])
+}
+
+// "Tell me when EURUSD reaches 1.0900."
+model PriceAlert {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  symbol         String // instrument id, e.g. "EURUSD"
+  price          Float
+  direction      String // "above" | "below": the side price must reach it from
+  note           String?
+  createdAt      DateTime  @default(now())
+  checkedAt      DateTime? // prices up to here have been checked
+  triggeredAt    DateTime?
+  triggeredPrice Float?
+  seenAt         DateTime? // shown to the user in the app
+
+  @@index([userId])
+  @@index([triggeredAt])
+}
+
+// A browser that asked for notifications (Web Push).
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// Small values the app keeps for itself: Web Push keys, when alerts were last checked.
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }
