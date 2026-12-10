@@ -1366,3 +1366,4 @@ fieldset.pl-field { border: 0; padding: 0; margin: 0; }
 /* Dukascopy sentiment widget ---------------------------------------------------- */
 .pl-duka { margin-top: 12px; border-radius: 14px; overflow: hidden; background: #fff; border: 1px solid var(--pl-line); }
 .pl-duka iframe { display: block; width: 100%; border: 0; }
+.pl-btn.pl-btn-sm { display: inline-flex; padding: 3px 10px; font-size: 12px; margin-left: 4px; text-decoration: none; }

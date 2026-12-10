@@ -13,35 +13,32 @@ type Group = keyof typeof GROUPS;
 const HEIGHT = 620;
 
 /**
- * Dukascopy's free SWFX Sentiment Index widget (Dukascopy invites sites to embed it).
- * It runs in a sandboxed frame so its script can't touch the page.
+ * Address of Dukascopy's free SWFX Sentiment Index widget (Dukascopy invites sites to
+ * embed it). This is the page their loader script frames: path=<widget>/index plus the
+ * widget settings, lists joined with commas. Framing it straight from our page (not
+ * from a sandboxed document with no origin) lets their frame-ancestors check see
+ * our site's address; the opaque origin was why the browser said it "refused to connect".
  */
-function widgetDoc(view: View, group: Group): string {
-  const applet = {
-    type: VIEWS[view],
-    params: {
-      showHeader: false,
-      tableBorderColor: "#2a3142",
-      liquidity: GROUPS[group],
-      availableInstruments: INSTRUMENTS,
-      availableCurrencies: CURRENCIES,
-      width: "100%",
-      height: String(HEIGHT - 10),
-      adv: "popup",
-      lang: "en",
-    },
-  };
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>html,body{margin:0;background:#fff;font-family:system-ui,sans-serif}</style></head><body>
-<script>DukascopyApplet = ${JSON.stringify(applet)};</script>
-<script src="https://freeserv-static.dukascopy.com/2.0/core.js"></script>
-</body></html>`;
+export function widgetUrl(view: View, group: Group): string {
+  const q = new URLSearchParams({
+    path: `${VIEWS[view]}/index`,
+    showHeader: "false",
+    tableBorderColor: "#2a3142",
+    liquidity: GROUPS[group],
+    availableInstruments: INSTRUMENTS.join(","),
+    availableCurrencies: CURRENCIES.join(","),
+    width: "100%",
+    height: String(HEIGHT - 10),
+    adv: "popup",
+    lang: "en",
+  });
+  return `https://freeserv.dukascopy.com/2.0/?${q.toString()}`;
 }
 
 export function DukascopySentiment() {
   const [view, setView] = useState<View>("Now");
   const [group, setGroup] = useState<Group>("Traders");
-  const doc = useMemo(() => widgetDoc(view, group), [view, group]);
+  const src = useMemo(() => widgetUrl(view, group), [view, group]);
   return (
     <Card
       title="SWFX sentiment index"
@@ -60,15 +57,17 @@ export function DukascopySentiment() {
         <iframe
           key={`${view}-${group}`}
           title="SWFX sentiment index by Dukascopy"
-          srcDoc={doc}
-          sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
-          referrerPolicy="no-referrer-when-downgrade"
+          src={src}
+          // Dukascopy's own origin keeps its scripts; it still can't reach our page.
+          sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+          referrerPolicy="strict-origin-when-cross-origin"
           loading="lazy"
           style={{ height: HEIGHT }}
         />
       </div>
       <p className="pl-news-foot">
-        Data and widget: <a href="https://www.dukascopy.com/swiss/english/marketwatch/sentiment/" target="_blank" rel="noopener noreferrer">Dukascopy SWFX Sentiment Index</a> (free). It reflects positions on Dukascopy&apos;s marketplace, not the whole market. Not investment advice. If the widget doesn&apos;t load, open it on Dukascopy.
+        Data and widget: Dukascopy SWFX Sentiment Index (free). It reflects positions on Dukascopy&apos;s marketplace, not the whole market. Not investment advice.{" "}
+        <a className="pl-btn pl-btn-sm" href={`https://www.dukascopy.com/swiss/english/marketwatch/sentiment/`} target="_blank" rel="noopener noreferrer">Open on Dukascopy ↗</a>
       </p>
     </Card>
   );
