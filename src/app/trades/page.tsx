@@ -133,7 +133,10 @@ async function TradeTable({ searchParams }: { searchParams: Promise<Record<strin
                 {t.screenshots.length > 0 ? <ScreenshotStrip shots={t.screenshots} /> : <span className="text-xs text-zinc-400">—</span>}
               </td>
               <td className="px-3 py-2 text-right">
-                <Link href={`/trades/${t.id}/edit`} className="text-emerald-700 hover:underline dark:text-emerald-400"><T>{"Edit"}</T></Link>
+                <span className="inline-flex items-center gap-3 whitespace-nowrap">
+                  <Link href={`/chart?trade=${t.id}`} className="text-zinc-600 hover:underline dark:text-zinc-400"><T>{"Chart"}</T></Link>
+                  <Link href={`/trades/${t.id}/edit`} className="text-emerald-700 hover:underline dark:text-emerald-400"><T>{"Edit"}</T></Link>
+                </span>
               </td>
             </tr>
           ))}

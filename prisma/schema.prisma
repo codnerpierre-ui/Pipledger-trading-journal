@@ -101,6 +101,7 @@ model User {
   accounts    Account[]
   screenshots Screenshot[]
   backtests   BacktestSession[]
+  charts      ChartDrawing[]
 }
 
 // A signed-in browser. The id is a SHA-256 hash of the cookie token.
@@ -155,7 +156,7 @@ model BacktestSession {
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   name         String
   symbol       String // instrument id, e.g. "EURUSD"
-  timeframe    String // "M15" | "H1" | "H4" | "D1"
+  timeframe    String // "M1" | "M5" | "M15" | "H1" | "H4" | "D1"
   startAt      DateTime // first bar of the replay
   cursorT      Int // unix seconds of the last revealed bar
   startBalance Float
@@ -178,4 +179,15 @@ model PremiumGrant {
   grantedBy String // owner's email
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
+}
+
+// Lines, boxes and notes a user drew on the live chart, one set per market.
+model ChartDrawing {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  symbol    String // instrument id, e.g. "EURUSD"
+  drawings  Json     @default("[]")
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, symbol])
 }

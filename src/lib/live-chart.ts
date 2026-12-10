@@ -1,0 +1,77 @@
+// Live chart: which markets, how much history per timeframe, and journal trades drawn on it.
+import { BT_BY_ID, BT_TIMEFRAMES, type BtInstrument, type BtTimeframe, type BtTrade } from "./backtest";
+
+const DAY = 86400;
+
+/** History loaded per timeframe (about 1,500–3,000 bars) and how often it refreshes. */
+export const LIVE_TF: Record<BtTimeframe, { lookbackDays: number; refreshMs: number; cacheSeconds: number }> = {
+  M1: { lookbackDays: 2, refreshMs: 10_000, cacheSeconds: 5 },
+  M5: { lookbackDays: 8, refreshMs: 15_000, cacheSeconds: 10 },
+  M15: { lookbackDays: 21, refreshMs: 30_000, cacheSeconds: 20 },
+  H1: { lookbackDays: 110, refreshMs: 30_000, cacheSeconds: 20 },
+  H4: { lookbackDays: 450, refreshMs: 60_000, cacheSeconds: 45 },
+  D1: { lookbackDays: 3650, refreshMs: 60_000, cacheSeconds: 60 },
+};
+export const LIVE_TFS = Object.keys(LIVE_TF) as BtTimeframe[];
+
+/** A market for the chart: a backtest instrument, or any 6-letter forex pair Yahoo quotes. */
+export function chartInstrument(symbol: string): BtInstrument | null {
+  const id = symbol.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const known = BT_BY_ID.get(id);
+  if (known) return known;
+  if (!/^[A-Z]{6}$/.test(id)) return null;
+  const jpy = id.endsWith("JPY");
+  return { id, label: `${id.slice(0, 3)}/${id.slice(3)}`, yahoo: `${id}=X`, pip: jpy ? 0.01 : 0.0001, digits: jpy ? 3 : 5, group: "Forex" };
+}
+
+/** Start of the history to load: the timeframe's usual window, reaching back to `focus` when asked (whole days, so URLs cache). */
+export function historyFrom(tf: BtTimeframe, nowSec: number, focusSec?: number | null): number {
+  const oldest = nowSec - BT_TIMEFRAMES[tf].maxAgeDays * DAY;
+  let from = nowSec - LIVE_TF[tf].lookbackDays * DAY;
+  if (focusSec != null && focusSec - 2 * DAY < from) from = focusSec - Math.max(2, LIVE_TF[tf].lookbackDays / 4) * DAY;
+  return Math.max(oldest, Math.floor(from / DAY) * DAY);
+}
+
+/** A timeframe that shows a trade well and still has data that far back. */
+export function pickTimeframe(openSec: number, closeSec: number | null, nowSec: number): BtTimeframe {
+  const span = Math.max(60, (closeSec ?? nowSec) - openSec);
+  const age = nowSec - openSec;
+  const fits = (tf: BtTimeframe) => age < (BT_TIMEFRAMES[tf].maxAgeDays - 1) * DAY;
+  const wanted: BtTimeframe = span < 2 * 3600 ? "M5" : span < DAY ? "M15" : span < 5 * DAY ? "H1" : span < 30 * DAY ? "H4" : "D1";
+  const order: BtTimeframe[] = ["M1", "M5", "M15", "H1", "H4", "D1"];
+  for (const tf of order.slice(order.indexOf(wanted))) if (fits(tf)) return tf;
+  return "D1";
+}
+
+export interface JournalTradeLite {
+  id: string;
+  pair: string;
+  direction: "LONG" | "SHORT";
+  status: "OPEN" | "CLOSED";
+  entryPrice: number;
+  exitPrice: number | null;
+  stopLoss: number | null;
+  takeProfit: number | null;
+  openedAt: string;
+  closedAt: string | null;
+  pnl: number | null;
+}
+
+/** A journal trade in the chart's trade shape. With no stop, a 10-pip stand-in keeps win/loss colours right. */
+export function toChartTrade(t: JournalTradeLite, pip: number): BtTrade {
+  const side = t.direction === "LONG" ? "buy" : "sell";
+  const dir = side === "buy" ? 1 : -1;
+  const sl = t.stopLoss ?? +(t.entryPrice - dir * pip * 10).toFixed(8);
+  const closed = t.status === "CLOSED" && t.exitPrice != null && t.closedAt != null;
+  return {
+    id: t.id,
+    side,
+    entry: t.entryPrice,
+    sl,
+    sl0: sl,
+    tp: t.takeProfit,
+    risk: 0,
+    openT: Math.floor(Date.parse(t.openedAt) / 1000),
+    ...(closed ? { exit: t.exitPrice!, closeT: Math.floor(Date.parse(t.closedAt!) / 1000) } : {}),
+  };
+}

@@ -7,12 +7,13 @@ import { niceTicks } from "./dashboard/charts";
 import { useSize } from "./dashboard/ui";
 import { useT, T } from "./prefs";
 
-/** "Oct 9 21:00" (or "Oct 9, 2025" on daily charts), in UTC. */
-export function when(t: number, tf: BtTimeframe, withYear = false) {
+/** "Oct 9 21:00" (or "Oct 9, 2025" on daily charts), in UTC unless a time zone is given. Daily bars are UTC days. */
+export function when(t: number, tf: BtTimeframe, withYear = false, timeZone = "UTC") {
   const d = new Date(t * 1000);
-  const date = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: withYear || tf === "D1" ? "numeric" : undefined, timeZone: "UTC" });
+  const tz = tf === "D1" ? "UTC" : timeZone;
+  const date = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: withYear || tf === "D1" ? "numeric" : undefined, timeZone: tz });
   if (tf === "D1") return date;
-  return `${date} ${d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" })}`;
+  return `${date} ${d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz })}`;
 }
 
 type Tool = "cursor" | DrawingType;
@@ -53,7 +54,7 @@ function distToSegment(px: number, py: number, ax: number, ay: number, bx: numbe
   return Math.hypot(px - (ax + k * dx), py - (ay + k * dy));
 }
 
-export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, setDrawings, onLevel, onPlaceOrder, fill = false, onFullscreen }: {
+export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, setDrawings, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone = "UTC" }: {
   candles: Candle[];
   ci: number;
   trades: BtTrade[];
@@ -62,12 +63,17 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
   startT: number;
   drawings: Drawing[];
   setDrawings: Dispatch<SetStateAction<Drawing[]>>;
-  onLevel: (id: string, which: Level, price: number) => void;
+  /** Dragging an open trade's stop or target. Without it the levels are fixed. */
+  onLevel?: (id: string, which: Level, price: number) => void;
   /** Turns a long/short position drawing into a real order. */
   onPlaceOrder?: (o: PlannedOrder) => void;
   /** Fill the parent's height (full-screen mode) instead of a fixed height. */
   fill?: boolean;
   onFullscreen?: () => void;
+  /** Bring this stretch of time into view (a trade); changes when `key` does. */
+  focus?: { key: string; t0: number; t1: number } | null;
+  /** Time zone for the time axis and legend (intraday). */
+  timeZone?: string;
 }) {
   const __t = useT();
   const tr = useT();
@@ -149,6 +155,23 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, [size.width]);
+
+  // Bring a trade into view: zoom so it fills about a third of the chart, then centre it.
+  const focusKey = focus?.key;
+  const focusDone = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focus || !focusKey || focusDone.current === focusKey || times.length === 0) return;
+    focusDone.current = focusKey;
+    const p0 = barPos(times, focus.t0, step);
+    const p1 = barPos(times, focus.t1, step);
+    const nb = Math.round(Math.min(500, Math.max(60, (p1 - p0) * 3)));
+    const ah = Math.max(4, Math.round(nb * 0.12));
+    const center = (p0 + p1) / 2;
+    const target = ci + ah - (center + (nb + ah) / 2);
+    const id = setTimeout(() => { setBars(nb); setOffset(target); }, 0);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusKey, times]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -273,7 +296,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
 
     const tol = touch ? 16 : 8;
     // Stop and target lines of open trades can be dragged.
-    for (const t of open) {
+    for (const t of onLevel ? open : []) {
       for (const which of ["sl", "tp"] as const) {
         const v = which === "sl" ? t.sl : t.tp;
         if (v != null && Math.abs(y(v) - Y) < tol && X <= padL + w + padR) {
@@ -324,7 +347,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
     }
     const pt = ptAt(X, Y);
     if (d.kind === "draft") setDraft((dr) => (dr ? { ...dr, b: pt } : dr));
-    else if (d.kind === "level") onLevel(d.id, d.which, pt.p);
+    else if (d.kind === "level") onLevel?.(d.id, d.which, pt.p);
     else if (d.kind === "handle") setDrawings((ds) => ds.map((x) => (x.id === d.id ? dragHandle(x, d.which, pt) : x)));
     else if (d.kind === "move") {
       const dPos = Math.round(posAt(X) - d.pos0);
@@ -498,8 +521,8 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
       cls: `is-entry is-${t.side} ${t.pending ? "is-pending" : ""}`,
       text: t.pending ? `${t.side === "buy" ? "BUY" : "SELL"} ${t.pending.toUpperCase()}` : `${t.side === "buy" ? "▲" : "▼"} ${r >= 0 ? "+" : ""}${r.toFixed(2)}R`,
     });
-    levelTags.push({ v: t.sl, cls: t.sl === t.entry ? "is-be" : "is-sl", text: `SL ${fmt(t.sl)}`, drag: true });
-    if (t.tp != null) levelTags.push({ v: t.tp, cls: "is-tp", text: `TP ${fmt(t.tp)}`, drag: true });
+    levelTags.push({ v: t.sl, cls: t.sl === t.entry ? "is-be" : "is-sl", text: `SL ${fmt(t.sl)}`, drag: !!onLevel });
+    if (t.tp != null) levelTags.push({ v: t.tp, cls: "is-tp", text: `TP ${fmt(t.tp)}`, drag: !!onLevel });
   }
   // "Place order" for the selected long/short position.
   let placeBtn: ReactNode = null;
@@ -570,7 +593,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
           <b>{inst.id}</b><span>{tf}</span>
           <strong className={chg >= 0 ? "pl-up" : "pl-down"}>{fmt(live.c)}</strong>
           <span className={chg >= 0 ? "pl-up" : "pl-down"}>{chg >= 0 ? "+" : ""}{((chg / prev.c) * 100).toFixed(2)}%</span>
-          <em>{when(legendBar.t, tf, true)}</em>
+          <em>{when(legendBar.t, tf, true, timeZone)}</em>
           <span>O <i>{fmt(legendBar.o)}</i></span><span>H <i>{fmt(legendBar.h)}</i></span><span>L <i>{fmt(legendBar.l)}</i></span><span>C <i>{fmt(legendBar.c)}</i></span>
         </div>
         {tool !== "cursor" && (
@@ -605,7 +628,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
                 {!busyY.some((by) => Math.abs(by - y(v)) < 13) && <text x={padL + w + 6} y={y(v)} dy="0.32em" className="pl-tick">{v.toFixed(inst.digits > 3 ? 4 : inst.digits)}</text>}
               </g>
             ))}
-            {view.map((k, j) => ((j + first) % labelEvery === 0 && x(j + first) > padL + 36 && x(j + first) < padL + w - 30 ? <text key={k.t} x={x(j + first)} y={height - 6} textAnchor="middle" className="pl-tick">{when(k.t, tf)}</text> : null))}
+            {view.map((k, j) => ((j + first) % labelEvery === 0 && x(j + first) > padL + 36 && x(j + first) < padL + w - 30 ? <text key={k.t} x={x(j + first)} y={height - 6} textAnchor="middle" className="pl-tick">{when(k.t, tf, false, timeZone)}</text> : null))}
             <g clipPath="url(#pl-rc-plot)">
               {startPos > 0 && (
                 <g>
@@ -681,7 +704,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
                 {Math.round(posAt(hover.X)) <= ci && (
                   <>
                     <rect x={x(Math.round(posAt(hover.X))) - 52} y={height - padB + 2} width={104} height={18} rx={4} />
-                    <text x={x(Math.round(posAt(hover.X)))} y={height - padB + 11} dy="0.34em" textAnchor="middle">{when(barTime(times, posAt(hover.X), step), tf)}</text>
+                    <text x={x(Math.round(posAt(hover.X)))} y={height - padB + 11} dy="0.34em" textAnchor="middle">{when(barTime(times, posAt(hover.X), step), tf, false, timeZone)}</text>
                   </>
                 )}
               </g>

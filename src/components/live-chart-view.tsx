@@ -1,0 +1,262 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BT_INSTRUMENTS, BT_TIMEFRAMES, type BtTimeframe, type Candle } from "@/lib/backtest";
+import type { Drawing } from "@/lib/drawings";
+import { LIVE_TF, LIVE_TFS, chartInstrument, historyFrom, pickTimeframe, toChartTrade, type JournalTradeLite } from "@/lib/live-chart";
+import { Segmented } from "./dashboard/ui";
+import { ReplayChart, when } from "./replay-chart";
+import { T, useT, useTimeZone } from "./prefs";
+
+const GROUPS = [...new Set(BT_INSTRUMENTS.map((i) => i.group))];
+const sec = (iso: string) => Math.floor(Date.parse(iso) / 1000);
+const money = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const tone = (v: number | null) => (v == null ? "" : v > 0 ? "pl-up" : v < 0 ? "pl-down" : "");
+
+type Focus = { key: string; t0: number; t1: number };
+
+export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initialDrawings }: {
+  trades: JournalTradeLite[];
+  initialSymbol: string;
+  initialTf: BtTimeframe;
+  focusId: string | null;
+  initialDrawings: Drawing[];
+}) {
+  const tr = useT();
+  const tz = useTimeZone();
+  const [symbol, setSymbol] = useState(initialSymbol);
+  const [tf, setTf] = useState<BtTimeframe>(initialTf);
+  const [candles, setCandles] = useState<Candle[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [updated, setUpdated] = useState<number | null>(null);
+  const [showTrades, setShowTrades] = useState(true);
+  const [full, setFull] = useState(false);
+  const [drawings, setDrawings] = useState<Drawing[]>(initialDrawings);
+  const [drawingsFor, setDrawingsFor] = useState<string | null>(initialSymbol);
+  const savedJson = useRef(JSON.stringify(initialDrawings));
+  const [save, setSave] = useState<"saved" | "saving" | "error">("saved");
+
+  const initialFocus = useMemo<Focus | null>(() => {
+    const t = trades.find((x) => x.id === focusId);
+    return t ? { key: `${t.id}:0`, t0: sec(t.openedAt), t1: t.closedAt ? sec(t.closedAt) : sec(t.openedAt) } : null;
+  }, [trades, focusId]);
+  const [focus, setFocus] = useState<Focus | null>(initialFocus);
+  // Reach back far enough to show the focused trade.
+  const [reach, setReach] = useState<number | null>(initialFocus?.t0 ?? null);
+
+  const inst = chartInstrument(symbol)!;
+  const spec = LIVE_TF[tf];
+
+  // The URL follows the market and timeframe, so the page can be bookmarked or shared.
+  useEffect(() => {
+    const url = `/chart?symbol=${symbol}&tf=${tf}`;
+    if (window.location.pathname + window.location.search !== url) window.history.replaceState(null, "", url);
+  }, [symbol, tf]);
+
+  // Candles: load, then refresh while the page is open (slower when the tab is hidden).
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const from = reach != null ? historyFrom(tf, Math.floor(Date.now() / 1000), reach) : null;
+    const load = async () => {
+      try {
+        const r = await fetch(`/api/chart/candles?symbol=${symbol}&tf=${tf}${from ? `&from=${from}` : ""}`);
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error ?? "Prices are unavailable right now. Try again in a minute.");
+        if (!alive) return;
+        if (Array.isArray(j.candles) && j.candles.length) setCandles(j.candles);
+        setErr(null);
+        setUpdated(Date.now());
+      } catch (e) {
+        if (alive) setErr((e as Error).message);
+      } finally {
+        if (alive) timer = setTimeout(load, document.hidden ? spec.refreshMs * 4 : spec.refreshMs);
+      }
+    };
+    load();
+    return () => { alive = false; clearTimeout(timer); };
+  }, [symbol, tf, reach, spec.refreshMs]);
+
+  // Drawings belong to a market: fetch them when it changes, save a moment after they change.
+  useEffect(() => {
+    if (drawingsFor === symbol) return;
+    let alive = true;
+    fetch(`/api/chart/drawings?symbol=${symbol}`)
+      .then((r) => (r.ok ? r.json() : { drawings: [] }))
+      .then((j) => {
+        if (!alive) return;
+        const ds = Array.isArray(j.drawings) ? j.drawings : [];
+        savedJson.current = JSON.stringify(ds);
+        setDrawings(ds);
+        setDrawingsFor(symbol);
+      })
+      .catch(() => alive && (setDrawings([]), setDrawingsFor(symbol)));
+    return () => { alive = false; };
+  }, [symbol, drawingsFor]);
+  useEffect(() => {
+    if (drawingsFor !== symbol) return;
+    const json = JSON.stringify(drawings);
+    if (json === savedJson.current) return;
+    const id = setTimeout(async () => {
+      setSave("saving");
+      try {
+        const r = await fetch("/api/chart/drawings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol, drawings }) });
+        if (!r.ok) throw new Error();
+        savedJson.current = json;
+        setSave("saved");
+      } catch {
+        setSave("error");
+      }
+    }, 1200);
+    return () => clearTimeout(id);
+  }, [drawings, drawingsFor, symbol]);
+
+  // Full screen: lock the page behind it, Esc leaves.
+  useEffect(() => {
+    if (!full) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); };
+    window.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
+  }, [full]);
+
+  const changeMarket = (s: string) => {
+    if (s === symbol) return;
+    setCandles([]);
+    setFocus(null);
+    setReach(null);
+    setSymbol(s);
+  };
+  const changeTf = (v: BtTimeframe) => {
+    if (v === tf) return;
+    setCandles([]);
+    setTf(v);
+    // Keep the trade in view if the new timeframe still has data for it.
+    if (focus && focus.t0 < Math.floor(Date.now() / 1000) - (BT_TIMEFRAMES[v].maxAgeDays - 1) * 86400) { setFocus(null); setReach(null); }
+    else if (focus) setFocus({ ...focus, key: `${focus.key}:${v}` });
+  };
+  const showTrade = (t: JournalTradeLite) => {
+    const t0 = sec(t.openedAt);
+    const t1 = t.closedAt ? sec(t.closedAt) : Math.floor(Date.now() / 1000);
+    const next = pickTimeframe(t0, t.closedAt ? t1 : null, Math.floor(Date.now() / 1000));
+    if (next !== tf) setCandles([]);
+    if (t.pair !== symbol) { setCandles([]); setSymbol(chartInstrument(t.pair)?.id ?? symbol); }
+    setTf(next);
+    setReach(t0);
+    setShowTrades(true);
+    setFocus({ key: `${t.id}:${Date.now()}`, t0, t1 });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  // Markets: the usual list, plus any other pair from the journal.
+  const extraPairs = useMemo(() => {
+    const known = new Set(BT_INSTRUMENTS.map((i) => i.id));
+    return [...new Set(trades.map((t) => chartInstrument(t.pair)?.id).filter((p): p is string => !!p && !known.has(p)))].sort();
+  }, [trades]);
+  const mine = useMemo(() => trades.filter((t) => chartInstrument(t.pair)?.id === symbol), [trades, symbol]);
+  const chartTrades = useMemo(() => (showTrades ? mine.map((t) => toChartTrade(t, inst.pip)) : []), [showTrades, mine, inst.pip]);
+
+  const ci = candles.length - 1;
+  const last = candles[ci];
+  const prev = candles[ci - 1];
+  const stale = last ? Date.now() / 1000 - last.t > Math.max(3 * BT_TIMEFRAMES[tf].seconds, 15 * 60) + BT_TIMEFRAMES[tf].seconds : false;
+  const ready = candles.length > 1 && (!focus || candles[0].t <= focus.t0);
+
+  const controls = (
+    <div className="pl-live-bar">
+      <label className="pl-live-market">
+        <span className="sr-only"><T>{"Market"}</T></span>
+        <select className="pl-input" value={symbol} onChange={(e) => changeMarket(e.target.value)}>
+          {GROUPS.map((g) => (
+            <optgroup key={g} label={tr(g)}>
+              {BT_INSTRUMENTS.filter((i) => i.group === g).map((i) => <option key={i.id} value={i.id}>{i.id} · {tr(i.label)}</option>)}
+            </optgroup>
+          ))}
+          {extraPairs.length > 0 && (
+            <optgroup label={tr("From your journal")}>
+              {extraPairs.map((p) => <option key={p} value={p}>{p}</option>)}
+            </optgroup>
+          )}
+        </select>
+      </label>
+      <Segmented label="Timeframe" options={LIVE_TFS} value={tf} onChange={changeTf} />
+      <button type="button" className={`pl-live-toggle ${showTrades ? "is-on" : ""}`} aria-pressed={showTrades} onClick={() => setShowTrades((v) => !v)}>
+        <span aria-hidden>◆</span> <T>{"My trades"}</T>{mine.length ? ` (${mine.length})` : ""}
+      </button>
+      <span className={`pl-live-status ${err ? "is-error" : stale ? "is-closed" : "is-live"}`}>
+        {err ? <T>{err}</T>
+          : !last ? <T>{"Loading…"}</T>
+          : stale ? <>{tr("Market closed")} · {tr("last candle")} {when(last.t, tf, false, tz)}</>
+          : <><i aria-hidden /> <T>{"Live"}</T>{updated ? ` · ${new Date(updated).toLocaleTimeString("en-GB", { timeZone: tz })}` : ""}</>}
+      </span>
+      {save === "error" && <span className="pl-live-status is-error"><T>{"Drawings not saved"}</T></span>}
+      {full && <button type="button" className="pl-btn pl-bt-fs-close" onClick={() => setFull(false)} aria-label={tr("Exit full screen")}>✕</button>}
+    </div>
+  );
+
+  return (
+    <div className="pl-live">
+      {!full && (
+        <header className="pl-live-head">
+          <div>
+            <div className="pl-eyebrow"><T>{"PipLedger · Live chart"}</T></div>
+            <h1>{inst.id} <small><T>{inst.label}</T></small></h1>
+          </div>
+          {last && prev && (
+            <div className="pl-live-price">
+              <b className={last.c >= prev.c ? "pl-up" : "pl-down"}>{last.c.toFixed(inst.digits)}</b>
+              <span className={last.c >= prev.c ? "pl-up" : "pl-down"}>{last.c >= prev.c ? "+" : ""}{(((last.c - prev.c) / prev.c) * 100).toFixed(2)}%</span>
+            </div>
+          )}
+        </header>
+      )}
+
+      <div className={`pl-card pl-bt-chart-card pl-live-card ${full ? "is-full" : ""}`} role={full ? "dialog" : undefined} aria-modal={full || undefined} aria-label={full ? `${inst.id} ${tf}` : undefined}>
+        {controls}
+        {!ready ? (
+          err && !candles.length ? <div className="pl-live-empty"><T>{err}</T></div> : <div className="pl-shimmer" style={{ height: full ? "100%" : 460, borderRadius: 14, flex: full ? 1 : undefined }} />
+        ) : (
+          <div className={full ? "pl-bt-fs-chart" : undefined}>
+            <ReplayChart
+              key={`${symbol}:${tf}`}
+              candles={candles} ci={ci} trades={chartTrades} inst={inst} tf={tf} startT={0}
+              drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
+              fill={full} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
+            />
+          </div>
+        )}
+      </div>
+
+      {!full && (
+        <section className="pl-card pl-live-trades">
+          <div className="pl-card-head">
+            <div className="pl-card-title"><T>{`Your ${inst.id} trades`}</T></div>
+            <span className="pl-perf-meta">{mine.length}</span>
+          </div>
+          {mine.length === 0 ? (
+            <p className="pl-live-none"><T>{"No trades on this market yet. Trades you log or import show up on the chart with their entry, exit, stop and target."}</T></p>
+          ) : (
+            <div className="pl-imp-table-wrap">
+              <table className="pl-imp-table">
+                <thead><tr><th><T>{"Opened"}</T></th><th><T>{"Side"}</T></th><th><T>{"Entry"}</T></th><th><T>{"Exit"}</T></th><th><T>{"P/L"}</T></th><th /></tr></thead>
+                <tbody>
+                  {mine.slice(0, 40).map((t) => (
+                    <tr key={t.id} className={focus?.key.startsWith(`${t.id}:`) ? "is-focus" : ""}>
+                      <td>{when(sec(t.openedAt), "H1", true, tz)}</td>
+                      <td><span className={`pl-imp-side is-${t.direction.toLowerCase()}`}>{t.direction === "LONG" ? tr("Buy") : tr("Sell")}</span></td>
+                      <td>{t.entryPrice}</td>
+                      <td>{t.status === "OPEN" ? <em><T>{"Open"}</T></em> : t.exitPrice ?? "—"}</td>
+                      <td className={tone(t.pnl)}>{t.pnl == null ? "—" : money(t.pnl)}</td>
+                      <td><button type="button" className="pl-btn pl-live-show" onClick={() => showTrade(t)}><T>{"Show on chart"}</T></button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

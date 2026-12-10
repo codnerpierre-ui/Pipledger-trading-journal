@@ -13,6 +13,7 @@ const ic = (d: ReactNode) => (
 const ICONS: Record<string, ReactNode> = {
   dashboard: ic(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>),
   trades: ic(<><path d="M4 6h16M4 12h16M4 18h10" /></>),
+  chart: ic(<><path d="M7 4v3M7 17v3M17 3v4M17 15v5" /><rect x="5" y="7" width="4" height="10" rx="1" /><rect x="15" y="7" width="4" height="8" rx="1" /></>),
   import: ic(<><path d="M12 3v12M7 10l5 5 5-5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></>),
   add: ic(<><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></>),
   stats: ic(<><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>),
@@ -54,6 +55,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
   {
     title: "Markets",
     items: [
+      { href: "/chart", label: "Live chart", desc: "Live candles, drawing tools and your trades", icon: "chart" },
       { href: "/markets", label: "Strength & correlation", desc: "Currency strength, index and correlation", icon: "strength", premium: true },
       { href: "/performance", label: "Performance", desc: "Compare forex, indices, yields and commodities", icon: "performance", premium: true },
       { href: "/macro", label: "Macro", desc: "Rates, inflation, jobs and GDP by currency", icon: "macro", premium: true },
