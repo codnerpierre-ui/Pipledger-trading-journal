@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { db } from "@/lib/db";
@@ -11,7 +12,7 @@ export const metadata: Metadata = { title: "New trade · PipLedger" };
 export default function NewTradePage() {
   return (
     <main className="mx-auto w-full max-w-3xl px-6 py-12">
-      <h1 className="mb-8 text-2xl font-semibold tracking-tight">Log a trade</h1>
+      <h1 className="mb-8 text-2xl font-semibold tracking-tight"><T>Log a trade</T></h1>
       <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
         <NewTradeForm />
       </Suspense>

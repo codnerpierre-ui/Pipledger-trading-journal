@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import Link from "next/link";
 import { Suspense } from "react";
 import { io } from "next/cache";
@@ -65,8 +66,8 @@ function DashboardFallback() {
       <header className="pl-dash-head">
         <div>
           <div className="pl-eyebrow">PipLedger · Trading journal</div>
-          <h1>Dashboard</h1>
-          <p className="pl-dash-date">Loading…</p>
+          <h1><T>Dashboard</T></h1>
+          <p className="pl-dash-date"><T>Loading…</T></p>
         </div>
       </header>
       <div className="pl-kpis">

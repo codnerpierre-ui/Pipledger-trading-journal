@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { requirePremium } from "@/lib/auth";
@@ -14,8 +15,8 @@ export default function MacroPage() {
       <header className="pl-dash-head">
         <div>
           <div className="pl-eyebrow">PipLedger · Fundamentals · Premium</div>
-          <h1>Macro by currency</h1>
-          <p className="pl-dash-date">Rates, inflation, jobs and growth for each major currency, with the next releases to watch.</p>
+          <h1><T>Macro by currency</T></h1>
+          <p className="pl-dash-date"><T>Rates, inflation, jobs and growth for each major currency, with the next releases to watch.</T></p>
         </div>
       </header>
       <MarketTabs active="/macro" />

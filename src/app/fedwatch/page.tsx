@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { requirePremium } from "@/lib/auth";
@@ -16,8 +17,8 @@ export default function FedWatchPage() {
       <header className="pl-dash-head">
         <div>
           <div className="pl-eyebrow">PipLedger · Fundamentals · Premium</div>
-          <h1>Fed rate probabilities</h1>
-          <p className="pl-dash-date">What the market expects the Federal Reserve to do at each FOMC meeting.</p>
+          <h1><T>Fed rate probabilities</T></h1>
+          <p className="pl-dash-date"><T>What the market expects the Federal Reserve to do at each FOMC meeting.</T></p>
         </div>
       </header>
       <MarketTabs active="/fedwatch" />

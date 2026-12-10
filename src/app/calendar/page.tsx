@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { requireUser } from "@/lib/auth";
@@ -14,11 +15,11 @@ export default function CalendarPage() {
       <header className="pl-dash-head">
         <div>
           <div className="pl-eyebrow">PipLedger · Fundamentals</div>
-          <h1>Economic calendar</h1>
-          <p className="pl-dash-date">High-impact news for the currencies you trade. Set your currencies in Settings.</p>
+          <h1><T>Economic calendar</T></h1>
+          <p className="pl-dash-date"><T>High-impact news for the currencies you trade. Set your currencies in Settings.</T></p>
         </div>
       </header>
-      <Suspense fallback={<p className="pl-dash-date">Loading…</p>}>
+      <Suspense fallback={<p className="pl-dash-date"><T>Loading…</T></p>}>
         <CalendarContent />
       </Suspense>
     </main>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import Link from "next/link";
 import { Suspense } from "react";
 import { io } from "next/cache";
@@ -17,8 +18,8 @@ export default function AccountsPage() {
       <header className="pl-dash-head">
         <div>
           <div className="pl-eyebrow">PipLedger · Accounts</div>
-          <h1>Accounts</h1>
-          <p className="pl-dash-date">Set starting balances, profit targets and drawdown limits. They power the Account lens on your dashboard.</p>
+          <h1><T>Accounts</T></h1>
+          <p className="pl-dash-date"><T>Set starting balances, profit targets and drawdown limits. They power the Account lens on your dashboard.</T></p>
         </div>
         <div className="pl-dash-actions">
           <Link href="/" className="pl-btn">Dashboard</Link>
@@ -31,7 +32,7 @@ export default function AccountsPage() {
         <AccountForm />
       </section>
 
-      <Suspense fallback={<p className="pl-dash-date">Loading accounts…</p>}>
+      <Suspense fallback={<p className="pl-dash-date"><T>Loading accounts…</T></p>}>
         <AccountList />
       </Suspense>
     </main>

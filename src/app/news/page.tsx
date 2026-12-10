@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { requireUser } from "@/lib/auth";
@@ -13,11 +14,11 @@ export default function NewsPage() {
       <header className="pl-dash-head">
         <div>
           <div className="pl-eyebrow">PipLedger · Fundamentals</div>
-          <h1>News & research</h1>
-          <p className="pl-dash-date">Breaking forex news, central bank releases and bank research in one feed.</p>
+          <h1><T>News & research</T></h1>
+          <p className="pl-dash-date"><T>Breaking forex news, central bank releases and bank research in one feed.</T></p>
         </div>
       </header>
-      <Suspense fallback={<p className="pl-dash-date">Loading…</p>}>
+      <Suspense fallback={<p className="pl-dash-date"><T>Loading…</T></p>}>
         <NewsContent />
       </Suspense>
     </main>

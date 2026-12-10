@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
@@ -39,7 +40,7 @@ async function LoginCard({ searchParams }: { searchParams: Promise<Record<string
       <span className="pl-logo-mark pl-auth-logo" aria-hidden>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l6-6 4 4 8-8" /></svg>
       </span>
-      <h1>Welcome to PipLedger</h1>
+      <h1><T>Welcome to PipLedger</T></h1>
       <p>Sign in to keep your trading journal, stats and accounts in one place.</p>
       {error && <div className="pl-tip is-warn">{error}</div>}
       {configured || !error ? (

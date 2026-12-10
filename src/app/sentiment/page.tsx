@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import { Suspense, type ReactNode } from "react";
 import { io } from "next/cache";
 import { requirePremium } from "@/lib/auth";
@@ -17,8 +18,8 @@ export default function SentimentPage() {
       <header className="pl-dash-head">
         <div>
           <div className="pl-eyebrow">PipLedger · Markets · Premium</div>
-          <h1>Retail sentiment</h1>
-          <p className="pl-dash-date">Are retail traders mostly buying or selling? Most of them lose, so a crowded side is a contrarian clue.</p>
+          <h1><T>Retail sentiment</T></h1>
+          <p className="pl-dash-date"><T>Are retail traders mostly buying or selling? Most of them lose, so a crowded side is a contrarian clue.</T></p>
         </div>
       </header>
       <MarketTabs active="/sentiment" />

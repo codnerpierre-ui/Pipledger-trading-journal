@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { T } from "./prefs";
 
 const TABS = [
   { href: "/markets", label: "Strength & correlation" },
@@ -14,7 +15,7 @@ export function MarketTabs({ active }: { active: string }) {
     <nav className="pl-market-tabs" aria-label="Markets">
       {TABS.map((t) => (
         <Link key={t.href} href={t.href} aria-current={t.href === active ? "page" : undefined}>
-          {t.label}
+          <T>{t.label}</T>
         </Link>
       ))}
     </nav>

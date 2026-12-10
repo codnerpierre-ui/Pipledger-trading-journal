@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { T } from "@/components/prefs";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { requirePremium } from "@/lib/auth";
@@ -14,12 +15,12 @@ export default function MarketsPage() {
       <header className="pl-dash-head">
         <div>
           <div className="pl-eyebrow">PipLedger · Fundamentals · Premium</div>
-          <h1>Currency strength & correlation</h1>
-          <p className="pl-dash-date">Which currencies are leading, which are lagging, and which pairs move together.</p>
+          <h1><T>Currency strength & correlation</T></h1>
+          <p className="pl-dash-date"><T>Which currencies are leading, which are lagging, and which pairs move together.</T></p>
         </div>
       </header>
       <MarketTabs active="/markets" />
-      <Suspense fallback={<p className="pl-dash-date">Loading…</p>}>
+      <Suspense fallback={<p className="pl-dash-date"><T>Loading…</T></p>}>
         <MarketsContent />
       </Suspense>
     </main>
