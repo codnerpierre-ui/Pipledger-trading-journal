@@ -156,3 +156,25 @@ export function periodLabel(p: string): string {
 }
 
 export type MacroData = Record<MacroCcy, Partial<Record<IndicatorKey, Indicator>>>;
+
+/** Eurostat JSON-stat 2.0 for one geography: values keyed by position along the time dimension. */
+export function parseEurostat(json: unknown): Point[] {
+  const j = json as { value?: Record<string, number>; dimension?: { time?: { category?: { index?: Record<string, number> } } }; size?: number[]; id?: string[] };
+  const index = j?.dimension?.time?.category?.index;
+  if (!index || !j.value) return [];
+  // Time is the last dimension; with a single value in every other one, the flat index is the time position.
+  return Object.entries(index)
+    .map(([period, i]) => ({ period, value: j.value![String(i)] }))
+    .filter((p) => typeof p.value === "number" && Number.isFinite(p.value))
+    .sort((a, b) => a.period.localeCompare(b.period));
+}
+
+/** True when the latest reading is older than expected for its frequency (OECD and others can lag). */
+export function isStale(points: Point[], now = new Date()): boolean {
+  const last = points[points.length - 1]?.period;
+  if (!last) return false;
+  const months = (y: number, m: number) => (now.getUTCFullYear() - y) * 12 + (now.getUTCMonth() + 1 - m);
+  if (/^\d{4}-Q\d$/.test(last)) return months(Number(last.slice(0, 4)), Number(last.slice(6)) * 3) > 7;
+  if (/^\d{4}-\d{2}/.test(last)) return months(Number(last.slice(0, 4)), Number(last.slice(5, 7))) > 4;
+  return false;
+}

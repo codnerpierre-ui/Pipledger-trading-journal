@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { outlook, type CalEvent } from "@/lib/econ-calendar";
-import { AREAS, INDICATORS, MACRO_CCYS, periodLabel, snapshot, type Indicator, type IndicatorKey, type MacroCcy, type MacroData, type Point } from "@/lib/macro";
+import { AREAS, INDICATORS, MACRO_CCYS, isStale, periodLabel, snapshot, type Indicator, type IndicatorKey, type MacroCcy, type MacroData, type Point } from "@/lib/macro";
 import { CURRENCY_FLAGS } from "@/lib/market";
 import { niceTicks } from "./dashboard/charts";
 import { Card, Empty, useSize } from "./dashboard/ui";
@@ -231,6 +231,7 @@ export function MacroView({ favorites }: { favorites: string[] }) {
                 <b>{fmt(ind.key, s.latest.value)}</b>
                 <span className="pl-macro-sub">
                   {periodLabel(s.latest.period)}
+                  {isStale(ind.points) && <span className="pl-macro-stale" title={`Latest figure available from ${ind.source}; newer releases haven't reached it yet.`}> · older data</span>}
                   {s.change != null && (
                     <i className={good == null ? "" : good ? "pl-up" : "pl-down"} style={{ fontStyle: "normal" } as CSSProperties}>
                       {" "}{s.change > 0 ? "▲" : s.change < 0 ? "▼" : "="} {s.previous ? `from ${fmt(ind.key, s.previous.value)}` : ""}
@@ -278,7 +279,7 @@ export function MacroView({ favorites }: { favorites: string[] }) {
 
       <p className="pl-news-foot">
         Sources: <a href="https://data.bis.org" target="_blank" rel="noopener noreferrer">BIS</a> (policy rates, consumer prices),{" "}
-        <a href="https://data-explorer.oecd.org" target="_blank" rel="noopener noreferrer">OECD</a> (unemployment, GDP),{" "}
+        <a href="https://data-explorer.oecd.org" target="_blank" rel="noopener noreferrer">OECD</a> and <a href="https://ec.europa.eu/eurostat" target="_blank" rel="noopener noreferrer">Eurostat</a> (unemployment, GDP),{" "}
         <a href="https://fred.stlouisfed.org" target="_blank" rel="noopener noreferrer">FRED</a> (US series)
         {load.sources.some((s) => !s.ok) && ` · offline right now: ${load.sources.filter((s) => !s.ok).map((s) => s.name).join(", ")}`}. Official statistics are published with a lag of a few weeks. Not investment advice.
       </p>

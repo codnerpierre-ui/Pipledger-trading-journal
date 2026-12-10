@@ -1,5 +1,6 @@
 import {
   AREAS,
+  parseEurostat,
   MACRO_CCYS,
   diff,
   mom,
@@ -55,7 +56,8 @@ async function oecd(flow: string, dataset: string, keys: string[], areaAt: numbe
     const key = parts[0].map((_, i) => [...new Set(parts.map((p) => p[i]))].join("+")).join(".");
     const res = await fetch(`https://sdmx.oecd.org/public/rest/data/${flow}/${key}?startPeriod=${startPeriod}`, {
       headers: { ...HEADERS, Accept: "application/vnd.sdmx.data+csv; charset=utf-8" },
-      signal: AbortSignal.timeout(12_000),
+      // The OECD API can take a while to answer.
+      signal: AbortSignal.timeout(25_000),
       cache: "no-store",
     });
     if (!res.ok) throw new Error(`OECD ${res.status}`);
@@ -64,6 +66,7 @@ async function oecd(flow: string, dataset: string, keys: string[], areaAt: numbe
     return map;
   } catch (e) {
     console.error(`OECD ${dataset} failed, trying DBnomics`, e);
+    errors[`OECD ${dataset}`] = (e as Error).message.slice(0, 120);
   }
   const ids = keys.map((k) => `OECD/${dataset}/${k}`).join(",");
   const res = await fetch(`https://api.db.nomics.world/v22/series?series_ids=${encodeURIComponent(ids)}&observations=1&format=json`, {
@@ -86,6 +89,25 @@ async function oecd(flow: string, dataset: string, keys: string[], areaAt: numbe
   return map;
 }
 
+/**
+ * Eurostat dissemination API (JSON-stat), for the euro area. Bulgaria joined in 2026,
+ * so the aggregate is EA21; some tables still only have EA20.
+ */
+async function eurostat(dataset: string, params: Record<string, string>, since: string): Promise<Point[]> {
+  for (const geo of ["EA21", "EA20"]) {
+    const q = new URLSearchParams({ ...params, geo, sinceTimePeriod: since, lang: "EN" });
+    const res = await fetch(`https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/${dataset}?${q}`, {
+      headers: { ...HEADERS, Accept: "application/json" },
+      signal: AbortSignal.timeout(15_000),
+      cache: "no-store",
+    });
+    if (!res.ok) continue;
+    const pts = parseEurostat(await res.json());
+    if (pts.length) return pts;
+  }
+  throw new Error(`Eurostat ${dataset} empty`);
+}
+
 async function fred(id: string, from: string): Promise<Point[]> {
   return parseFredCsv(await text(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${from}`));
 }
@@ -93,7 +115,7 @@ async function fred(id: string, from: string): Promise<Point[]> {
 /** Everything the Macro page shows, for all eight currencies. */
 export async function macroData(): Promise<{ data: MacroData; sources: { name: string; ok: boolean }[]; errors: Record<string, string> }> {
   const start = since(30);
-  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usUnemp, usGdp, usRate] = await Promise.all([
+  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usUnemp, usGdp, usRate, euUnemp, euGdp] = await Promise.all([
     safe("BIS policy rates", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/M.${bisAreas}/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
     safe("BIS policy rates (daily)", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${bisAreas}/all?lastNObservations=1&format=csv`).then(parseSdmxCsv)),
     safe("BIS CPI", text(`https://stats.bis.org/api/v1/data/WS_LONG_CPI/M.${bisAreas}.771/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
@@ -113,6 +135,8 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
     safe("FRED unemployment", fred("UNRATE", `${start}-01`)),
     safe("FRED GDP", fred("A191RL1Q225SBEA", `${Number(start.slice(0, 4)) - 1}-01-01`)),
     safe("FRED fed funds target", fred("DFEDTARU", `${start}-01`)),
+    safe("Eurostat unemployment", eurostat("une_rt_m", { s_adj: "SA", age: "TOTAL", sex: "T", unit: "PC_ACT" }, start)),
+    safe("Eurostat GDP", eurostat("namq_10_gdp", { unit: "CLV_PCH_PRE", s_adj: "SCA", na_item: "B1GQ" }, `${Number(start.slice(0, 4)) - 1}-Q1`)),
   ]);
 
   const data = Object.fromEntries(MACRO_CCYS.map((c) => [c, {}])) as MacroData;
@@ -128,6 +152,9 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
     put(c, "unemployment", unemp?.get(oecd) ?? unempQ?.get(oecd), "OECD labour statistics");
     put(c, "gdp", gdp?.get(oecd)?.slice(-12), "OECD quarterly national accounts");
   }
+  // Euro area: Eurostat publishes sooner than the OECD sets.
+  put("EUR", "unemployment", euUnemp ?? undefined, "Eurostat");
+  put("EUR", "gdp", euGdp?.slice(-12), "Eurostat");
   // US: FRED is quicker than the international sets.
   // Fed funds: the upper bound of the target range (how traders quote it), month-end values plus today's.
   if (usRate?.length) {
@@ -147,6 +174,7 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
   const sources = [
     { name: "BIS", ok: Boolean(rateM || cpi) },
     { name: "OECD", ok: Boolean(unemp || unempQ || gdp) },
+    { name: "Eurostat", ok: Boolean(euUnemp || euGdp) },
     { name: "FRED", ok: Boolean(usCpi || usNfp) },
   ];
   const failed = { ...errors };
