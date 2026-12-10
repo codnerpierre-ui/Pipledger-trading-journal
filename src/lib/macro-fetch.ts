@@ -31,14 +31,60 @@ const since = (months: number) => {
 const bisAreas = MACRO_CCYS.map((c) => AREAS[c].bis).join("+");
 const oecdAreas = MACRO_CCYS.map((c) => AREAS[c].oecd).join("+");
 
+const errors: Record<string, string> = {};
+
 /** Each source on its own, so one being down only blanks its indicators. */
 async function safe<T>(name: string, p: Promise<T>): Promise<T | null> {
   try {
     return await p;
   } catch (e) {
     console.error(`macro source ${name} failed`, e);
+    errors[name] = (e as Error).message.slice(0, 120);
     return null;
   }
+}
+
+/**
+ * An OECD dataset as series per area. Tries the OECD SDMX API, then the same
+ * series mirrored on DBnomics (also free, no key) if OECD refuses the request.
+ * `areaAt` is the position of the area code in the series key.
+ */
+async function oecd(flow: string, dataset: string, keys: string[], areaAt: number, startPeriod: string): Promise<Map<string, Point[]>> {
+  try {
+    // One SDMX key for all series: each dimension lists its values joined with "+".
+    const parts = keys.map((k) => k.split("."));
+    const key = parts[0].map((_, i) => [...new Set(parts.map((p) => p[i]))].join("+")).join(".");
+    const res = await fetch(`https://sdmx.oecd.org/public/rest/data/${flow}/${key}?startPeriod=${startPeriod}`, {
+      headers: { ...HEADERS, Accept: "application/vnd.sdmx.data+csv; charset=utf-8" },
+      signal: AbortSignal.timeout(12_000),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`OECD ${res.status}`);
+    const map = parseSdmxCsv(await res.text());
+    if (map.size === 0) throw new Error("OECD empty");
+    return map;
+  } catch (e) {
+    console.error(`OECD ${dataset} failed, trying DBnomics`, e);
+  }
+  const ids = keys.map((k) => `OECD/${dataset}/${k}`).join(",");
+  const res = await fetch(`https://api.db.nomics.world/v22/series?series_ids=${encodeURIComponent(ids)}&observations=1&format=json`, {
+    headers: { ...HEADERS, Accept: "application/json" },
+    signal: AbortSignal.timeout(12_000),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`DBnomics ${res.status}`);
+  const json = (await res.json()) as { series?: { docs?: { series_code?: string; period?: string[]; value?: (number | string | null)[] }[] } };
+  const map = new Map<string, Point[]>();
+  for (const d of json.series?.docs ?? []) {
+    const area = d.series_code?.split(".")[areaAt];
+    if (!area || !d.period || !d.value) continue;
+    const pts = d.period
+      .map((p, i) => ({ period: p, value: Number(d.value![i]) }))
+      .filter((p) => p.period >= startPeriod && Number.isFinite(p.value));
+    if (pts.length) map.set(area, pts);
+  }
+  if (map.size === 0) throw new Error("DBnomics empty");
+  return map;
 }
 
 async function fred(id: string, from: string): Promise<Point[]> {
@@ -46,21 +92,28 @@ async function fred(id: string, from: string): Promise<Point[]> {
 }
 
 /** Everything the Macro page shows, for all eight currencies. */
-export async function macroData(): Promise<{ data: MacroData; sources: { name: string; ok: boolean }[] }> {
+export async function macroData(): Promise<{ data: MacroData; sources: { name: string; ok: boolean }[]; errors: Record<string, string> }> {
   const start = since(30);
-  const [rateM, rateD, cpi, unempM, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims] = await Promise.all([
+  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usUnemp, usGdp, usRate] = await Promise.all([
     safe("BIS policy rates", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/M.${bisAreas}/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
     safe("BIS policy rates (daily)", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${bisAreas}/all?lastNObservations=1&format=csv`).then(parseSdmxCsv)),
     safe("BIS CPI", text(`https://stats.bis.org/api/v1/data/WS_LONG_CPI/M.${bisAreas}.771/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
-    safe("OECD unemployment", text(`https://sdmx.oecd.org/public/rest/data/OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0/${oecdAreas}.UNE_LF_M.PT_LF_SUB._Z.Y._T.Y_GE15._Z.M?startPeriod=${start}&format=csvfile`).then(parseSdmxCsv)),
-    safe("OECD unemployment (quarterly)", text(`https://sdmx.oecd.org/public/rest/data/OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0/NZL+CHE.UNE_LF_M.PT_LF_SUB._Z.Y._T.Y_GE15._Z.Q?startPeriod=${start.slice(0, 4)}-Q1&format=csvfile`).then(parseSdmxCsv)),
-    safe("OECD GDP", text(`https://sdmx.oecd.org/public/rest/data/OECD.SDD.NAD,DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD,1.1/Q.Y.${oecdAreas}.S1.S1.B1GQ._Z._Z._Z.PC.L.G1.T0102?startPeriod=${Number(start.slice(0, 4)) - 1}-Q1&format=csvfile`).then(parseSdmxCsv)),
+    safe("OECD unemployment", oecd("OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0", "DSD_LFS@DF_IALFS_UNE_M",
+      (["EUR", "GBP", "JPY", "AUD", "CAD"] as const).map((c) => `${AREAS[c].oecd}.UNE_LF_M.PT_LF_SUB._Z.Y._T.Y_GE15._Z.M`), 0, start)),
+    // New Zealand and Switzerland publish unemployment quarterly.
+    safe("OECD unemployment (quarterly)", oecd("OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0", "DSD_LFS@DF_IALFS_UNE_M",
+      (["NZD", "CHF"] as const).map((c) => `${AREAS[c].oecd}.UNE_LF_M.PT_LF_SUB._Z.Y._T.Y_GE15._Z.Q`), 0, `${Number(start.slice(0, 4)) - 1}`)),
+    safe("OECD GDP", oecd("OECD.SDD.NAD,DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD,1.1", "DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD",
+      MACRO_CCYS.filter((c) => c !== "USD").map((c) => `Q.Y.${AREAS[c].oecd}.S1.S1.B1GQ._Z._Z._Z.PC.L.G1.T0102`), 2, `${Number(start.slice(0, 4)) - 1}`)),
     safe("FRED CPI", fred("CPIAUCSL", `${Number(start.slice(0, 4)) - 1}${start.slice(4)}-01`)),
     safe("FRED core CPI", fred("CPILFESL", `${Number(start.slice(0, 4)) - 1}${start.slice(4)}-01`)),
     safe("FRED core PCE", fred("PCEPILFE", `${Number(start.slice(0, 4)) - 1}${start.slice(4)}-01`)),
     safe("FRED payrolls", fred("PAYEMS", `${start}-01`)),
     safe("FRED retail sales", fred("RSAFS", `${start}-01`)),
     safe("FRED jobless claims", fred("ICSA", `${since(12)}-01`)),
+    safe("FRED unemployment", fred("UNRATE", `${start}-01`)),
+    safe("FRED GDP", fred("A191RL1Q225SBEA", `${Number(start.slice(0, 4)) - 1}-01-01`)),
+    safe("FRED fed funds target", fred("DFEDTARU", `${start}-01`)),
   ]);
 
   const data = Object.fromEntries(MACRO_CCYS.map((c) => [c, {}])) as MacroData;
@@ -72,10 +125,19 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
     const { bis, oecd } = AREAS[c];
     put(c, "rate", withLatest(rateM?.get(bis) ?? [], rateD?.get(bis)?.at(-1)), "BIS central bank policy rates");
     if (c !== "USD") put(c, "cpi", cpi?.get(bis), "BIS consumer prices");
-    put(c, "unemployment", unempM?.get(oecd) ?? unempQ?.get(oecd), "OECD labour statistics");
+    if (c === "USD") continue;
+    put(c, "unemployment", unemp?.get(oecd) ?? unempQ?.get(oecd), "OECD labour statistics");
     put(c, "gdp", gdp?.get(oecd)?.slice(-12), "OECD quarterly national accounts");
   }
   // US: FRED is quicker than the international sets.
+  // Fed funds: the upper bound of the target range (how traders quote it), month-end values plus today's.
+  if (usRate?.length) {
+    const monthly = new Map<string, number>();
+    for (const p of usRate) monthly.set(p.period.slice(0, 7), p.value);
+    put("USD", "rate", [...monthly].map(([period, value]) => ({ period, value })), "Federal Reserve via FRED (target range upper bound)");
+  }
+  put("USD", "unemployment", usUnemp?.map((p) => ({ period: p.period.slice(0, 7), value: p.value })), "BLS via FRED");
+  put("USD", "gdp", usGdp?.map((p) => ({ period: `${p.period.slice(0, 4)}-Q${Math.floor(Number(p.period.slice(5, 7)) / 3) + 1}`, value: p.value })).slice(-12), "BEA via FRED (annualised)");
   put("USD", "cpi", usCpi ? yoy(usCpi).slice(-25) : (cpi?.get("US") ?? undefined), usCpi ? "BLS via FRED" : "BIS consumer prices");
   put("USD", "coreCpi", usCore ? yoy(usCore).slice(-25) : undefined, "BLS via FRED");
   put("USD", "corePce", usPce ? yoy(usPce).slice(-25) : undefined, "BEA via FRED");
@@ -85,8 +147,10 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
 
   const sources = [
     { name: "BIS", ok: Boolean(rateM || cpi) },
-    { name: "OECD", ok: Boolean(unempM || gdp) },
+    { name: "OECD", ok: Boolean(unemp || unempQ || gdp) },
     { name: "FRED", ok: Boolean(usCpi || usNfp) },
   ];
-  return { data, sources };
+  const failed = { ...errors };
+  for (const k of Object.keys(errors)) delete errors[k];
+  return { data, sources, errors: failed };
 }
