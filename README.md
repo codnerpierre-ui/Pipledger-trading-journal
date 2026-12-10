@@ -175,6 +175,13 @@ accounts) to link it.
   the CME FedWatch End-of-Day API instead when keys are set (needs
   `CME_API_ID` / `CME_API_SECRET`) → cut/hold/hike odds, target-range
   probabilities, meeting path and how the odds moved over 30 days.
+- **Macro** (`/macro`, Premium): Trading Economics–style page per currency.
+  Comparison table (policy rate, inflation, real rate, unemployment, GDP),
+  then for the chosen currency: indicator tiles with sparklines, a large
+  chart and the next high/medium releases from the calendar. Free sources,
+  no keys: BIS (policy rates, CPI y/y), OECD SDMX (unemployment, GDP q/q),
+  FRED CSV (US CPI, core CPI, core PCE, payrolls, retail sales, claims).
+  `/api/macro` is cached for 6 hours; each source fails on its own.
 - **Markets** (`/markets`, Premium): currency strength, currency index and pair
   correlation from daily ECB reference rates via [Frankfurter](https://frankfurter.dev)
   (`/api/market/rates`, cached for an hour).

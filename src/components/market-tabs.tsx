@@ -2,6 +2,7 @@ import Link from "next/link";
 
 const TABS = [
   { href: "/markets", label: "Strength & correlation" },
+  { href: "/macro", label: "Macro" },
   { href: "/seasonality", label: "Seasonality" },
   { href: "/sentiment", label: "Retail sentiment" },
   { href: "/fedwatch", label: "Fed watch" },
