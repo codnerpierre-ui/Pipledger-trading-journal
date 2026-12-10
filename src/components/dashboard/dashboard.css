@@ -1973,3 +1973,45 @@ g.is-pending .pl-bt-zone { opacity: 0.55; }
   .pl-bt-fs-trade { flex: 1; }
   .pl-bt-fs-trade .pl-bt-buy, .pl-bt-fs-trade .pl-bt-sell { flex: 1; justify-content: center; }
 }
+
+/* ── Import trades from MetaTrader ─────────────────────────────────── */
+.pl-imp { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.pl-imp .pl-input { width: 100%; min-width: 0; }
+.pl-imp-how { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); font-size: 13.5px; color: var(--pl-muted); line-height: 1.5; }
+.pl-imp-how b { display: block; margin-bottom: 6px; color: var(--pl-strong); font-size: 14px; }
+.pl-imp-how ol { margin: 0; padding-left: 18px; display: grid; gap: 3px; list-style: decimal; }
+.pl-imp-how p { margin: 0; }
+.pl-imp-drop { display: grid; justify-items: center; gap: 6px; padding: 28px 16px; border-radius: 14px; border: 1.5px dashed rgb(var(--pl-ink) / 0.2); background: rgb(var(--pl-ink) / 0.02); color: var(--pl-muted); text-align: center; cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+.pl-imp-drop:hover, .pl-imp-drop.is-over, .pl-imp-drop:focus-visible { border-color: rgba(74, 222, 128, 0.7); background: rgba(34, 197, 94, 0.06); outline: none; }
+.pl-imp-drop b { color: var(--pl-strong); font-size: 15px; word-break: break-all; }
+.pl-imp-drop span { font-size: 12.5px; }
+.pl-imp-drop.has-file svg { color: var(--pl-green-2); }
+.pl-imp-opts { margin-top: 16px; }
+@media (min-width: 720px) { .pl-imp-opts { grid-template-columns: 1fr 1fr; } }
+.pl-imp .pl-link { color: var(--pl-green-2); text-decoration: underline; }
+.pl-imp .pl-form-error { margin-top: 14px; }
+.pl-imp-done { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 16px; padding: 14px 16px; border-radius: 12px; background: rgba(34, 197, 94, 0.08); border: 1px solid rgba(74, 222, 128, 0.35); font-size: 13.5px; color: var(--pl-muted); }
+.pl-imp-done b { color: var(--pl-green-2); font-size: 15px; }
+.pl-imp-done .pl-btn { margin-left: auto; }
+.pl-imp-meta { font: 600 12px var(--pl-mono); color: var(--pl-muted); }
+.pl-imp-empty, .pl-imp-note, .pl-imp-more { margin: 0; font-size: 13px; color: var(--pl-muted); }
+.pl-imp-note { margin-top: 10px; text-align: center; font-size: 12px; }
+.pl-imp-more { margin: -6px 0 14px; }
+.pl-imp-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.pl-imp-kpis span { display: grid; gap: 3px; padding: 10px 12px; border-radius: 12px; background: rgb(var(--pl-ink) / 0.03); border: 1px solid var(--pl-line-2); }
+.pl-imp-kpis em { font-style: normal; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pl-faint); }
+.pl-imp-kpis b { font: 700 15px var(--pl-mono); color: var(--pl-strong); }
+.pl-imp-kpis b.pl-up { color: var(--pl-green-2); }
+.pl-imp-kpis b.pl-down { color: var(--pl-red-2); }
+.pl-imp-warn { margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; font-size: 12.5px; color: #b45309; background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3); }
+html:not(.light) .pl-imp-warn { color: #fcd34d; }
+.pl-imp-table-wrap { position: relative; overflow-x: auto; margin-bottom: 14px; border-radius: 12px; border: 1px solid var(--pl-line-2); }
+.pl-imp-table { width: 100%; border-collapse: collapse; font: 500 12.5px var(--pl-mono); white-space: nowrap; }
+.pl-imp-table th { padding: 9px 12px; text-align: left; font: 600 11px var(--pl-sans, inherit); letter-spacing: 0.05em; text-transform: uppercase; color: var(--pl-faint); background: rgb(var(--pl-ink) / 0.03); }
+.pl-imp-table td { padding: 9px 12px; border-top: 1px solid var(--pl-line-2); color: var(--pl-muted); }
+.pl-imp-table td b { color: var(--pl-strong); }
+.pl-imp-table td.pl-up { color: var(--pl-green-2); }
+.pl-imp-table td.pl-down { color: var(--pl-red-2); }
+.pl-imp-side { font: 700 10.5px var(--pl-mono); padding: 2px 7px; border-radius: 6px; }
+.pl-imp-side.is-long { color: #0284c7; background: rgba(56, 189, 248, 0.14); }
+.pl-imp-side.is-short { color: #ea580c; background: rgba(251, 146, 60, 0.14); }

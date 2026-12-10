@@ -47,6 +47,7 @@ model Trade {
   checklist    Json? // pre-trade checklist answers, { [itemId]: boolean }
   ruleBreaks   String[] @default([]) // which rules were broken, e.g. "moved-stop"
   account      String? // account name, matches Account.name when that account has settings
+  externalId   String? // broker ticket for imported trades ("<login>:<ticket>"), so re-imports skip them
   screenshots  Screenshot[]
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
@@ -55,6 +56,7 @@ model Trade {
   @@index([pair])
   @@index([account])
   @@index([userId])
+  @@unique([userId, externalId])
 }
 
 // Settings for a trading account (prop challenge, funded, personal…). Trades link by name.

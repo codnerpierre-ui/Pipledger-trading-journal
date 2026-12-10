@@ -22,6 +22,9 @@ export default function TradesPage({ searchParams }: PageProps<"/trades">) {
         </div>
         <div className="flex items-center gap-4">
         <Link href="/stats" className="text-sm text-zinc-600 hover:underline dark:text-zinc-400"><T>{"Stats"}</T></Link>
+        <Link href="/trades/import" className="rounded-md border border-zinc-300 px-4 py-2 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-900">
+          <T>{"Import MT4/MT5"}</T>
+        </Link>
         <Link href="/trades/new" className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">
           <T>{"Log a trade"}</T>
         </Link>
@@ -61,7 +64,7 @@ async function TradeTable({ searchParams }: { searchParams: Promise<Record<strin
   if (trades.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-zinc-300 p-10 text-center text-sm text-zinc-500 dark:border-zinc-700">
-        <T>{"No trades yet."}</T>{" "}<Link href="/trades/new" className="text-emerald-700 hover:underline dark:text-emerald-400"><T>{"Log your first trade"}</T></Link>.
+        <T>{"No trades yet."}</T>{" "}<Link href="/trades/new" className="text-emerald-700 hover:underline dark:text-emerald-400"><T>{"Log your first trade"}</T></Link>{" "}<T>{"or"}</T>{" "}<Link href="/trades/import" className="text-emerald-700 hover:underline dark:text-emerald-400"><T>{"import them from MT4/MT5"}</T></Link>.
       </div>
     );
   }
