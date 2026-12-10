@@ -123,7 +123,7 @@ body {
     padding: 0 14px;
     gap: 10px;
   }
-  .pl-logo-text {
+  .pl-brand-word {
     display: none;
   }
 }
@@ -171,3 +171,12 @@ body {
 .pl-prefs-panel > div { display: grid; gap: 6px; }
 .pl-prefs-panel span { font: 600 10px var(--font-geist-mono, ui-monospace), monospace; letter-spacing: 0.1em; text-transform: uppercase; color: var(--pl-muted); }
 .pl-settings-note { margin: 0 0 12px; font-size: 13px; color: var(--pl-muted); }
+
+/* Brand: logo mark + wordmark */
+.pl-brand { display: inline-flex; align-items: center; gap: 10px; line-height: 1; }
+.pl-brand-mark { flex: none; filter: drop-shadow(0 6px 18px rgba(34, 197, 94, 0.45)); transition: transform 0.25s ease; }
+.pl-logo:hover .pl-brand-mark { transform: rotate(-6deg) scale(1.05); }
+.pl-brand-word { display: inline-flex; align-items: baseline; font-family: var(--font-geist-sans, ui-sans-serif), system-ui, sans-serif; letter-spacing: -0.035em; white-space: nowrap; }
+.pl-brand-word b { font-weight: 800; color: var(--pl-strong); }
+.pl-brand-word span { font-weight: 600; background: linear-gradient(120deg, #4ade80 10%, #2dd4bf 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+html.light .pl-brand-word span { background-image: linear-gradient(120deg, #16a34a 10%, #0d9488 90%); }

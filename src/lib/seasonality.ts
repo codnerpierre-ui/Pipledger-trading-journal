@@ -195,3 +195,85 @@ export function upcomingPatterns(
   }
   return chosen.sort((a, b) => a.start - b.start);
 }
+
+const inWindow = (idx: number, start: number, end: number) => (end <= 364 ? idx >= start && idx <= end : idx >= start || idx <= end - 365);
+
+export interface DailyRet {
+  date: string;
+  ret: number; // % change from the previous close
+}
+
+/** Daily % returns in the selected years (a window that crosses New Year counts its January days in the next year). */
+export function dailyReturns(s: Series, years: number[], start?: number, end?: number): DailyRet[] {
+  const set = new Set(years);
+  const out: DailyRet[] = [];
+  for (let k = 1; k < s.dates.length; k++) {
+    const d = s.dates[k];
+    const idx = dayIndex(d);
+    const y = Number(d.slice(0, 4));
+    const owner = start != null && end != null && end > 364 && idx <= end - 365 ? y - 1 : y;
+    if (!set.has(owner)) continue;
+    if (start != null && end != null && !inWindow(idx, start, end)) continue;
+    out.push({ date: d, ret: (s.closes[k] / s.closes[k - 1] - 1) * 100 });
+  }
+  return out;
+}
+
+export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+
+/** Average daily return and share of up days for each weekday. */
+export function weekdayStats(rets: DailyRet[]): { day: string; avg: number; win: number; n: number }[] {
+  return WEEKDAYS.map((day, i) => {
+    const xs = rets.filter((r) => new Date(`${r.date}T12:00:00Z`).getUTCDay() === i + 1).map((r) => r.ret);
+    const n = xs.length;
+    return { day, n, avg: n ? xs.reduce((a, b) => a + b, 0) / n : 0, win: n ? xs.filter((x) => x > 0).length / n : 0 };
+  });
+}
+
+const stdev = (xs: number[]) => {
+  if (xs.length < 2) return 0;
+  const m = xs.reduce((a, b) => a + b, 0) / xs.length;
+  return Math.sqrt(xs.reduce((a, x) => a + (x - m) ** 2, 0) / xs.length);
+};
+
+/** How lively the window is: daily volatility inside it vs. across the whole year. 1 = normal. */
+export function volatilityRatio(inside: DailyRet[], all: DailyRet[]): number | null {
+  const a = stdev(inside.map((r) => r.ret));
+  const b = stdev(all.map((r) => r.ret));
+  return a > 0 && b > 0 ? a / b : null;
+}
+
+export interface WindowRisk {
+  /** Trading the window every year, compounded, %. */
+  compounded: number;
+  /** Spread of the yearly window returns, %. */
+  volatility: number;
+  /** Average return divided by its spread (higher = steadier). */
+  returnRisk: number | null;
+  /** Deepest fall of the compounded result from a previous high, %. */
+  maxDrawdown: number;
+}
+
+/** Risk of trading the window in its direction every year (oldest year first). */
+export function windowRisk(stats: PatternStats): WindowRisk {
+  const sign = stats.direction === "bullish" ? 1 : -1;
+  const xs = [...stats.years].sort((a, b) => a.year - b.year).map((r) => sign * r.ret);
+  let eq = 1;
+  let peak = 1;
+  let dd = 0;
+  for (const x of xs) {
+    eq *= 1 + x / 100;
+    peak = Math.max(peak, eq);
+    dd = Math.min(dd, eq / peak - 1);
+  }
+  const vol = stdev(xs);
+  const avg = xs.reduce((a, b) => a + b, 0) / (xs.length || 1);
+  return { compounded: (eq - 1) * 100, volatility: vol, returnRisk: vol > 0 ? avg / vol : null, maxDrawdown: dd * 100 };
+}
+
+/** Calendar months (0–11) that the window touches. */
+export function windowMonths(start: number, end: number): Set<number> {
+  const out = new Set<number>();
+  for (let i = start; i <= end; i++) out.add(indexToDate(i % 365).month);
+  return out;
+}
