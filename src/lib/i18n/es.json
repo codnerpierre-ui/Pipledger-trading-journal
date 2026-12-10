@@ -1395,5 +1395,18 @@
  "Show on chart": "Ver en el gráfico",
  "Chart": "Gráfico",
  "Prices are unavailable right now. Try again in a minute.": "Los precios no están disponibles ahora. Inténtalo de nuevo en un minuto.",
- "Unknown market or timeframe.": "Mercado o temporalidad desconocidos."
+ "Unknown market or timeframe.": "Mercado o temporalidad desconocidos.",
+ "Indicators": "Indicadores",
+ "Chart type": "Tipo de gráfico",
+ "Candles": "Velas",
+ "Heikin Ashi": "Heikin Ashi",
+ "Bars": "Barras",
+ "Line": "Línea",
+ "On the price": "Sobre el precio",
+ "Below the chart": "Debajo del gráfico",
+ "Bollinger Bands": "Bandas de Bollinger",
+ "Stochastic (14, 3, 3)": "Estocástico (14, 3, 3)",
+ "period": "periodo",
+ "PipLedger chart": "Gráfico PipLedger",
+ "TradingView's chart uses TradingView data and keeps its own drawings. Your journal trades show on the PipLedger chart.": "El gráfico de TradingView usa datos de TradingView y guarda sus propios dibujos. Tus operaciones del diario aparecen en el gráfico de PipLedger."
 }
