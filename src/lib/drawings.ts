@@ -1,17 +1,27 @@
 // Chart drawings for the backtest replay: lines, boxes and Fibonacci levels,
 // anchored to (time, price) so they stay put while the chart scrolls and zooms.
 
-export type DrawingType = "trend" | "ray" | "hline" | "vline" | "rect" | "fib";
+export type DrawingType = "trend" | "ray" | "hline" | "vline" | "rect" | "fib" | "long" | "short" | "measure" | "text";
 export interface Pt { t: number; p: number }
-export interface Drawing { id: string; type: DrawingType; a: Pt; b?: Pt; color: string }
+export interface Drawing {
+  id: string;
+  type: DrawingType;
+  a: Pt; // entry for long/short positions
+  b?: Pt; // right edge for positions
+  color: string;
+  sl?: number; // positions
+  tp?: number; // positions
+  text?: string; // text notes
+}
 
-export const DRAWING_TYPES: DrawingType[] = ["trend", "ray", "hline", "vline", "rect", "fib"];
+export const DRAWING_TYPES: DrawingType[] = ["trend", "ray", "hline", "vline", "rect", "fib", "long", "short", "measure", "text"];
+export const isPosition = (t: DrawingType) => t === "long" || t === "short";
 export const DRAW_COLORS = ["#38bdf8", "#facc15", "#f472b6", "#4ade80", "#f87171", "#a78bfa", "#e2e8f0"];
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 export const MAX_DRAWINGS = 300;
 
 /** Lines, rays, boxes and Fibonacci need two points; horizontal and vertical lines one. */
-export const twoPoint = (t: DrawingType) => t !== "hline" && t !== "vline";
+export const twoPoint = (t: DrawingType) => t !== "hline" && t !== "vline" && t !== "text" && !isPosition(t);
 
 /** Price of a Fibonacci level: 0 at the end point (b), 1 at the start point (a). */
 export const fibPrice = (a: Pt, b: Pt, level: number) => b.p - (b.p - a.p) * level;
@@ -60,9 +70,19 @@ export function cleanDrawings(raw: unknown): Drawing[] | null {
     const type = r.type as DrawingType;
     const a = pt(r.a);
     const b = pt(r.b);
-    if (!a || (twoPoint(type) && !b)) return null;
+    if (!a || ((twoPoint(type) || isPosition(type)) && !b)) return null;
     const color = typeof r.color === "string" && /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : DRAW_COLORS[0];
-    out.push(twoPoint(type) ? { id: r.id, type, a, b: b!, color } : { id: r.id, type, a, color });
+    const d: Drawing = twoPoint(type) || isPosition(type) ? { id: r.id, type, a, b: b!, color } : { id: r.id, type, a, color };
+    if (isPosition(type)) {
+      if (!num(r.sl) || !num(r.tp)) return null;
+      d.sl = r.sl;
+      d.tp = r.tp;
+    }
+    if (type === "text") {
+      if (typeof r.text !== "string" || !r.text.trim()) return null;
+      d.text = r.text.slice(0, 120);
+    }
+    out.push(d);
   }
   return out;
 }

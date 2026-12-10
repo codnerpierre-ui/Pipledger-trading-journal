@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregate, backtestStats, cleanTrades, hitInBar, parseYahooOhlc, pipsOf, pnlOf, rMultiple, type BtTrade } from "./backtest";
+import { aggregate, fillInBar, orderKind, backtestStats, cleanTrades, hitInBar, parseYahooOhlc, pipsOf, pnlOf, rMultiple, type BtTrade } from "./backtest";
 
 const buy: BtTrade = { id: "a", side: "buy", entry: 1.1, sl: 1.095, sl0: 1.095, tp: 1.11, risk: 100, openT: 0 };
 const sell: BtTrade = { id: "b", side: "sell", entry: 1.1, sl: 1.105, sl0: 1.105, tp: 1.09, risk: 100, openT: 0 };
@@ -55,5 +55,26 @@ describe("backtest", () => {
     expect(cleanTrades([{ id: "x", side: "buy", entry: 1, sl: 0.9, tp: null, risk: 10, openT: 5 }])?.[0].sl0).toBe(0.9);
     expect(cleanTrades([{ id: "x", side: "long", entry: 1, sl: 0.9, risk: 10, openT: 5 }])).toBeNull();
     expect(cleanTrades("nope")).toBeNull();
+  });
+
+  it("fills pending limit and stop orders, including gaps", () => {
+    const bar = { t: 1, o: 1.1, h: 1.105, l: 1.095, c: 1.1 };
+    expect(fillInBar({ side: "buy", entry: 1.097, pending: "limit" }, bar)).toBe(1.097);
+    expect(fillInBar({ side: "buy", entry: 1.09, pending: "limit" }, bar)).toBeNull();
+    expect(fillInBar({ side: "buy", entry: 1.102, pending: "stop" }, bar)).toBe(1.102);
+    expect(fillInBar({ side: "sell", entry: 1.104, pending: "limit" }, bar)).toBe(1.104);
+    expect(fillInBar({ side: "sell", entry: 1.096, pending: "stop" }, bar)).toBe(1.096);
+    // gap below a buy limit fills at the (better) open; gap above a buy stop fills at the (worse) open
+    expect(fillInBar({ side: "buy", entry: 1.12, pending: "limit" }, bar)).toBe(1.1);
+    expect(fillInBar({ side: "buy", entry: 1.09, pending: "stop" }, bar)).toBe(1.1);
+    expect(fillInBar({ side: "buy", entry: 1.1 }, bar)).toBeNull();
+  });
+
+  it("picks market, limit or stop", () => {
+    expect(orderKind("buy", 1.10002, 1.1, 0.0001)).toBe("market");
+    expect(orderKind("buy", 1.095, 1.1, 0.0001)).toBe("limit");
+    expect(orderKind("buy", 1.105, 1.1, 0.0001)).toBe("stop");
+    expect(orderKind("sell", 1.105, 1.1, 0.0001)).toBe("limit");
+    expect(orderKind("sell", 1.095, 1.1, 0.0001)).toBe("stop");
   });
 });

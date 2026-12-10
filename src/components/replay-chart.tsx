@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
-import { BT_TIMEFRAMES, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
-import { DRAW_COLORS, FIB_LEVELS, barPos, barTime, fibPrice, twoPoint, type Drawing, type DrawingType, type Pt } from "@/lib/drawings";
+import { BT_TIMEFRAMES, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
+import { DRAW_COLORS, FIB_LEVELS, barPos, barTime, fibPrice, isPosition, twoPoint, type Drawing, type DrawingType, type Pt } from "@/lib/drawings";
 import { niceTicks } from "./dashboard/charts";
 import { useSize } from "./dashboard/ui";
 import { useT, T } from "./prefs";
@@ -17,11 +17,14 @@ export function when(t: number, tf: BtTimeframe, withYear = false) {
 
 type Tool = "cursor" | DrawingType;
 type Level = "sl" | "tp";
+type HandleId = "a" | "b" | "sl" | "tp";
+export interface PlannedOrder { side: "buy" | "sell"; entry: number; sl: number; tp: number }
 type Drag =
   | { kind: "pan"; x0: number; off0: number; moved: boolean; touch: boolean; X: number; Y: number }
   | { kind: "draft"; x0: number; y0: number }
   | { kind: "level"; id: string; which: Level }
-  | { kind: "handle"; id: string; which: "a" | "b" }
+  | { kind: "handle"; id: string; which: HandleId }
+  | { kind: "note"; x0: number; y0: number }
   | { kind: "move"; id: string; pos0: number; p0: number; orig: Drawing }
   | { kind: "pinch"; d0: number; bars0: number };
 
@@ -34,6 +37,10 @@ const TOOLS: { id: Tool; label: string; icon: ReactNode }[] = [
   { id: "vline", label: "Vertical line", icon: ic(<><path d="M10 2v16" /><circle cx="10" cy="10" r="1.6" /></>) },
   { id: "rect", label: "Rectangle", icon: ic(<rect x="3.5" y="5" width="13" height="10" rx="1" />) },
   { id: "fib", label: "Fibonacci retracement", icon: ic(<><path d="M3 4h14M3 8h14M3 11h14M3 16h14" /><path d="M4 16L16 4" strokeDasharray="2 2" /></>) },
+  { id: "long", label: "Long position", icon: ic(<><rect x="3" y="3" width="14" height="8" rx="1.2" fill="#22c55e" fillOpacity="0.35" stroke="#22c55e" /><rect x="3" y="11" width="14" height="5.5" rx="1.2" fill="#ef4444" fillOpacity="0.3" stroke="#ef4444" /><path d="M10 9V5M8 7l2-2 2 2" /></>) },
+  { id: "short", label: "Short position", icon: ic(<><rect x="3" y="3.5" width="14" height="5.5" rx="1.2" fill="#ef4444" fillOpacity="0.3" stroke="#ef4444" /><rect x="3" y="9" width="14" height="8" rx="1.2" fill="#22c55e" fillOpacity="0.35" stroke="#22c55e" /><path d="M10 11v4M8 13l2 2 2-2" /></>) },
+  { id: "measure", label: "Measure", icon: ic(<><path d="M3 14L14 3l3 3L6 17z" /><path d="M6.5 10.5l1.5 1.5M9 8l1.5 1.5M11.5 5.5l1.5 1.5" /></>) },
+  { id: "text", label: "Text note", icon: ic(<path d="M4 5h12M10 5v11M7.5 16h5" />) },
 ];
 
 const newId = () => Math.random().toString(36).slice(2, 10);
@@ -46,7 +53,7 @@ function distToSegment(px: number, py: number, ax: number, ay: number, bx: numbe
   return Math.hypot(px - (ax + k * dx), py - (ay + k * dy));
 }
 
-export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, setDrawings, onLevel }: {
+export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, setDrawings, onLevel, onPlaceOrder, fill = false, onFullscreen }: {
   candles: Candle[];
   ci: number;
   trades: BtTrade[];
@@ -56,6 +63,11 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
   drawings: Drawing[];
   setDrawings: Dispatch<SetStateAction<Drawing[]>>;
   onLevel: (id: string, which: Level, price: number) => void;
+  /** Turns a long/short position drawing into a real order. */
+  onPlaceOrder?: (o: PlannedOrder) => void;
+  /** Fill the parent's height (full-screen mode) instead of a fixed height. */
+  fill?: boolean;
+  onFullscreen?: () => void;
 }) {
   const __t = useT();
   const tr = useT();
@@ -76,7 +88,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
   const step = BT_TIMEFRAMES[tf].seconds;
   const times = useMemo(() => candles.map((k) => k.t), [candles]);
   const compact = size.width > 0 && size.width < 560;
-  const height = compact ? 380 : 480;
+  const height = fill && size.height > 200 ? size.height : compact ? 380 : 480;
   const padL = 4;
   const padR = compact ? 64 : 78;
   const padT = 34;
@@ -102,8 +114,8 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
   let lo = view.length ? Math.min(...view.map((k) => k.l)) : live.l;
   let hi = view.length ? Math.max(...view.map((k) => k.h)) : live.h;
   for (const t of open) {
-    lo = Math.min(lo, t.sl, t.tp ?? lo);
-    hi = Math.max(hi, t.sl, t.tp ?? hi);
+    lo = Math.min(lo, t.sl, t.entry, t.tp ?? lo);
+    hi = Math.max(hi, t.sl, t.entry, t.tp ?? hi);
   }
   const pad = (hi - lo) * 0.07 || hi * 0.001;
   lo -= pad;
@@ -112,6 +124,11 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
   const priceAt = (Y: number) => lo + ((padT + h - Y) / (h || 1)) * (hi - lo);
   const xOf = (p: Pt) => x(barPos(times, p.t, step));
   const fmt = (v: number) => v.toFixed(inst.digits);
+  const rnd = (v: number) => +v.toFixed(inst.digits);
+  const pips = (v: number) => {
+    const n = Math.abs(v) / inst.pip;
+    return n >= 100 ? n.toFixed(0) : n.toFixed(1);
+  };
   const ticks = niceTicks(lo, hi, compact ? 5 : 8).filter((v) => v >= lo && v <= hi);
   const bodyW = Math.max(1, Math.min(16, slot * 0.7));
   const labelEvery = Math.max(1, Math.ceil(slots / Math.max(2, Math.floor(w / 112))));
@@ -167,6 +184,13 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
     const ya = y(d.a.p);
     if (d.type === "hline") return Math.abs(ya - Y) < tol && X <= padL + w;
     if (d.type === "vline") return Math.abs(xa - X) < tol;
+    if (d.type === "text") return X > xa - tol && X < xa + (d.text?.length ?? 4) * 7.2 + tol && Y > ya - 16 - tol / 2 && Y < ya + 4 + tol / 2;
+    if (isPosition(d.type)) {
+      const xb = xOf(d.b!);
+      const [l, r] = [Math.min(xa, xb), Math.max(xa, xb, Math.min(xa, xb) + 24)];
+      const [t, b] = [Math.min(y(d.sl!), y(d.tp!)), Math.max(y(d.sl!), y(d.tp!))];
+      return X > l - tol / 2 && X < r + tol / 2 && Y > t - tol / 2 && Y < b + tol / 2;
+    }
     const xb = xOf(d.b!);
     const yb = y(d.b!.p);
     if (d.type === "trend") return distToSegment(X, Y, xa, ya, xb, yb) < tol;
@@ -185,6 +209,43 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
     return [edge, ya + (yb - ya) * k];
   };
 
+  /** Drag handles of a drawing, in screen coordinates. */
+  const handlesOf = (d: Drawing): [HandleId, number, number][] => {
+    const xa = xOf(d.a);
+    const ya = y(d.a.p);
+    if (d.type === "hline") return [["a", Math.min(Math.max(xa, padL + 12), padL + w - 12), ya]];
+    if (d.type === "vline") return [["a", xa, padT + h / 2]];
+    if (d.type === "text") return [["a", xa, ya]];
+    const xb = xOf(d.b!);
+    if (isPosition(d.type)) {
+      const l = Math.min(xa, xb);
+      return [["a", l, ya], ["b", Math.max(xb, xa, l + 24), ya], ["sl", l, y(d.sl!)], ["tp", l, y(d.tp!)]];
+    }
+    return [["a", xa, ya], ["b", xb, y(d.b!.p)]];
+  };
+
+  /** A long or short position box: 1R stop and 2R target sized to what's on screen. */
+  const newPosition = (type: "long" | "short", X: number, Y: number): Drawing => {
+    const pos = Math.round(posAt(X));
+    const p = rnd(priceAt(Y));
+    const risk = Math.max(1, Math.round(((hi - lo) * 0.08) / inst.pip)) * inst.pip; // whole pips
+    const dir = type === "long" ? 1 : -1;
+    const span = Math.max(8, Math.round(bars * 0.15));
+    return {
+      id: newId(), type, color: type === "long" ? "#22c55e" : "#ef4444",
+      a: { t: barTime(times, pos, step), p },
+      b: { t: barTime(times, pos + span, step), p },
+      sl: rnd(p - dir * risk),
+      tp: rnd(p + dir * risk * 2),
+    };
+  };
+
+  const editNote = (d?: Drawing) => {
+    const text = window.prompt(tr("Note text"), d?.text ?? "");
+    if (text == null) return null;
+    return text.trim().slice(0, 120);
+  };
+
   const onDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (e.button > 0) return;
     const { X, Y } = local(e);
@@ -201,6 +262,8 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
     setDragging(true);
 
     if (tool !== "cursor") {
+      if (tool === "long" || tool === "short") { finish(newPosition(tool, X, Y)); return; }
+      if (tool === "text") { drag.current = { kind: "note", x0: X, y0: Y }; return; }
       if (!twoPoint(tool)) { finish({ id: newId(), type: tool, a: pt, color }); return; }
       if (draft) { finish({ ...draft, b: pt }); return; }
       setDraft({ id: newId(), type: tool, a: pt, b: pt, color });
@@ -222,11 +285,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
     }
     const sel = drawings.find((d) => d.id === selected);
     if (sel) {
-      for (const which of ["a", "b"] as const) {
-        const p = sel[which];
-        if (!p) continue;
-        const hx = sel.type === "hline" ? Math.min(Math.max(xOf(p), padL), padL + w) : xOf(p);
-        const hy = sel.type === "vline" ? padT + h / 2 : y(p.p);
+      for (const [which, hx, hy] of handlesOf(sel)) {
         if (Math.hypot(hx - X, hy - Y) < tol + 6) { drag.current = { kind: "handle", id: sel.id, which }; return; }
       }
     }
@@ -266,13 +325,33 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
     const pt = ptAt(X, Y);
     if (d.kind === "draft") setDraft((dr) => (dr ? { ...dr, b: pt } : dr));
     else if (d.kind === "level") onLevel(d.id, d.which, pt.p);
-    else if (d.kind === "handle") setDrawings((ds) => ds.map((x) => (x.id === d.id ? { ...x, [d.which]: pt } : x)));
+    else if (d.kind === "handle") setDrawings((ds) => ds.map((x) => (x.id === d.id ? dragHandle(x, d.which, pt) : x)));
     else if (d.kind === "move") {
       const dPos = Math.round(posAt(X) - d.pos0);
       const dp = priceAt(Y) - d.p0;
-      const shift = (p: Pt): Pt => ({ t: barTime(times, barPos(times, p.t, step) + dPos, step), p: p.p + dp });
-      setDrawings((ds) => ds.map((x) => (x.id === d.id ? { ...x, a: shift(d.orig.a), ...(d.orig.b ? { b: shift(d.orig.b) } : {}) } : x)));
+      const o = d.orig;
+      const pos = isPosition(o.type);
+      const shift = (p: Pt): Pt => ({ t: barTime(times, barPos(times, p.t, step) + dPos, step), p: pos ? rnd(p.p + dp) : p.p + dp });
+      setDrawings((ds) => ds.map((x) => (x.id === d.id ? {
+        ...x, a: shift(o.a), ...(o.b ? { b: shift(o.b) } : {}),
+        ...(pos ? { sl: rnd(o.sl! + dp), tp: rnd(o.tp! + dp) } : {}),
+      } : x)));
     }
+  };
+
+  /** Move one handle. A position's stop and target stay on their own side of the entry. */
+  const dragHandle = (x: Drawing, which: HandleId, pt: Pt): Drawing => {
+    if (!isPosition(x.type)) return which === "a" || which === "b" ? { ...x, [which]: pt } : x;
+    const long = x.type === "long";
+    const gap = inst.pip / 10;
+    if (which === "b") return { ...x, b: { t: pt.t, p: x.a.p } };
+    if (which === "a") {
+      const p = rnd(long ? Math.min(Math.max(pt.p, x.sl! + gap), x.tp! - gap) : Math.min(Math.max(pt.p, x.tp! + gap), x.sl! - gap));
+      return { ...x, a: { t: pt.t, p }, b: { ...x.b!, p } };
+    }
+    const below = long === (which === "sl");
+    const v = rnd(below ? Math.min(pt.p, x.a.p - gap) : Math.max(pt.p, x.a.p + gap));
+    return { ...x, [which]: v };
   };
 
   const onUp = (e: ReactPointerEvent<SVGSVGElement>) => {
@@ -291,6 +370,15 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
     if (d?.kind === "pan" && !d.moved && d.touch) setHover((hv) => (hv ? null : { X, Y }));
     drag.current = null;
     setDragging(false);
+    if (d?.kind === "note") {
+      const a = ptAt(d.x0, d.y0);
+      // Let the pointer finish before the dialog opens.
+      setTimeout(() => {
+        const text = editNote();
+        if (text) finish({ id: newId(), type: "text", a, text, color });
+        else setTool("cursor");
+      }, 0);
+    }
   };
 
   const zoom = (f: number) => setBars((b) => Math.round(Math.min(500, Math.max(20, b * f))));
@@ -314,6 +402,62 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
     else if (d.type === "trend") body = <line x1={xa} y1={ya} x2={xb} y2={yb} {...common} />;
     else if (d.type === "ray") { const [ex, ey] = rayEnd(xa, ya, xb, yb); body = <line x1={xa} y1={ya} x2={ex} y2={ey} {...common} />; }
     else if (d.type === "rect") body = <rect x={Math.min(xa, xb)} y={Math.min(ya, yb)} width={Math.abs(xb - xa)} height={Math.abs(yb - ya)} {...common} fill={d.color} fillOpacity={0.12} />;
+    else if (d.type === "text") body = <text x={xa} y={ya} className="pl-rc-note" fill={d.color} fontSize={isSel ? 14 : 13}>{d.text}</text>;
+    else if (d.type === "measure" && d.b) {
+      const up = d.b.p >= d.a.p;
+      const l = Math.min(xa, xb);
+      const r = Math.max(xa, xb);
+      const t = Math.min(ya, yb);
+      const b = Math.max(ya, yb);
+      const mx = (l + r) / 2;
+      const my = (t + b) / 2;
+      const n = Math.round(barPos(times, d.b.t, step) - barPos(times, d.a.t, step));
+      const dp = d.b.p - d.a.p;
+      const label = `${dp >= 0 ? "+" : "−"}${fmt(Math.abs(dp))} (${dp >= 0 ? "+" : "−"}${Math.abs((dp / d.a.p) * 100).toFixed(2)}%)`;
+      const sub = tr(`${pips(dp)} pips · ${Math.abs(n)} bars`);
+      const ly = up ? t - 34 : b + 6;
+      const lx = Math.min(Math.max(mx, padL + 70), padL + w - 70);
+      body = (
+        <g className={`pl-rc-measure ${up ? "is-up" : "is-down"}`}>
+          <rect x={l} y={t} width={r - l} height={b - t} className="pl-rc-measure-box" />
+          <line x1={mx} x2={mx} y1={ya} y2={yb} markerEnd="url(#pl-rc-arrow)" />
+          <line x1={xa} x2={xb} y1={my} y2={my} markerEnd="url(#pl-rc-arrow)" />
+          <g transform={`translate(${lx},${Math.max(padT + 2, Math.min(padT + h - 30, ly))})`}>
+            <rect x={-68} width={136} height={28} rx={6} className="pl-rc-measure-tag" />
+            <text y={11} textAnchor="middle" className="pl-rc-measure-a">{label}</text>
+            <text y={23} textAnchor="middle" className="pl-rc-measure-b">{sub}</text>
+          </g>
+        </g>
+      );
+    }
+    else if (isPosition(d.type) && d.b) {
+      const long = d.type === "long";
+      const l = Math.min(xa, xb);
+      const r = Math.max(xa, xb, l + 24);
+      const ys = y(d.sl!);
+      const yt = y(d.tp!);
+      const risk = Math.abs(d.a.p - d.sl!);
+      const reward = Math.abs(d.tp! - d.a.p);
+      const rr = reward / (risk || 1);
+      const pct = (v: number) => `${((Math.abs(v - d.a.p) / d.a.p) * 100).toFixed(2)}%`;
+      const cx = (l + r) / 2;
+      const tpText = compact ? `${tr("Target")} ${pips(reward)}` : tr(`Target ${fmt(d.tp!)} · ${pips(reward)} pips · ${pct(d.tp!)}`);
+      const slText = compact ? `${tr("Stop")} ${pips(risk)}` : tr(`Stop ${fmt(d.sl!)} · ${pips(risk)} pips · ${pct(d.sl!)}`);
+      body = (
+        <g className="pl-rc-pos">
+          <rect x={l} width={r - l} y={Math.min(yt, ya)} height={Math.abs(yt - ya)} className="pl-rc-pos-tp" />
+          <rect x={l} width={r - l} y={Math.min(ys, ya)} height={Math.abs(ys - ya)} className="pl-rc-pos-sl" />
+          <line x1={l} x2={r} y1={ya} y2={ya} className="pl-rc-pos-entry" />
+          {(isSel || r - l > 90) && (
+            <>
+              <text x={cx} y={long ? yt - 6 : yt + 14} textAnchor="middle" className="pl-rc-pos-text is-tp">{tpText}</text>
+              <text x={cx} y={long ? ys + 14 : ys - 6} textAnchor="middle" className="pl-rc-pos-text is-sl">{slText}</text>
+            </>
+          )}
+          <text x={cx} y={ya + (long ? 13 : -5)} textAnchor="middle" className="pl-rc-pos-text is-rr">{`${long ? tr("Long") : tr("Short")} · R:R ${rr.toFixed(2)}`}</text>
+        </g>
+      );
+    }
     else if (d.type === "fib" && d.b) {
       const l = Math.min(xa, xb);
       const r = Math.max(xa, xb, l + 40);
@@ -337,11 +481,11 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
         </>
       );
     }
-    const handles: [number, number][] = d.type === "hline" ? [[Math.min(Math.max(xa, padL + 12), padL + w - 12), ya]] : d.type === "vline" ? [[xa, padT + h / 2]] : [[xa, ya], [xb, yb]];
+    const handles = handlesOf(d);
     return (
       <g key={d.id + (ghost ? "-draft" : "")} className={`pl-rc-drawing ${ghost ? "is-ghost" : ""}`}>
         {body}
-        {(isSel || ghost) && handles.map(([hx, hy], i) => <circle key={i} cx={hx} cy={hy} r={5} className="pl-rc-handle" stroke={d.color} />)}
+        {(isSel || ghost) && handles.map(([which, hx, hy]) => <circle key={which} cx={hx} cy={hy} r={isPosition(d.type) && which !== "a" ? 4.5 : 5} className="pl-rc-handle" stroke={which === "sl" ? "#ef4444" : which === "tp" ? "#22c55e" : isPosition(d.type) ? "#94a3b8" : d.color} />)}
       </g>
     );
   };
@@ -349,16 +493,44 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
   const levelTags: { v: number; cls: string; text: string; drag?: boolean }[] = [];
   for (const t of open) {
     const r = rMultiple(t, live.c);
-    levelTags.push({ v: t.entry, cls: `is-entry is-${t.side}`, text: `${t.side === "buy" ? "▲" : "▼"} ${r >= 0 ? "+" : ""}${r.toFixed(2)}R` });
+    levelTags.push({
+      v: t.entry,
+      cls: `is-entry is-${t.side} ${t.pending ? "is-pending" : ""}`,
+      text: t.pending ? `${t.side === "buy" ? "BUY" : "SELL"} ${t.pending.toUpperCase()}` : `${t.side === "buy" ? "▲" : "▼"} ${r >= 0 ? "+" : ""}${r.toFixed(2)}R`,
+    });
     levelTags.push({ v: t.sl, cls: t.sl === t.entry ? "is-be" : "is-sl", text: `SL ${fmt(t.sl)}`, drag: true });
     if (t.tp != null) levelTags.push({ v: t.tp, cls: "is-tp", text: `TP ${fmt(t.tp)}`, drag: true });
   }
+  // "Place order" for the selected long/short position.
+  let placeBtn: ReactNode = null;
+  if (sel && isPosition(sel.type) && sel.b && onPlaceOrder && size.width > 0) {
+    const side = sel.type === "long" ? "buy" : "sell";
+    const kind = orderKind(side, sel.a.p, live.c, inst.pip);
+    const l = Math.min(xOf(sel.a), xOf(sel.b));
+    const top = Math.min(y(sel.sl!), y(sel.tp!));
+    const bottom = Math.max(y(sel.sl!), y(sel.tp!));
+    // Under the box (clear of its labels), or over it when there's no room below.
+    const below = bottom + 58 < padT + h;
+    placeBtn = (
+      <div className="pl-rc-place" style={{ left: Math.min(Math.max(padL + 4, l), Math.max(padL + 4, padL + w - 190)), top: below ? bottom + 22 : Math.max(padT + 4, top - 58) }}>
+        <button type="button" className={`is-${side}`}
+          onClick={() => {
+            onPlaceOrder({ side, entry: sel.a.p, sl: sel.sl!, tp: sel.tp! });
+            setDrawings((ds) => ds.filter((d) => d.id !== sel.id));
+            setSelected(null);
+          }}>
+          {tr(`${side === "buy" ? "Buy" : "Sell"} ${kind}`)} <b>{fmt(kind === "market" ? live.c : sel.a.p)}</b>
+        </button>
+      </div>
+    );
+  }
+
   const hlineTags = drawings.filter((d) => d.type === "hline").map((d) => ({ v: d.a.p, color: d.color, id: d.id }));
   const busyY = [live.c, ...levelTags.map((l) => l.v), ...hlineTags.map((l) => l.v)].map(y);
 
   return (
-    <div className="pl-rc">
-      <div className="pl-rc-tools" role="toolbar" aria-label={tr("Drawing tools")}>
+    <div className={`pl-rc ${fill ? "is-fill" : ""}`}>
+      <div className="pl-rc-tools" role="toolbar" aria-label={tr("Drawing tools")} style={fill ? undefined : { maxHeight: height }}>
         {TOOLS.map((t) => (
           <button key={t.id} type="button" className={tool === t.id ? "is-on" : ""} aria-pressed={tool === t.id} title={tr(t.label)} aria-label={tr(t.label)}
             onClick={() => { setTool(t.id); setDraft(null); if (t.id !== "cursor") setSelected(null); }}>
@@ -373,6 +545,12 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
           ))}
         </div>
         <span className="pl-rc-sep" />
+        {sel?.type === "text" && (
+          <button type="button" title={tr("Edit note")} aria-label={tr("Edit note")}
+            onClick={() => { const text = editNote(sel); if (text) setDrawings((ds) => ds.map((d) => (d.id === sel.id ? { ...d, text } : d))); }}>
+            {ic(<><path d="M4 16l1-4 8-8 3 3-8 8z" /><path d="M11.5 5.5l3 3" /></>)}
+          </button>
+        )}
         <button type="button" disabled={!sel} title={tr("Delete drawing")} aria-label={tr("Delete drawing")} onClick={() => { if (sel) { setDrawings((ds) => ds.filter((d) => d.id !== sel.id)); setSelected(null); } }}>
           {ic(<><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10" /></>)}
         </button>
@@ -387,7 +565,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
         </button>
       </div>
 
-      <div ref={ref} className="pl-chart pl-rc-chart" style={{ height }}>
+      <div ref={ref} className="pl-chart pl-rc-chart" style={fill ? undefined : { height }}>
         <div className="pl-bt-legend">
           <b>{inst.id}</b><span>{tf}</span>
           <strong className={chg >= 0 ? "pl-up" : "pl-down"}>{fmt(live.c)}</strong>
@@ -395,13 +573,25 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
           <em>{when(legendBar.t, tf, true)}</em>
           <span>O <i>{fmt(legendBar.o)}</i></span><span>H <i>{fmt(legendBar.h)}</i></span><span>L <i>{fmt(legendBar.l)}</i></span><span>C <i>{fmt(legendBar.c)}</i></span>
         </div>
-        {tool !== "cursor" && <div className="pl-rc-hint">{draft ? tr("Tap the second point") : twoPoint(tool) ? tr("Tap or drag on the chart to draw") : tr("Tap on the chart to place the line")}</div>}
+        {tool !== "cursor" && (
+          <div className="pl-rc-hint">
+            {draft ? tr("Tap the second point")
+              : isPosition(tool) ? tr("Tap where you want to enter")
+              : tool === "text" ? tr("Tap where the note goes")
+              : twoPoint(tool) ? tr("Tap or drag on the chart to draw")
+              : tr("Tap on the chart to place the line")}
+          </div>
+        )}
+        {placeBtn}
         {size.width > 0 && (
           <svg ref={svgRef} width={size.width} height={height} role="img" aria-label={__t("Replay candlestick chart")}
             className={`pl-rc-svg ${tool !== "cursor" ? "is-drawing" : ""} ${dragging ? "is-dragging" : ""}`}
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
             onPointerLeave={(e) => { if (e.pointerType === "mouse") setHover(null); }}>
             <defs>
+              <marker id="pl-rc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0L10,5L0,10z" fill="context-stroke" />
+              </marker>
               <clipPath id="pl-rc-plot"><rect x={padL} y={padT} width={w} height={h} /></clipPath>
               <linearGradient id="pl-rc-future" x1="0" x2="1">
                 <stop offset="0" stopColor="rgb(var(--pl-ink))" stopOpacity="0" />
@@ -453,10 +643,10 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
                 const end = padL + w;
                 const win = rMultiple(t, live.c) >= 0;
                 return (
-                  <g key={t.id}>
+                  <g key={t.id} className={t.pending ? "is-pending" : ""}>
                     {t.tp != null && <rect x={xa} width={Math.max(0, end - xa)} y={Math.min(y(t.tp), y(t.entry))} height={Math.abs(y(t.tp) - y(t.entry))} className="pl-bt-zone is-tp" />}
                     <rect x={xa} width={Math.max(0, end - xa)} y={Math.min(y(t.sl), y(t.entry))} height={Math.abs(y(t.sl) - y(t.entry))} className="pl-bt-zone is-sl" />
-                    <line x1={xa} x2={x(ci)} y1={y(t.entry)} y2={y(live.c)} className={`pl-bt-run ${win ? "is-win" : "is-loss"}`} />
+                    {!t.pending && <line x1={xa} x2={x(ci)} y1={y(t.entry)} y2={y(live.c)} className={`pl-bt-run ${win ? "is-win" : "is-loss"}`} />}
                   </g>
                 );
               })}
@@ -502,6 +692,13 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
           <button type="button" onClick={() => zoom(1.25)} aria-label={tr("Zoom out")}>−</button>
           <button type="button" onClick={() => zoom(0.8)} aria-label={tr("Zoom in")}>+</button>
           {Math.abs(off) > 0.5 && <button type="button" className="is-latest" onClick={() => setOffset(0)} aria-label={tr("Go to the latest candle")}>⇥</button>}
+          {onFullscreen && (
+            <button type="button" onClick={onFullscreen} aria-label={fill ? tr("Exit full screen") : tr("Full screen")} title={fill ? tr("Exit full screen") : tr("Full screen")}>
+              {fill
+                ? <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M8 3v5H3M12 3v5h5M8 17v-5H3M12 17v-5h5" /></svg>
+                : <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5" /></svg>}
+            </button>
+          )}
         </div>
       </div>
     </div>

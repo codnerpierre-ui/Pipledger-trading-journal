@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BT_BY_ID, BT_INSTRUMENTS, BT_TIMEFRAMES, CONTEXT_BARS, backtestStats, hitInBar, pipsOf, pnlOf, rMultiple,
+  BT_BY_ID, BT_INSTRUMENTS, BT_TIMEFRAMES, CONTEXT_BARS, backtestStats, fillInBar, hitInBar, orderKind, pipsOf, pnlOf, rMultiple,
   type BtInstrument, type BtTimeframe, type BtTrade, type Candle, type Side,
 } from "@/lib/backtest";
 import { Card, Empty, Segmented } from "./dashboard/ui";
 import { useT, T } from "./prefs";
-import { ReplayChart, when } from "./replay-chart";
+import { ReplayChart, when, type PlannedOrder } from "./replay-chart";
 import type { Drawing } from "@/lib/drawings";
 import "./dashboard/dashboard.css";
 
@@ -209,7 +209,7 @@ function EquitySpark({ points, height = 34 }: { points: number[]; height?: numbe
 
 type SaveState = "saved" | "saving" | "dirty" | "error";
 
-/** Reveal `n` more bars, closing trades whose stop or target is hit. */
+/** Reveal `n` more bars: fill pending orders price reaches, close trades whose stop or target is hit. */
 function advance(candles: Candle[], ci: number, trades: BtTrade[], n: number): { ci: number; trades: BtTrade[] } {
   let i = ci;
   let out = trades;
@@ -219,6 +219,15 @@ function advance(candles: Candle[], ci: number, trades: BtTrade[], n: number): {
     if (!out.some((t) => t.exit == null)) continue;
     out = out.map((t) => {
       if (t.exit != null || t.openT >= bar.t) return t;
+      if (t.pending) {
+        const fill = fillInBar(t, bar);
+        if (fill == null) return t;
+        // Filled on this bar. The stop is still checked on the same bar (worst case); the target waits for the next one.
+        const filled: BtTrade = { ...t, entry: fill, pending: undefined, openT: bar.t };
+        delete filled.pending;
+        const stopped = t.side === "buy" ? bar.l <= t.sl : bar.h >= t.sl;
+        return stopped ? { ...filled, exit: t.sl, closeT: bar.t, result: "sl" } : filled;
+      }
       const hit = hitInBar(t, bar);
       return hit ? { ...t, exit: hit.exit, closeT: bar.t, result: hit.result } : t;
     });
@@ -245,6 +254,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   const [speed, setSpeed] = useState<"1×" | "2×" | "4×" | "8×">("2×");
   const [drawings, setDrawings] = useState<Drawing[]>(session.drawings ?? []);
   const [save, setSave] = useState<SaveState>("saved");
+  const [full, setFull] = useState(false);
   const exhausted = useRef(false);
   const loadingMore = useRef(false);
   const { ci, trades } = state;
@@ -300,6 +310,16 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
     }
   }, [atEnd, playing]);
 
+  // Full screen: lock the page behind it, Esc leaves.
+  useEffect(() => {
+    if (!full) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); };
+    window.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
+  }, [full]);
+
   // Keyboard: space plays/pauses, → reveals the next bar.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -342,7 +362,8 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   }, [payload, session.id]);
 
   const stats = backtestStats(trades, session.startBalance);
-  const openTrades = trades.filter((t) => t.exit == null);
+  const openTrades = trades.filter((t) => t.exit == null && !t.pending);
+  const pendingTrades = trades.filter((t) => t.exit == null && t.pending);
   const floating = bar ? openTrades.reduce((a, t) => a + pnlOf(t, bar.c), 0) : 0;
   const riskAmount = Math.round(stats.balance * riskPct) / 100;
 
@@ -355,6 +376,22 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
     const t: BtTrade = { id: `${bar.t.toString(36)}${Math.random().toString(36).slice(2, 7)}`, side, entry, sl, sl0: sl, tp, risk: riskAmount, openT: bar.t };
     setState((s) => ({ ...s, trades: [...s.trades, t] }));
   };
+  /** From a long/short position on the chart: a market order at the price, or a pending limit/stop. */
+  const placeOrder = (o: PlannedOrder) => {
+    if (!bar) return;
+    const kind = orderKind(o.side, o.entry, bar.c, inst.pip);
+    const entry = kind === "market" ? bar.c : o.entry;
+    const below = (v: number) => v < entry;
+    // A stop or target that price has already passed would fill at once; refuse it.
+    if (o.side === "buy" ? !(below(o.sl) && !below(o.tp)) : !(!below(o.sl) && below(o.tp))) return;
+    const t: BtTrade = {
+      id: `${bar.t.toString(36)}${Math.random().toString(36).slice(2, 7)}`,
+      side: o.side, entry, sl: o.sl, sl0: o.sl, tp: o.tp, risk: riskAmount, openT: bar.t,
+      ...(kind === "market" ? {} : { pending: kind }),
+    };
+    setState((s) => ({ ...s, trades: [...s.trades, t] }));
+  };
+  const cancelOrder = (id: string) => setState((s) => ({ ...s, trades: s.trades.filter((t) => !(t.id === id && t.pending)) }));
   const closeTrade = (id: string) => bar && setState((s) => ({ ...s, trades: s.trades.map((t) => (t.id === id && t.exit == null ? { ...t, exit: bar.c, closeT: bar.t, result: "manual" as const } : t)) }));
   const breakEven = (id: string) => setState((s) => ({ ...s, trades: s.trades.map((t) => (t.id === id && t.exit == null ? { ...t, sl: t.entry } : t)) }));
   // Dragging a stop or target on the chart. It stays on the right side of the price so it can't fill instantly.
@@ -366,7 +403,8 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
       trades: s.trades.map((t) => {
         if (t.id !== id || t.exit != null) return t;
         const below = (t.side === "buy") === (which === "sl");
-        const v = +(below ? Math.min(price, bar.c - gap) : Math.max(price, bar.c + gap)).toFixed(inst.digits);
+        const ref = t.pending ? t.entry : bar.c; // a pending order's levels are measured from its entry
+        const v = +(below ? Math.min(price, ref - gap) : Math.max(price, ref + gap)).toFixed(inst.digits);
         return which === "sl" ? { ...t, sl: v } : { ...t, tp: v };
       }),
     }));
@@ -393,9 +431,23 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
 
       <div className="pl-bt-layout">
         <div className="pl-bt-stage">
-          <div className="pl-card pl-bt-chart-card">
+          <div className={`pl-card pl-bt-chart-card ${full ? "is-full" : ""}`} role={full ? "dialog" : undefined} aria-modal={full || undefined} aria-label={full ? `${inst.id} ${tf}` : undefined}>
+            {full && bar && (
+              <div className="pl-bt-fs-bar">
+                <b>{inst.id} · {tf}</b>
+                <span className={tone(floating)}>{tr("Equity")} {money(stats.balance + floating)}</span>
+                <div className="pl-bt-fs-trade">
+                  <button type="button" className="pl-bt-sell" onClick={() => place("sell")} disabled={!(slPips > 0)}><span>{tr("Sell")}</span><b>{bar.c.toFixed(inst.digits)}</b></button>
+                  <button type="button" className="pl-bt-buy" onClick={() => place("buy")} disabled={!(slPips > 0)}><span>{tr("Buy")}</span><b>{bar.c.toFixed(inst.digits)}</b></button>
+                </div>
+                <button type="button" className="pl-btn pl-bt-fs-close" onClick={() => setFull(false)} aria-label={tr("Exit full screen")}>✕</button>
+              </div>
+            )}
             {loadErr ? <Empty>{loadErr}</Empty> : !bar ? <div className="pl-shimmer" style={{ height: 460, borderRadius: 14 }} /> : (
-              <ReplayChart candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel} />
+              <div className={full ? "pl-bt-fs-chart" : undefined}>
+                <ReplayChart candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel}
+                  onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} />
+              </div>
             )}
             <div className="pl-bt-controls">
               <button type="button" className={`pl-bt-play ${playing ? "is-on" : ""}`} onClick={() => setPlaying((p) => !p)} disabled={!bar || atEnd} aria-label={playing ? tr("Pause") : tr("Play")}>{playing ? "❚❚" : "▶"}</button>
@@ -439,6 +491,24 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                 <span>{tr("Buy")}</span><b>{bar?.c.toFixed(inst.digits)}</b>
               </button>
             </div>
+            {pendingTrades.length > 0 && bar && (
+              <div className="pl-bt-open">
+                <div className="pl-bt-open-head">{tr("Pending orders")} <b>{pendingTrades.length}</b></div>
+                {pendingTrades.map((t) => (
+                  <div key={t.id} className="pl-bt-pos is-pending">
+                    <div>
+                      <span className={`pl-bt-side is-${t.side}`}>{tr(`${t.side === "buy" ? "Buy" : "Sell"} ${t.pending}`)}</span>
+                      <em>@ {t.entry.toFixed(inst.digits)}</em>
+                      <b>{(Math.abs(t.entry - bar.c) / inst.pip).toFixed(1)} {tr("pips away")}</b>
+                    </div>
+                    <div className="pl-bt-pos-actions">
+                      <small><T>{"SL"}</T>{" "}{t.sl.toFixed(inst.digits)}{t.tp != null && <T>{` · TP ${t.tp.toFixed(inst.digits)}`}</T>}</small>
+                      <button type="button" className="pl-btn" onClick={() => cancelOrder(t.id)}>{tr("Cancel")}</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
             {openTrades.length > 0 && bar && (
               <div className="pl-bt-open">
                 <div className="pl-bt-open-head">{tr("Open positions")} <b className={tone(floating)}>{money(floating, true)}</b></div>
@@ -495,17 +565,21 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                       const px = t.exit ?? bar?.c ?? t.entry;
                       const p = pnlOf(t, px);
                       return (
-                        <tr key={t.id} className={t.exit == null ? "is-open" : ""}>
+                        <tr key={t.id} className={t.exit == null ? (t.pending ? "is-pending" : "is-open") : ""}>
                           <td>{trades.length - i}</td>
                           <td><span className={`pl-bt-side is-${t.side}`}>{t.side === "buy" ? tr("Buy") : tr("Sell")}</span></td>
                           <td>{when(t.openT, tf)}</td>
                           <td>{t.entry.toFixed(inst.digits)}</td>
-                          <td>{t.exit != null ? t.exit.toFixed(inst.digits) : <em>{tr("open")}</em>}</td>
+                          <td>{t.exit != null ? t.exit.toFixed(inst.digits) : <em>{t.pending ? tr(`${t.pending} order`) : tr("open")}</em>}</td>
                           <td>{t.result ? <span className={`pl-bt-res is-${t.result}`}>{t.result === "tp" ? <T>{"TP"}</T> : t.result === "sl" ? <T>{"SL"}</T> : t.result === "be" ? <T>{"BE"}</T> : tr("Manual")}</span> : "—"}</td>
-                          <td className={tone(pipsOf(t, px, inst.pip))}>{signed(pipsOf(t, px, inst.pip))}</td>
-                          <td className={tone(rMultiple(t, px))}>{signed(rMultiple(t, px), 2)}</td>
-                          <td className={tone(p)}><b>{money(p, true)}</b></td>
-                          <td>{t.exit != null && <button type="button" className="pl-bt-icon" aria-label={tr("Delete")} onClick={() => removeTrade(t.id)}>×</button>}</td>
+                          {t.pending ? <><td>—</td><td>—</td><td>—</td></> : (
+                            <>
+                              <td className={tone(pipsOf(t, px, inst.pip))}>{signed(pipsOf(t, px, inst.pip))}</td>
+                              <td className={tone(rMultiple(t, px))}>{signed(rMultiple(t, px), 2)}</td>
+                              <td className={tone(p)}><b>{money(p, true)}</b></td>
+                            </>
+                          )}
+                          <td>{(t.exit != null || t.pending) && <button type="button" className="pl-bt-icon" aria-label={tr("Delete")} onClick={() => removeTrade(t.id)}>×</button>}</td>
                         </tr>
                       );
                     })}
