@@ -17,7 +17,11 @@ export function EconomicCalendar({ favorites }: { favorites: string[] }) {
   const [currencies, setCurrencies] = useState<Ccy[]>(initial.length ? initial : [...MAJORS]);
   const [impact, setImpact] = useState<Impact>("High + Medium");
   const box = useRef<HTMLDivElement>(null);
+  const [blocked, setBlocked] = useState(false);
 
+  // TradingView's loader only puts its iframe inside the script's parent when that parent
+  // has the "tradingview-widget-container" class, replacing the "__widget" div. With any
+  // other parent it adds a second div that our layout hid, so the calendar looked blank.
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -39,6 +43,9 @@ export function EconomicCalendar({ favorites }: { favorites: string[] }) {
       countryFilter: (currencies.length ? currencies : MAJORS).map((c) => COUNTRY[c]).join(","),
     });
     el.appendChild(script);
+    // If no calendar appeared (ad blocker, offline), offer a link instead of an empty box.
+    const check = setTimeout(() => setBlocked(!el.querySelector("iframe")), 10_000);
+    return () => clearTimeout(check);
   }, [currencies, impact]);
 
   const toggle = (c: Ccy) => setCurrencies((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c]));
@@ -56,8 +63,15 @@ export function EconomicCalendar({ favorites }: { favorites: string[] }) {
           </button>
         ))}
       </div>
-      <div className="tradingview-widget-container pl-tv">
-        <div ref={box} className="pl-tv-inner" />
+      <div className="pl-tv">
+        <div ref={box} className="tradingview-widget-container pl-tv-inner" />
+        {blocked && (
+          <p className="pl-tv-blocked">
+            The TradingView calendar didn&apos;t load. A content blocker may be stopping it.{" "}
+            <a href="https://www.tradingview.com/economic-calendar/" target="_blank" rel="noopener noreferrer">Open it on TradingView</a>{" "}
+            or use the PipLedger view.
+          </p>
+        )}
         <div className="tradingview-widget-copyright">
           <a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank">Track all markets on TradingView</a>
         </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { nextEvent, surprise, type CalEvent, type Impact } from "@/lib/econ-calendar";
+import { nextEvent, outlook, surprise, type CalEvent, type Impact, type Outlook } from "@/lib/econ-calendar";
 import { CURRENCY_FLAGS, MAJORS, type Ccy } from "@/lib/market";
 import { EconomicCalendar } from "./economic-calendar";
 import { Card, Empty, Segmented } from "./dashboard/ui";
@@ -40,6 +40,29 @@ function inRange(e: CalEvent, range: Range, now: Date): boolean {
   const wk = startOfWeek(now).getTime();
   const start = range === "This week" ? wk : wk + 7 * day;
   return t.getTime() >= start && t.getTime() < start + 7 * day;
+}
+
+const IMPACT_LABEL: Record<Impact, string> = { high: "High", medium: "Medium", low: "Low", holiday: "Holiday" };
+
+const DIR_TEXT: Record<Outlook["kind"], Record<Outlook["dir"], string>> = {
+  expected: { higher: "Exp. higher", lower: "Exp. lower", unchanged: "Exp. unchanged" },
+  result: { higher: "Above fcst", lower: "Below fcst", unchanged: "In line" },
+};
+const ARROW: Record<Outlook["dir"], string> = { higher: "▲", lower: "▼", unchanged: "=" };
+
+/** "▲ Exp. higher · USD bullish": what the forecast implies, or how the release came in. */
+function OutlookTag({ o, currency }: { o: Outlook | null; currency: string }) {
+  if (!o) return null;
+  const why = o.kind === "expected"
+    ? `Forecast is ${o.dir === "unchanged" ? "the same as" : `${o.dir} than`} the previous release`
+    : `Actual came in ${o.dir === "unchanged" ? "in line with" : `${o.dir === "higher" ? "above" : "below"}`} the forecast`;
+  const reading = o.bias === "neutral" ? "no clear reading for the currency" : `usually ${o.bias} for ${currency}`;
+  return (
+    <span className={`pl-outlook is-${o.bias} is-${o.kind}`} title={`${why}: ${reading}.`}>
+      <span className="pl-outlook-dir">{ARROW[o.dir]} {DIR_TEXT[o.kind][o.dir]}</span>
+      {o.bias !== "neutral" && <b>{currency} {o.bias === "bullish" ? "bullish" : "bearish"}</b>}
+    </span>
+  );
 }
 
 function countdown(ms: number): string {
@@ -108,6 +131,12 @@ export function ForexCalendar({ favorites }: { favorites: string[] }) {
           <span className="pl-cal-next-label">NEXT HIGH IMPACT</span>
           <b>{upcoming.currency} · {upcoming.title}</b>
           <span className="pl-cal-next-time">{fmtTime(upcoming.time)} · in {countdown(Date.parse(upcoming.time) - nowMs)}</span>
+          {upcoming.forecast && (
+            <span className="pl-cal-next-fcst">
+              Fcst {upcoming.forecast}{upcoming.previous ? ` vs ${upcoming.previous} prev` : ""}
+              <OutlookTag o={outlook(upcoming)} currency={upcoming.currency} />
+            </span>
+          )}
         </div>
       )}
       <div className="pl-ffcal-tools">
@@ -145,6 +174,7 @@ export function ForexCalendar({ favorites }: { favorites: string[] }) {
             <span role="columnheader">Actual</span>
             <span role="columnheader">Forecast</span>
             <span role="columnheader">Previous</span>
+            <span role="columnheader">Outlook</span>
           </div>
           {days.map(([key, list]) => {
             const d = new Date(`${key}T12:00:00`);
@@ -162,22 +192,28 @@ export function ForexCalendar({ favorites }: { favorites: string[] }) {
                   if (showMarker) markerShown = true;
                   const prevSameTime = i > 0 && list[i - 1].time === e.time && !list[i - 1].allDay && !e.allDay;
                   const s = surprise(e);
+                  const o = outlook(e);
                   return (
                     <div key={e.id} style={{ display: "contents" }}>
                       {showMarker && <div className="pl-ffcal-now" role="row"><span>now {fmtTime(new Date(nowMs).toISOString())}</span></div>}
                       <div className={`pl-ffcal-row ${past ? "is-past" : ""} is-${e.impact}`} role="row">
                         <span className="pl-ffcal-time" role="cell">{e.allDay ? "All day" : prevSameTime ? "" : fmtTime(e.time)}</span>
                         <span className="pl-ffcal-ccy" role="cell"><span aria-hidden>{CURRENCY_FLAGS[e.currency as Ccy] ?? ""}</span> {e.currency}</span>
-                        <span role="cell"><span className={`pl-impact is-${e.impact}`} title={`${e.impact} impact`} /></span>
+                        <span role="cell" className={`pl-impact-tag is-${e.impact}`} title={`${IMPACT_LABEL[e.impact]} impact`}>
+                          <span className={`pl-impact is-${e.impact}`} aria-hidden /><b>{IMPACT_LABEL[e.impact]}</b>
+                        </span>
                         <span className="pl-ffcal-title" role="cell">
                           {e.url ? <a href={e.url} target="_blank" rel="noopener noreferrer">{e.title}</a> : e.title}
+                          <span className="pl-outlook-inline"><OutlookTag o={o} currency={e.currency} /></span>
                         </span>
                         <span className="pl-ffcal-nums">
-                          <span className={`pl-ffcal-num is-actual ${s ? `is-${s}` : ""}`} role="cell" data-label="Actual">
+                          <span className={`pl-ffcal-num pl-ffcal-impact-m is-${e.impact}`} data-label="Impact">{IMPACT_LABEL[e.impact]}</span>
+                          <span className={`pl-ffcal-num is-actual ${o?.kind === "result" ? `is-${o.bias}` : ""}`} role="cell" data-label="Actual">
                             {e.actual ?? ""}{s === "above" ? " ▲" : s === "below" ? " ▼" : ""}
                           </span>
                           <span className="pl-ffcal-num" role="cell" data-label="Forecast">{e.forecast ?? ""}</span>
                           <span className="pl-ffcal-num" role="cell" data-label="Previous">{e.previous ?? ""}</span>
+                          <span className="pl-ffcal-outcell" role="cell"><OutlookTag o={o} currency={e.currency} /></span>
                         </span>
                       </div>
                     </div>
@@ -190,7 +226,7 @@ export function ForexCalendar({ favorites }: { favorites: string[] }) {
       )}
       {load.state === "ready" && (
         <p className="pl-news-foot">
-          Times in your time zone. {load.attribution}.{!load.hasActuals && " Actual figures appear in the TradingView view."} ▲/▼ compare the actual with the forecast.
+          Times in your time zone. {load.attribution}.{!load.hasActuals && " Actual figures appear in the TradingView view."} ▲/▼ compare the actual with the forecast; green is good for the currency, red is bad. Outlook shows whether the forecast is above or below the previous figure (after release: the actual vs the forecast) and the usual reading for the currency; for unemployment and jobless claims a higher number is bearish. A guide, not a trade signal.
         </p>
       )}
     </>
