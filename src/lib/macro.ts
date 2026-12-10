@@ -338,3 +338,15 @@ export function parseSdmxJson(json: unknown, groupBy = "REF_AREA"): Map<string, 
   for (const pts of out.values()) pts.sort((a, b) => a.period.localeCompare(b.period));
   return out;
 }
+
+/** "2026-07-01" → "2026-Q3". */
+export const toQuarter = (date: string) => `${date.slice(0, 4)}-Q${Math.floor((Number(date.slice(5, 7)) - 1) / 3) + 1}`;
+
+/** Of two versions of a series, the one that reaches further (the first on a tie). */
+export function newer(a: Point[] | null | undefined, b: Point[] | null | undefined): Point[] | undefined {
+  const la = a?.at(-1)?.period;
+  const lb = b?.at(-1)?.period;
+  if (!la) return lb ? b! : undefined;
+  if (!lb) return a!;
+  return lb > la ? b! : a!;
+}
