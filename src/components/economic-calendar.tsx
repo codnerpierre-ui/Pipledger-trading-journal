@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CURRENCY_FLAGS, MAJORS, type Ccy } from "@/lib/market";
 import { Card, Segmented } from "./dashboard/ui";
+import { useT, useTimeZone } from "./prefs";
+import { offsetLabel, wallTimeToMs, zoneCity, zonedParts } from "@/lib/timezone";
 import "./dashboard/dashboard.css";
 
 /** TradingView country codes for each currency's economy. */
@@ -111,15 +113,25 @@ const minuteNow = () => Math.floor(Date.now() / 60_000);
 /** Which trading sessions are open right now, DST-correct via each city's time zone. */
 export function SessionClock() {
   const minute = useSyncExternalStore(subscribeClock, minuteNow, () => 0);
+  const tz = useTimeZone();
+  const t = useT();
   if (!minute) return <Card title="Market sessions"><div className="pl-sessions-clock" style={{ minHeight: 180 }} /></Card>;
   const now = new Date(minute * 60_000);
   const market = forexOpen(now);
+  const hm = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", timeZone: tz });
   return (
     <Card title="Market sessions" info="Main forex sessions in local market hours. Overlaps (London + New York) are usually the most liquid."
       right={<span className={`pl-pill ${market ? "pl-up" : "pl-down"}`}>{market ? "Forex open" : "Weekend: closed"}</span>}>
+      <div className="pl-session-you">
+        <span>{t("Your time")} · {zoneCity(tz)} ({offsetLabel(now.getTime(), tz)})</span>
+        <b>{hm(now.getTime())}</b>
+      </div>
       <ul className="pl-sessions-clock">
         {SESSIONS.map((s) => {
           const p = localParts(now, s.tz);
+          const day = zonedParts(now.getTime(), s.tz);
+          const openAt = wallTimeToMs(day.y, day.m, day.d, s.open, 0, s.tz);
+          const closeAt = wallTimeToMs(day.y, day.m, day.d, s.close, 0, s.tz);
           const h = p.hour + p.minute / 60;
           const open = market && h >= s.open && h < s.close && p.weekday !== "Sat" && p.weekday !== "Sun";
           const progress = open ? (h - s.open) / (s.close - s.open) : 0;
@@ -132,6 +144,7 @@ export function SessionClock() {
                 <span className="pl-session-state">{open ? "Open" : "Closed"}</span>
               </div>
               <div className="pl-session-track"><span style={{ width: `${progress * 100}%` }} /></div>
+              <small className="pl-session-hours">{hm(openAt)} – {hm(closeAt)} {t("your time")}</small>
             </li>
           );
         })}
