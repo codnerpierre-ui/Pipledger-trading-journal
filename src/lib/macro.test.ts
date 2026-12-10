@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyReleases, diff, isStale, nextPeriod, parseSdmxJson, mom, parseCsv, parseEurostat, parseFredCsv, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
+import { applyReleases, diff, isStale, newer, nextPeriod, parseSdmxJson, toQuarter, mom, parseCsv, parseEurostat, parseFredCsv, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
 
 describe("macro parsers", () => {
   it("parses quoted CSV fields", () => {
@@ -165,5 +165,19 @@ describe("macro: OECD SDMX-JSON", () => {
     expect(m.get("JPN")).toEqual([{ period: "2026-08", value: 2.5 }, { period: "2026-09", value: 2.4 }]);
     expect(m.get("GBR")).toEqual([{ period: "2026-09", value: 4.6 }]);
     expect(parseSdmxJson({}).size).toBe(0);
+  });
+});
+
+describe("macro: picking the fresher series", () => {
+  it("keeps the one that reaches further", () => {
+    const a = [{ period: "2026-Q1", value: 1 }];
+    const b = [{ period: "2026-Q2", value: 2 }];
+    expect(newer(a, b)).toBe(b);
+    expect(newer(b, a)).toBe(b);
+    expect(newer(a, [{ period: "2026-Q1", value: 9 }])).toBe(a);
+    expect(newer(undefined, b)).toBe(b);
+    expect(newer([], null)).toBeUndefined();
+    expect(toQuarter("2026-07-01")).toBe("2026-Q3");
+    expect(toQuarter("2026-12-01")).toBe("2026-Q4");
   });
 });
