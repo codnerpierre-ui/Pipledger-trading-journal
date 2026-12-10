@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { LANGS, isLang, translate, type Lang } from "@/lib/i18n";
+import { POPULAR_ZONES, deviceTimeZone, isTimeZone, offsetLabel, zoneCity } from "@/lib/timezone";
 
 /**
  * Theme and language, saved per device in localStorage. A small script in the
@@ -12,6 +13,7 @@ import { LANGS, isLang, translate, type Lang } from "@/lib/i18n";
 export type Theme = "dark" | "light";
 const THEME_KEY = "pl-theme";
 const LANG_KEY = "pl-lang";
+const TZ_KEY = "pl-tz";
 const EVENT = "pl-prefs";
 
 function subscribe(cb: () => void) {
@@ -53,6 +55,64 @@ export function setLang(l: Lang) {
     // private mode: still applies for this visit
   }
   window.dispatchEvent(new Event(EVENT));
+}
+
+/** "auto" follows the device; otherwise an IANA zone like "America/Santo_Domingo". */
+const readTzSetting = (): string => {
+  try {
+    const v = localStorage.getItem(TZ_KEY);
+    return v && isTimeZone(v) ? v : "auto";
+  } catch {
+    return "auto";
+  }
+};
+
+export function setTimeZone(tz: string) {
+  try {
+    if (tz === "auto") localStorage.removeItem(TZ_KEY);
+    else if (isTimeZone(tz)) localStorage.setItem(TZ_KEY, tz);
+  } catch {
+    // private mode
+  }
+  window.dispatchEvent(new Event(EVENT));
+}
+
+export const useTimeZoneSetting = () => useSyncExternalStore(subscribe, readTzSetting, () => "auto");
+/** The zone to show times in: the one picked, else the device's. "UTC" while prerendering. */
+export function useTimeZone(): string {
+  const setting = useTimeZoneSetting();
+  const device = useSyncExternalStore(subscribe, deviceTimeZone, () => "UTC");
+  return setting === "auto" ? device : setting;
+}
+
+function allZones(): string[] {
+  const intl = Intl as unknown as { supportedValuesOf?: (k: string) => string[] };
+  try {
+    return intl.supportedValuesOf ? intl.supportedValuesOf("timeZone") : POPULAR_ZONES;
+  } catch {
+    return POPULAR_ZONES;
+  }
+}
+
+/** Picker for the time zone used by the calendar and session clock. */
+export function TimeZoneSelect({ className = "" }: { className?: string }) {
+  const t = useT();
+  const setting = useTimeZoneSetting();
+  const device = useSyncExternalStore(subscribe, deviceTimeZone, () => "UTC");
+  const now = Date.now();
+  const label = (tz: string) => `${zoneCity(tz)} (${offsetLabel(now, tz)})`;
+  const others = allZones().filter((z) => !POPULAR_ZONES.includes(z));
+  return (
+    <select className={`pl-tz-select ${className}`} value={setting} onChange={(e) => setTimeZone(e.target.value)} aria-label={t("Time zone")}>
+      <option value="auto">{t("Automatic")} · {label(device)}</option>
+      <optgroup label={t("Popular")}>
+        {POPULAR_ZONES.map((z) => <option key={z} value={z}>{label(z)}</option>)}
+      </optgroup>
+      <optgroup label={t("All time zones")}>
+        {others.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")} ({offsetLabel(now, z)})</option>)}
+      </optgroup>
+    </select>
+  );
 }
 
 export const useTheme = () => useSyncExternalStore(subscribe, readTheme, () => "dark" as Theme);
@@ -108,6 +168,7 @@ export function PrefsPanel() {
     <div className="pl-prefs-panel">
       <div><span>{t("Theme")}</span><ThemeSwitch /></div>
       <div><span>{t("Language")}</span><LangSwitch /></div>
+      <div><span>{t("Time zone")}</span><TimeZoneSelect /></div>
     </div>
   );
 }
@@ -143,6 +204,8 @@ export function PrefsMenu() {
           <ThemeSwitch />
           <span className="pl-prefs-label">{t("Language")}</span>
           <LangSwitch />
+          <span className="pl-prefs-label">{t("Time zone")}</span>
+          <TimeZoneSelect />
         </div>
       )}
     </div>

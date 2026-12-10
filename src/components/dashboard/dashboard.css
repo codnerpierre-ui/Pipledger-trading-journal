@@ -1910,3 +1910,11 @@ html.light .pl-admin-badge.is-owner { color: #b45309; }
 .pl-admin-search { display: flex; gap: 6px; }
 .pl-admin-search input { height: 34px; width: 220px; }
 .pl-admin-search .pl-btn { height: 34px; }
+
+/* Calendar time zone */
+.pl-ffcal-tz { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pl-tz-field { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--pl-muted); }
+.pl-tz-field .pl-tz-select { height: 34px; max-width: 260px; }
+.pl-session-you { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: rgb(var(--pl-ink) / 0.04); font-size: 12px; color: var(--pl-muted); }
+.pl-session-you b { font: 700 15px var(--pl-mono); color: var(--pl-strong); }
+.pl-session-hours { display: block; margin: 2px 0 0 16px; font: 500 11px var(--pl-mono); color: var(--pl-muted); }

@@ -5,6 +5,8 @@ import { nextEvent, outlook, surprise, type CalEvent, type Impact, type Outlook 
 import { CURRENCY_FLAGS, MAJORS, type Ccy } from "@/lib/market";
 import { EconomicCalendar } from "./economic-calendar";
 import { Card, Empty, Segmented } from "./dashboard/ui";
+import { TimeZoneSelect, useTimeZone } from "./prefs";
+import { addDays, dayKeyIn, offsetLabel, weekStartKey, zoneCity } from "@/lib/timezone";
 import "./dashboard/dashboard.css";
 
 type Load = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; events: CalEvent[]; attribution: string; hasActuals: boolean };
@@ -24,22 +26,14 @@ const subscribe = (cb: () => void) => {
 };
 const tick = () => Math.floor(Date.now() / 15_000) * 15_000;
 
-const dayKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const startOfWeek = (d: Date) => {
-  const s = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  s.setDate(s.getDate() - ((s.getDay() + 6) % 7));
-  return s;
-};
-
-function inRange(e: CalEvent, range: Range, now: Date): boolean {
-  const t = new Date(e.time);
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const day = 86_400_000;
-  if (range === "Today") return dayKey(t) === dayKey(today);
-  if (range === "Tomorrow") return dayKey(t) === dayKey(new Date(today.getTime() + day));
-  const wk = startOfWeek(now).getTime();
-  const start = range === "This week" ? wk : wk + 7 * day;
-  return t.getTime() >= start && t.getTime() < start + 7 * day;
+/** Is the event in the range, counting days in the trader's time zone? */
+function inRange(e: CalEvent, range: Range, nowMs: number, tz: string): boolean {
+  const k = dayKeyIn(Date.parse(e.time), tz);
+  const today = dayKeyIn(nowMs, tz);
+  if (range === "Today") return k === today;
+  if (range === "Tomorrow") return k === addDays(today, 1);
+  const start = range === "This week" ? weekStartKey(nowMs, tz) : addDays(weekStartKey(nowMs, tz), 7);
+  return k >= start && k < addDays(start, 7);
 }
 
 const IMPACT_LABEL: Record<Impact, string> = { high: "High", medium: "Medium", low: "Low", holiday: "Holiday" };
@@ -73,8 +67,9 @@ function countdown(ms: number): string {
   return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
-/** Forex Factory–style weekly calendar, in the viewer's time zone. */
+/** Forex Factory–style weekly calendar, in the trader's time zone (device or picked). */
 export function ForexCalendar({ favorites }: { favorites: string[] }) {
+  const tz = useTimeZone();
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [range, setRange] = useState<Range>("This week");
   const [impacts, setImpacts] = useState<Impact[]>(["high", "medium", "low", "holiday"]);
@@ -107,22 +102,22 @@ export function ForexCalendar({ favorites }: { favorites: string[] }) {
   const now = useMemo(() => new Date(nowMs || 0), [nowMs]);
   const events = useMemo(() => (load.state === "ready" ? load.events : []), [load]);
   const shown = useMemo(
-    () => events.filter((e) => impacts.includes(e.impact) && (ccys.length === 0 || ccys.includes(e.currency)) && (nowMs ? inRange(e, range, now) : true)),
-    [events, impacts, ccys, range, now, nowMs],
+    () => events.filter((e) => impacts.includes(e.impact) && (ccys.length === 0 || ccys.includes(e.currency)) && (nowMs ? inRange(e, range, nowMs, tz) : true)),
+    [events, impacts, ccys, range, nowMs, tz],
   );
   const days = useMemo(() => {
     const map = new Map<string, CalEvent[]>();
     for (const e of shown) {
-      const k = dayKey(new Date(e.time));
+      const k = dayKeyIn(Date.parse(e.time), tz);
       map.set(k, [...(map.get(k) ?? []), e]);
     }
     return [...map.entries()];
-  }, [shown]);
+  }, [shown, tz]);
   const upcoming = nowMs ? nextEvent(events.filter((e) => ccys.length === 0 || ccys.includes(e.currency)), now) : null;
 
   const toggleImpact = (k: Impact) => setImpacts((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]));
   const toggleCcy = (c: string) => setCcys((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c]));
-  const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone: tz });
 
   return (
     <>
@@ -141,7 +136,13 @@ export function ForexCalendar({ favorites }: { favorites: string[] }) {
         </div>
       )}
       <div className="pl-ffcal-tools">
-        <Segmented label="Range" options={RANGES} value={range} onChange={setRange} />
+        <div className="pl-ffcal-tz">
+          <Segmented label="Range" options={RANGES} value={range} onChange={setRange} />
+          <label className="pl-tz-field" title="Times on this calendar are shown in this time zone">
+            <span aria-hidden>🕒</span>
+            <TimeZoneSelect />
+          </label>
+        </div>
         <div className="pl-chips">
           {IMPACTS.map((i) => (
             <button key={i.key} type="button" className={`pl-chip-toggle ${impacts.includes(i.key) ? "is-on" : ""}`} onClick={() => toggleImpact(i.key)} aria-pressed={impacts.includes(i.key)}>
@@ -178,13 +179,13 @@ export function ForexCalendar({ favorites }: { favorites: string[] }) {
             <span role="columnheader">Outlook</span>
           </div>
           {days.map(([key, list]) => {
-            const d = new Date(`${key}T12:00:00`);
-            const isToday = key === dayKey(now);
+            const d = new Date(`${key}T12:00:00Z`);
+            const isToday = key === dayKeyIn(nowMs, tz);
             let markerShown = false;
             return (
               <section key={key} className={`pl-ffcal-day ${isToday ? "is-today" : ""}`}>
                 <h3>
-                  {d.toLocaleDateString(undefined, { weekday: "short" })} <span>{d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+                  {d.toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" })} <span>{d.toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" })}</span>
                   {isToday && <em>Today</em>}
                 </h3>
                 {list.map((e, i) => {
@@ -230,7 +231,7 @@ export function ForexCalendar({ favorites }: { favorites: string[] }) {
       )}
       {load.state === "ready" && (
         <p className="pl-news-foot">
-          Times in your time zone. {load.attribution}.{load.hasActuals ? " Actuals usually appear within a minute or two of the release; a few smaller releases may stay blank (see the TradingView view)." : " Actual figures are unavailable right now; see the TradingView view."} ▲/▼ compare the actual with the forecast; green is good for the currency, red is bad. Outlook shows whether the forecast is above or below the previous figure (after release: the actual vs the forecast) and the usual reading for the currency; for unemployment and jobless claims a higher number is bearish. A guide, not a trade signal.
+          Times in {zoneCity(tz)} time ({offsetLabel(nowMs || Date.now(), tz)}). {load.attribution}.{load.hasActuals ? " Actuals usually appear within a minute or two of the release; a few smaller releases may stay blank (see the TradingView view)." : " Actual figures are unavailable right now; see the TradingView view."} ▲/▼ compare the actual with the forecast; green is good for the currency, red is bad. Outlook shows whether the forecast is above or below the previous figure (after release: the actual vs the forecast) and the usual reading for the currency; for unemployment and jobless claims a higher number is bearish. A guide, not a trade signal.
         </p>
       )}
     </>

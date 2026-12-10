@@ -139,6 +139,8 @@ const fr: Dict = {
   "1 year": "1 an",
   // Footer
   "All rights reserved.": "Tous droits réservés.", "Produced by": "Produit par", "Legal": "Mentions légales", "Privacy": "Confidentialité", "Terms": "Conditions",
+  // Time zone
+  "Time zone": "Fuseau horaire", "Automatic": "Automatique", "Popular": "Populaires", "All time zones": "Tous les fuseaux", "Your time": "Votre heure", "your time": "votre heure",
 };
 
 const es: Dict = {
@@ -260,6 +262,8 @@ const es: Dict = {
   "1 year": "1 año",
   // Footer
   "All rights reserved.": "Todos los derechos reservados.", "Produced by": "Producido por", "Legal": "Legal", "Privacy": "Privacidad", "Terms": "Términos",
+  // Time zone
+  "Time zone": "Zona horaria", "Automatic": "Automática", "Popular": "Populares", "All time zones": "Todas las zonas", "Your time": "Tu hora", "your time": "tu hora",
 };
 
 const DICTS: Record<Lang, Dict> = { en: {}, fr, es };
