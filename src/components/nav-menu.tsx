@@ -13,6 +13,7 @@ const ic = (d: ReactNode) => (
 const ICONS: Record<string, ReactNode> = {
   dashboard: ic(<><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></>),
   trades: ic(<><path d="M4 6h16M4 12h16M4 18h10" /></>),
+  import: ic(<><path d="M12 3v12M7 10l5 5 5-5" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></>),
   add: ic(<><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></>),
   stats: ic(<><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>),
   accounts: ic(<><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18M16 15h2" /></>),
@@ -38,6 +39,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { href: "/", label: "Dashboard", desc: "Your P/L, edge and discipline at a glance", icon: "dashboard" },
       { href: "/trades", label: "Trades", desc: "Every trade you logged", icon: "trades" },
       { href: "/trades/new", label: "Log a trade", desc: "Add a new trade to your journal", icon: "add" },
+      { href: "/trades/import", label: "Import from MT4/MT5", desc: "Upload a MetaTrader statement", icon: "import" },
       { href: "/stats", label: "Stats", desc: "Win rate, expectancy, how trades closed", icon: "stats" },
       { href: "/accounts", label: "Accounts", desc: "Prop challenges, funded and personal accounts", icon: "accounts" },
     ],
