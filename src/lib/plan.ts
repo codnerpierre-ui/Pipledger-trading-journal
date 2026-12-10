@@ -9,6 +9,7 @@ export const PREMIUM_FEATURES = [
   "Trading pulse, behavioral metrics and trade quality",
   "Account lens for every prop and personal account",
   "Currency strength, currency index and correlation tools",
+  "CME FedWatch: Fed rate cut / hold / hike probabilities",
 ] as const;
 
 export const FREE_FEATURES = [
@@ -16,6 +17,7 @@ export const FREE_FEATURES = [
   "Performance dashboard: P/L chart, calendar, sessions and days",
   "Stats, discipline tagging and pre-trade checklist",
   "Live economic calendar",
+  "Live forex news, central bank releases and bank research",
   `${FREE_ACCOUNT_LIMIT} trading account`,
 ] as const;
 

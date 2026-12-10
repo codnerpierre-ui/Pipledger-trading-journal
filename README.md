@@ -131,6 +131,12 @@ accounts) to link it.
   plan, sign out and delete account.
 - **Calendar** (`/calendar`): TradingView's economic calendar widget filtered to
   your currencies, plus a live market-sessions clock.
+- **News** (`/news`): headlines from InvestingLive, FXStreet, the Fed, ECB and
+  Bank of England, and ING THINK research (`/api/news`, RSS, cached 3 minutes).
+  Filter by type and currency; headlines link to the source.
+- **Fed watch** (`/fedwatch`, Premium): CME FedWatch End-of-Day API (needs
+  `CME_API_ID` / `CME_API_SECRET`) → cut/hold/hike odds, target-range
+  probabilities, meeting path and how the odds moved over 30 days.
 - **Markets** (`/markets`, Premium): currency strength, currency index and pair
   correlation from daily ECB reference rates via [Frankfurter](https://frankfurter.dev)
   (`/api/market/rates`, cached for an hour).
