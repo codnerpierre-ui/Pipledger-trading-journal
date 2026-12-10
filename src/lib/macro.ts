@@ -1,0 +1,158 @@
+/**
+ * Macro data per currency, like Trading Economics' country pages, from free
+ * official sources with no key:
+ * - BIS: central bank policy rates (all eight) and CPI inflation (y/y).
+ * - OECD: unemployment rate and real GDP growth (q/q).
+ * - FRED (St. Louis Fed): US-only series (CPI, core CPI, core PCE, payrolls,
+ *   retail sales, jobless claims) that come out sooner than the international sets.
+ * Parsers are pure so they're tested; fetching lives in macro-fetch.ts.
+ */
+
+export const MACRO_CCYS = ["USD", "EUR", "GBP", "JPY", "AUD", "NZD", "CAD", "CHF"] as const;
+export type MacroCcy = (typeof MACRO_CCYS)[number];
+
+export const AREAS: Record<MacroCcy, { bis: string; oecd: string; name: string; bank: string }> = {
+  USD: { bis: "US", oecd: "USA", name: "United States", bank: "Federal Reserve" },
+  EUR: { bis: "XM", oecd: "EA20", name: "Euro area", bank: "ECB" },
+  GBP: { bis: "GB", oecd: "GBR", name: "United Kingdom", bank: "Bank of England" },
+  JPY: { bis: "JP", oecd: "JPN", name: "Japan", bank: "Bank of Japan" },
+  AUD: { bis: "AU", oecd: "AUS", name: "Australia", bank: "Reserve Bank of Australia" },
+  NZD: { bis: "NZ", oecd: "NZL", name: "New Zealand", bank: "Reserve Bank of New Zealand" },
+  CAD: { bis: "CA", oecd: "CAN", name: "Canada", bank: "Bank of Canada" },
+  CHF: { bis: "CH", oecd: "CHE", name: "Switzerland", bank: "Swiss National Bank" },
+};
+
+export type IndicatorKey = "rate" | "cpi" | "unemployment" | "gdp" | "coreCpi" | "corePce" | "nfp" | "retail" | "claims";
+
+export const INDICATORS: Record<IndicatorKey, { label: string; unit: "%" | "K"; chart: "line" | "bars"; higherIs: "hawkish" | "dovish" | "good" | "bad"; help: string }> = {
+  rate: { label: "Policy rate", unit: "%", chart: "line", higherIs: "hawkish", help: "Central bank policy rate (end of period)." },
+  cpi: { label: "Inflation (CPI y/y)", unit: "%", chart: "line", higherIs: "hawkish", help: "Consumer prices, change on a year earlier." },
+  coreCpi: { label: "Core CPI y/y", unit: "%", chart: "line", higherIs: "hawkish", help: "CPI excluding food and energy, change on a year earlier." },
+  corePce: { label: "Core PCE y/y", unit: "%", chart: "line", higherIs: "hawkish", help: "The Fed's preferred inflation gauge, excluding food and energy." },
+  unemployment: { label: "Unemployment rate", unit: "%", chart: "line", higherIs: "bad", help: "Share of the labour force out of work, seasonally adjusted." },
+  gdp: { label: "GDP growth q/q", unit: "%", chart: "bars", higherIs: "good", help: "Real GDP, change on the previous quarter, seasonally adjusted." },
+  nfp: { label: "Non-farm payrolls", unit: "K", chart: "bars", higherIs: "good", help: "Jobs added in the month, thousands." },
+  retail: { label: "Retail sales m/m", unit: "%", chart: "bars", higherIs: "good", help: "Retail and food services sales, change on the previous month." },
+  claims: { label: "Initial jobless claims", unit: "K", chart: "line", higherIs: "bad", help: "New unemployment claims per week, thousands." },
+};
+
+export interface Point {
+  period: string; // "2026-10", "2026-Q3", "2026-11-29"
+  value: number;
+}
+
+export interface Indicator {
+  key: IndicatorKey;
+  points: Point[]; // oldest first
+  source: string;
+}
+
+/** A minimal CSV parser that handles quoted fields with commas and doubled quotes. */
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); cell = "";
+      if (row.some((c) => c !== "")) rows.push(row);
+      row = [];
+    } else cell += ch;
+  }
+  row.push(cell);
+  if (row.some((c) => c !== "")) rows.push(row);
+  return rows;
+}
+
+/** SDMX CSV (BIS or OECD): series per REF_AREA, oldest first, NaN/empty dropped. */
+export function parseSdmxCsv(text: string): Map<string, Point[]> {
+  const [head, ...rows] = parseCsv(text);
+  const out = new Map<string, Point[]>();
+  if (!head) return out;
+  const col = (name: string) => head.findIndex((h) => h.trim().replace(/^﻿/, "").split(":")[0] === name);
+  const area = col("REF_AREA");
+  const time = col("TIME_PERIOD");
+  const value = col("OBS_VALUE");
+  if (area < 0 || time < 0 || value < 0) return out;
+  for (const r of rows) {
+    const v = Number(r[value]);
+    const a = r[area]?.split(":")[0].trim();
+    const t = r[time]?.trim();
+    if (!a || !t || !Number.isFinite(v) || r[value].trim() === "") continue;
+    const list = out.get(a) ?? [];
+    list.push({ period: t, value: v });
+    out.set(a, list);
+  }
+  for (const list of out.values()) list.sort((x, y) => x.period.localeCompare(y.period));
+  return out;
+}
+
+/** FRED fredgraph.csv: "observation_date,SERIES" (or "DATE,SERIES") rows; "." means missing. */
+export function parseFredCsv(text: string): Point[] {
+  const [, ...rows] = parseCsv(text);
+  return rows
+    .map((r) => ({ period: (r[0] ?? "").trim(), value: Number(r[1]) }))
+    .filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.period) && Number.isFinite(p.value) && String(p.value) !== "");
+}
+
+/** Monthly index → % change on 12 months earlier, labelled "YYYY-MM". */
+export function yoy(points: Point[]): Point[] {
+  const byMonth = new Map(points.map((p) => [p.period.slice(0, 7), p.value]));
+  const out: Point[] = [];
+  for (const p of points) {
+    const ym = p.period.slice(0, 7);
+    const prev = byMonth.get(`${Number(ym.slice(0, 4)) - 1}${ym.slice(4)}`);
+    if (prev) out.push({ period: ym, value: Math.round((p.value / prev - 1) * 10000) / 100 });
+  }
+  return out;
+}
+
+/** Month-on-month % change, labelled "YYYY-MM". */
+export function mom(points: Point[]): Point[] {
+  return points.slice(1).map((p, i) => ({ period: p.period.slice(0, 7), value: Math.round((p.value / points[i].value - 1) * 10000) / 100 }));
+}
+
+/** Month-on-month difference (e.g. payrolls added), labelled "YYYY-MM". */
+export function diff(points: Point[]): Point[] {
+  return points.slice(1).map((p, i) => ({ period: p.period.slice(0, 7), value: Math.round((p.value - points[i].value) * 10) / 10 }));
+}
+
+/** Monthly policy rate history with today's rate as the latest point, if it's newer. */
+export function withLatest(monthly: Point[], latest: Point | undefined): Point[] {
+  if (!latest) return monthly;
+  const last = monthly[monthly.length - 1];
+  if (last && last.period >= latest.period.slice(0, 7) && last.value === latest.value) return monthly;
+  return [...monthly.filter((p) => p.period < latest.period.slice(0, 7)), { period: latest.period.slice(0, 7), value: latest.value }];
+}
+
+export interface Snapshot {
+  latest: Point;
+  previous: Point | null;
+  change: number | null;
+}
+
+export function snapshot(points: Point[]): Snapshot | null {
+  if (!points.length) return null;
+  const latest = points[points.length - 1];
+  const previous = points.length > 1 ? points[points.length - 2] : null;
+  return { latest, previous, change: previous ? Math.round((latest.value - previous.value) * 100) / 100 : null };
+}
+
+/** "2026-10" → "Oct 2026", "2026-Q3" → "Q3 2026", "2026-11-29" → "Nov 29, 2026". */
+export function periodLabel(p: string): string {
+  if (/^\d{4}-Q\d$/.test(p)) return `${p.slice(5)} ${p.slice(0, 4)}`;
+  if (/^\d{4}-\d{2}$/.test(p)) return new Date(`${p}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+  if (/^\d{4}-\d{2}-\d{2}$/.test(p)) return new Date(`${p}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return p;
+}
+
+export type MacroData = Record<MacroCcy, Partial<Record<IndicatorKey, Indicator>>>;

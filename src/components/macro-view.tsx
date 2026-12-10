@@ -1,0 +1,287 @@
+"use client";
+
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { outlook, type CalEvent } from "@/lib/econ-calendar";
+import { AREAS, INDICATORS, MACRO_CCYS, periodLabel, snapshot, type Indicator, type IndicatorKey, type MacroCcy, type MacroData, type Point } from "@/lib/macro";
+import { CURRENCY_FLAGS } from "@/lib/market";
+import { niceTicks } from "./dashboard/charts";
+import { Card, Empty, useSize } from "./dashboard/ui";
+import "./dashboard/dashboard.css";
+
+type Load = { state: "loading" } | { state: "error" } | { state: "ready"; data: MacroData; sources: { name: string; ok: boolean }[]; fetchedAt: string };
+
+const ORDER: IndicatorKey[] = ["rate", "cpi", "coreCpi", "corePce", "unemployment", "gdp", "nfp", "retail", "claims"];
+
+const fmt = (key: IndicatorKey, v: number) => {
+  const u = INDICATORS[key].unit;
+  if (u === "K") return `${v >= 0 ? "" : "−"}${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 })}K`;
+  return `${v.toFixed(key === "rate" ? 2 : 1)}%`;
+};
+
+/** Is a rise good for the currency? Rate/inflation up = hawkish, growth up = good, jobless up = bad. */
+const supportive = (key: IndicatorKey, change: number) => {
+  const h = INDICATORS[key].higherIs;
+  return h === "bad" ? change < 0 : change > 0;
+};
+
+/** Axis labels: "Oct '26", "Q3 '26", "Nov 29". */
+function shortLabel(p: string): string {
+  if (/^\d{4}-Q\d$/.test(p)) return `${p.slice(5)} '${p.slice(2, 4)}`;
+  if (/^\d{4}-\d{2}$/.test(p)) return `${new Date(`${p}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "short" })} '${p.slice(2, 4)}`;
+  return new Date(`${p}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function Spark({ points, bars }: { points: Point[]; bars: boolean }) {
+  const pts = points.slice(-16);
+  const w = 120;
+  const h = 34;
+  if (pts.length < 2) return null;
+  const vals = pts.map((p) => p.value);
+  const lo = Math.min(...vals, bars ? 0 : Infinity);
+  const hi = Math.max(...vals, bars ? 0 : -Infinity);
+  const y = (v: number) => h - 2 - ((v - lo) / (hi - lo || 1)) * (h - 4);
+  const x = (i: number) => (i / (pts.length - 1)) * w;
+  if (bars) {
+    const bw = Math.max(2, w / pts.length - 2);
+    return (
+      <svg width={w} height={h} className="pl-macro-spark" aria-hidden>
+        {pts.map((p, i) => (
+          <rect key={p.period} x={(i / pts.length) * w} y={Math.min(y(p.value), y(0))} width={bw} height={Math.max(1, Math.abs(y(p.value) - y(0)))} rx="1.5" fill={p.value >= 0 ? "#4ade80" : "#fb7185"} opacity={i === pts.length - 1 ? 1 : 0.55} />
+        ))}
+      </svg>
+    );
+  }
+  return (
+    <svg width={w} height={h} className="pl-macro-spark" aria-hidden>
+      <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ")} fill="none" stroke="#60a5fa" strokeWidth="1.8" />
+      <circle cx={x(pts.length - 1)} cy={y(vals[vals.length - 1])} r="2.6" fill="#60a5fa" />
+    </svg>
+  );
+}
+
+function BigChart({ ind }: { ind: Indicator }) {
+  const meta = INDICATORS[ind.key];
+  const pts = ind.points.slice(-26);
+  const [ref, size] = useSize<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const height = 260;
+  const padL = 46;
+  const padR = 14;
+  const padT = 12;
+  const padB = 26;
+  const w = Math.max(0, size.width - padL - padR);
+  const h = height - padT - padB;
+  const vals = pts.map((p) => p.value);
+  const bars = meta.chart === "bars";
+  const ticks = niceTicks(Math.min(...vals, bars ? 0 : Infinity), Math.max(...vals, bars ? 0 : -Infinity), 4);
+  const lo = ticks[0];
+  const hi = ticks[ticks.length - 1];
+  const n = pts.length;
+  const slot = w / Math.max(1, n);
+  const x = (i: number) => padL + (bars ? slot * (i + 0.5) : n <= 1 ? 0 : (w * i) / (n - 1));
+  const y = (v: number) => padT + h - ((v - lo) / (hi - lo || 1)) * h;
+  const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(w / 70))));
+  return (
+    <div ref={ref} className="pl-chart" style={{ height }}>
+      {size.width > 0 && (
+        <svg width={size.width} height={height} role="img" aria-label={`${meta.label} chart`}>
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={padL} x2={padL + w} y1={y(t)} y2={y(t)} className={t === 0 ? "pl-axis-zero" : "pl-gridline"} />
+              <text x={padL - 8} y={y(t)} dy="0.32em" textAnchor="end" className="pl-tick">{meta.unit === "K" ? `${t}` : t.toFixed(1)}</text>
+            </g>
+          ))}
+          {pts.map((p, i) => (i % labelEvery === 0 ? <text key={p.period} x={x(i)} y={height - 6} textAnchor="middle" className="pl-tick">{shortLabel(p.period)}</text> : null))}
+          {bars
+            ? pts.map((p, i) => (
+                <rect key={p.period} x={x(i) - slot * 0.35} width={slot * 0.7} y={Math.min(y(p.value), y(0))} height={Math.max(1, Math.abs(y(p.value) - y(0)))} rx="3"
+                  fill={p.value >= 0 ? "#4ade80" : "#fb7185"} opacity={hover == null || hover === i ? 0.9 : 0.4} />
+              ))
+            : (
+              <>
+                <path d={`${pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ")} L${x(n - 1)},${padT + h} L${x(0)},${padT + h} Z`} fill="url(#pl-macro-fill)" />
+                <path d={pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ")} fill="none" stroke="#60a5fa" strokeWidth="2.2" strokeLinejoin="round" />
+                <defs>
+                  <linearGradient id="pl-macro-fill" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="#60a5fa" stopOpacity="0.28" />
+                    <stop offset="100%" stopColor="#60a5fa" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                {hover != null && <circle cx={x(hover)} cy={y(pts[hover].value)} r="4" fill="#60a5fa" stroke="#0b0d12" strokeWidth="2" />}
+              </>
+            )}
+          {hover != null && <line x1={x(hover)} x2={x(hover)} y1={padT} y2={padT + h} className="pl-crosshair" />}
+          <rect x={padL} y={padT} width={w} height={h} fill="transparent"
+            onPointerMove={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              const rel = (e.clientX - r.left) / (w || 1);
+              setHover(Math.max(0, Math.min(n - 1, bars ? Math.floor(rel * n) : Math.round(rel * (n - 1)))));
+            }}
+            onPointerLeave={() => setHover(null)} />
+        </svg>
+      )}
+      {hover != null && (
+        <div className="pl-tooltip" style={{ left: Math.min(x(hover) + 12, size.width - 150), top: 8 }}>
+          <div className="pl-tooltip-date">{periodLabel(pts[hover].period)}</div>
+          <div className="pl-tooltip-row"><b>{fmt(ind.key, pts[hover].value)}</b></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function MacroView({ favorites }: { favorites: string[] }) {
+  const [load, setLoad] = useState<Load>({ state: "loading" });
+  const [events, setEvents] = useState<CalEvent[]>([]);
+  const first = (MACRO_CCYS.find((c) => favorites.includes(c)) ?? "USD") as MacroCcy;
+  const [ccy, setCcy] = useState<MacroCcy>(first);
+  const [sel, setSel] = useState<IndicatorKey>("cpi");
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/macro")
+      .then(async (r) => {
+        const json = await r.json();
+        if (!r.ok) throw new Error(json.error);
+        if (alive) setLoad({ state: "ready", data: json.data, sources: json.sources, fetchedAt: json.fetchedAt });
+      })
+      .catch(() => alive && setLoad({ state: "error" }));
+    fetch("/api/calendar")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => alive && json?.events && setEvents(json.events))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const data = load.state === "ready" ? load.data : null;
+  const inds = useMemo(() => (data ? ORDER.map((k) => data[ccy]?.[k]).filter((x): x is Indicator => Boolean(x)) : []), [data, ccy]);
+  const chosen = inds.find((i) => i.key === sel) ?? inds[0];
+  const upcoming = useMemo(
+    () => events.filter((e) => e.currency === ccy && (e.impact === "high" || e.impact === "medium") && !e.allDay && Date.parse(e.time) > Date.now() - 6 * 3600_000).slice(0, 8),
+    [events, ccy],
+  );
+
+  if (load.state === "loading") return <div className="pl-card pl-shimmer" style={{ height: 420 }} />;
+  if (load.state === "error" || !data) return <div className="pl-tip is-warn">Macro data is unavailable right now. Try again in a few minutes.</div>;
+
+  const last = (c: MacroCcy, k: IndicatorKey) => data[c]?.[k]?.points.at(-1)?.value ?? null;
+  const area = AREAS[ccy];
+
+  return (
+    <>
+      <Card title="Major economies at a glance" info="Latest reading for each currency. Real rate = policy rate minus inflation: higher real rates tend to support a currency. Tap a row to open it.">
+        <div className="pl-table-wrap">
+          <table className="pl-table pl-macro-table">
+            <thead>
+              <tr><th>Currency</th><th>Policy rate</th><th>Inflation</th><th>Real rate</th><th>Unemployment</th><th>GDP q/q</th></tr>
+            </thead>
+            <tbody>
+              {MACRO_CCYS.map((c) => {
+                const rate = last(c, "rate");
+                const cpi = last(c, "cpi");
+                const real = rate != null && cpi != null ? rate - cpi : null;
+                const un = last(c, "unemployment");
+                const g = last(c, "gdp");
+                return (
+                  <tr key={c} className={c === ccy ? "is-sel" : ""} onClick={() => setCcy(c)}>
+                    <td><span aria-hidden>{CURRENCY_FLAGS[c]}</span> <b>{c}</b> <em>{AREAS[c].name}</em></td>
+                    <td>{rate == null ? "–" : `${rate.toFixed(2)}%`}</td>
+                    <td>{cpi == null ? "–" : `${cpi.toFixed(1)}%`}</td>
+                    <td className={real == null ? "" : real >= 0 ? "pl-up" : "pl-down"}>{real == null ? "–" : `${real >= 0 ? "+" : ""}${real.toFixed(1)}%`}</td>
+                    <td>{un == null ? "–" : `${un.toFixed(1)}%`}</td>
+                    <td className={g == null ? "" : g >= 0 ? "pl-up" : "pl-down"}>{g == null ? "–" : `${g >= 0 ? "+" : ""}${g.toFixed(1)}%`}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <div className="pl-chips pl-macro-ccys" role="tablist" aria-label="Currency">
+        {MACRO_CCYS.map((c) => (
+          <button key={c} type="button" role="tab" aria-selected={c === ccy} className={`pl-chip-toggle ${c === ccy ? "is-on" : ""}`} onClick={() => setCcy(c)}>
+            <span aria-hidden>{CURRENCY_FLAGS[c]}</span> {c}
+          </button>
+        ))}
+      </div>
+
+      <div className="pl-macro-head">
+        <span className="pl-macro-flag" aria-hidden>{CURRENCY_FLAGS[ccy]}</span>
+        <div>
+          <h2>{area.name} · {ccy}</h2>
+          <em>{area.bank}</em>
+        </div>
+      </div>
+
+      {inds.length === 0 ? (
+        <Empty>No data for {ccy} right now.</Empty>
+      ) : (
+        <div className="pl-macro-tiles">
+          {inds.map((ind) => {
+            const s = snapshot(ind.points);
+            if (!s) return null;
+            const meta = INDICATORS[ind.key];
+            const good = s.change != null && s.change !== 0 ? supportive(ind.key, s.change) : null;
+            return (
+              <button key={ind.key} type="button" className={`pl-macro-tile ${chosen?.key === ind.key ? "is-on" : ""}`} onClick={() => setSel(ind.key)} title={meta.help}>
+                <span className="pl-macro-label">{meta.label}</span>
+                <b>{fmt(ind.key, s.latest.value)}</b>
+                <span className="pl-macro-sub">
+                  {periodLabel(s.latest.period)}
+                  {s.change != null && (
+                    <i className={good == null ? "" : good ? "pl-up" : "pl-down"} style={{ fontStyle: "normal" } as CSSProperties}>
+                      {" "}{s.change > 0 ? "▲" : s.change < 0 ? "▼" : "="} {s.previous ? `from ${fmt(ind.key, s.previous.value)}` : ""}
+                    </i>
+                  )}
+                </span>
+                <Spark points={ind.points} bars={meta.chart === "bars"} />
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="pl-grid pl-grid-main">
+        {chosen ? (
+          <Card title={`${INDICATORS[chosen.key].label} · ${ccy}`} info={`${INDICATORS[chosen.key].help} Source: ${chosen.source}.`}>
+            <BigChart key={`${ccy}-${chosen.key}`} ind={chosen} />
+          </Card>
+        ) : <div />}
+        <Card title={`Next ${ccy} releases`} info="High and medium impact events for this currency from the economic calendar, with the forecast and what it would usually mean.">
+          {upcoming.length === 0 ? (
+            <Empty>No high or medium impact {ccy} releases in the next two weeks.</Empty>
+          ) : (
+            <ul className="pl-macro-next">
+              {upcoming.map((e) => {
+                const o = outlook(e);
+                return (
+                  <li key={e.id}>
+                    <span className={`pl-impact is-${e.impact}`} aria-hidden />
+                    <div>
+                      <b>{e.title}</b>
+                      <em>
+                        {new Date(e.time).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                        {e.actual ? ` · Actual ${e.actual}` : ""}{e.forecast ? ` · Fcst ${e.forecast}` : ""}{e.previous ? ` · Prev ${e.previous}` : ""}
+                      </em>
+                    </div>
+                    {o && o.bias !== "neutral" && <span className={`pl-pill ${o.bias === "bullish" ? "pl-up" : "pl-down"}`}>{ccy} {o.bias}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+      </div>
+
+      <p className="pl-news-foot">
+        Sources: <a href="https://data.bis.org" target="_blank" rel="noopener noreferrer">BIS</a> (policy rates, consumer prices),{" "}
+        <a href="https://data-explorer.oecd.org" target="_blank" rel="noopener noreferrer">OECD</a> (unemployment, GDP),{" "}
+        <a href="https://fred.stlouisfed.org" target="_blank" rel="noopener noreferrer">FRED</a> (US series)
+        {load.sources.some((s) => !s.ok) && ` · offline right now: ${load.sources.filter((s) => !s.ok).map((s) => s.name).join(", ")}`}. Official statistics are published with a lag of a few weeks. Not investment advice.
+      </p>
+    </>
+  );
+}

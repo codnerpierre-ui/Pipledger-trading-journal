@@ -1381,3 +1381,26 @@ fieldset.pl-field { border: 0; padding: 0; margin: 0; }
 .pl-index-overlay { box-sizing: border-box; position: fixed; inset: 0; z-index: 1000; padding: 12px; background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(4px); overflow: auto; max-width: none; margin: 0; }
 .pl-index-overlay > .pl-card { width: 100%; box-sizing: border-box; }
 .pl-index-big { background: #0b0d12; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7); }
+
+/* Macro ---------------------------------------------------------------------- */
+.pl-macro-table tbody tr { cursor: pointer; }
+.pl-macro-table tbody tr:hover td { background: rgba(255, 255, 255, 0.025); }
+.pl-macro-table tbody tr.is-sel td { background: rgba(96, 165, 250, 0.08); }
+.pl-macro-table td em { font-style: normal; color: var(--pl-faint); font-size: 12px; margin-left: 4px; }
+.pl-macro-ccys { margin: 18px 0 12px; }
+.pl-macro-head { display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; }
+.pl-macro-head h2 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+.pl-macro-head em { font-style: normal; font-size: 13px; color: var(--pl-muted); }
+.pl-macro-flag { font-size: 30px; }
+.pl-macro-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.pl-macro-tile { display: grid; gap: 4px; text-align: left; padding: 14px; border-radius: 16px; border: 1px solid var(--pl-line); background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01)); color: var(--pl-text); cursor: pointer; transition: border-color 0.2s, transform 0.2s; }
+.pl-macro-tile:hover { border-color: rgba(96, 165, 250, 0.45); transform: translateY(-1px); }
+.pl-macro-tile.is-on { border-color: #60a5fa; box-shadow: 0 0 0 1px #60a5fa inset, 0 10px 30px rgba(96, 165, 250, 0.15); }
+.pl-macro-label { font: 600 10.5px var(--pl-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--pl-faint); }
+.pl-macro-tile b { font: 700 24px var(--pl-mono); letter-spacing: -0.02em; }
+.pl-macro-sub { font: 500 11.5px var(--pl-mono); color: var(--pl-muted); }
+.pl-macro-spark { margin-top: 4px; }
+.pl-macro-next { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pl-macro-next li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--pl-line); }
+.pl-macro-next b { display: block; font-size: 13.5px; font-weight: 600; }
+.pl-macro-next em { font: 500 11.5px var(--pl-mono); font-style: normal; color: var(--pl-muted); }
