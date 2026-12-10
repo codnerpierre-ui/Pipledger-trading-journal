@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
 import { BT_TIMEFRAMES, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
 import { DRAW_COLORS, FIB_LEVELS, barPos, barTime, fibPrice, isPosition, twoPoint, type Drawing, type DrawingType, type Pt } from "@/lib/drawings";
+import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, rsi, sma, stochastic, type ChartStyle, type Series, type Studies } from "@/lib/indicators";
 import { niceTicks } from "./dashboard/charts";
 import { useSize } from "./dashboard/ui";
 import { useT, T } from "./prefs";
@@ -45,6 +46,15 @@ const TOOLS: { id: Tool; label: string; icon: ReactNode }[] = [
 ];
 
 const newId = () => Math.random().toString(36).slice(2, 10);
+const STUDIES_KEY = "pl-chart-studies";
+const STUDY_COLORS = { ema1: "#f59e0b", ema2: "#a78bfa", sma: "#38bdf8", bb: "#94a3b8", rsi: "#a78bfa", macd: "#38bdf8", signal: "#f59e0b", stochK: "#38bdf8", stochD: "#f59e0b", atr: "#f472b6" };
+const STYLES: { id: ChartStyle; label: string }[] = [
+  { id: "candles", label: "Candles" },
+  { id: "heikin", label: "Heikin Ashi" },
+  { id: "bars", label: "Bars" },
+  { id: "line", label: "Line" },
+];
+type PaneId = "rsi" | "macd" | "stoch" | "atr";
 
 function distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
   const dx = bx - ax;
@@ -90,17 +100,34 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
   const [dragging, setDragging] = useState(false);
   const drag = useRef<Drag | null>(null);
   const pointers = useRef(new Map<number, { X: number; Y: number }>());
+  const [studies, setStudiesState] = useState<Studies>(DEFAULT_STUDIES);
+  const [studiesOpen, setStudiesOpen] = useState(false);
+  // Indicator settings are kept on this device and shared by every chart.
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(STUDIES_KEY);
+      if (raw) { const v = cleanStudies(JSON.parse(raw)); const id = setTimeout(() => setStudiesState(v), 0); return () => clearTimeout(id); }
+    } catch {}
+  }, []);
+  const setStudies = (f: (s: Studies) => Studies) => setStudiesState((s) => {
+    const next = f(s);
+    try { window.localStorage.setItem(STUDIES_KEY, JSON.stringify(next)); } catch {}
+    return next;
+  });
 
   const step = BT_TIMEFRAMES[tf].seconds;
   const times = useMemo(() => candles.map((k) => k.t), [candles]);
   const compact = size.width > 0 && size.width < 560;
-  const height = fill && size.height > 200 ? size.height : compact ? 380 : 480;
+  const panes = (["rsi", "macd", "stoch", "atr"] as PaneId[]).filter((p) => studies[p].on);
+  const paneH = compact ? 66 : 86;
+  const paneTotal = panes.length * paneH;
+  const height = fill && size.height > 200 ? size.height : (compact ? 380 : 480) + paneTotal;
   const padL = 4;
   const padR = compact ? 64 : 78;
   const padT = 34;
   const padB = 24;
   const w = Math.max(0, size.width - padL - padR);
-  const h = height - padT - padB;
+  const h = Math.max(80, height - padT - padB - paneTotal);
   const ahead = Math.max(4, Math.round(bars * 0.12));
   const slots = bars + ahead;
   const slot = w / slots;
@@ -113,7 +140,23 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
   const posAt = (X: number) => R + 0.5 - (padL + w - X) / (slot || 1);
   const first = Math.max(0, Math.ceil(R - slots + 0.5));
   const lastIdx = Math.min(ci, Math.floor(R));
-  const view = first <= lastIdx ? candles.slice(first, lastIdx + 1) : [];
+  // Indicators use revealed candles only, so a replay never sees the future.
+  const shown = useMemo(() => candles.slice(0, ci + 1), [candles, ci]);
+  const ind = useMemo(() => {
+    const c = shown.map((k) => k.c);
+    const out: Record<string, Series> = {};
+    if (studies.ema1.on) out.ema1 = ema(c, studies.ema1.n);
+    if (studies.ema2.on) out.ema2 = ema(c, studies.ema2.n);
+    if (studies.sma.on) out.sma = sma(c, studies.sma.n);
+    if (studies.bb.on) { const b = bollinger(c, studies.bb.n, studies.bb.k); out.bbMid = b.mid; out.bbUp = b.upper; out.bbLo = b.lower; }
+    if (studies.rsi.on) out.rsi = rsi(c, studies.rsi.n);
+    if (studies.macd.on) { const m = macd(c); out.macd = m.macd; out.signal = m.signal; out.hist = m.hist; }
+    if (studies.stoch.on) { const st = stochastic(shown); out.stochK = st.k; out.stochD = st.d; }
+    if (studies.atr.on) out.atr = atr(shown, studies.atr.n);
+    return out;
+  }, [shown, studies]);
+  const display = useMemo(() => (studies.style === "heikin" ? heikinAshi(shown) : shown), [shown, studies.style]);
+  const view = first <= lastIdx ? display.slice(first, lastIdx + 1) : [];
   const live = candles[ci];
   const open = trades.filter((t) => t.exit == null);
 
@@ -123,6 +166,12 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
     lo = Math.min(lo, t.sl, t.entry, t.tp ?? lo);
     hi = Math.max(hi, t.sl, t.entry, t.tp ?? hi);
   }
+  // Price overlays (moving averages, bands) stay inside the scale.
+  for (const key of ["ema1", "ema2", "sma", "bbUp", "bbLo"]) {
+    const sr = ind[key];
+    if (!sr) continue;
+    for (let i = first; i <= lastIdx; i++) { const v = sr[i]; if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+  }
   const pad = (hi - lo) * 0.07 || hi * 0.001;
   lo -= pad;
   hi += pad;
@@ -130,6 +179,19 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
   const priceAt = (Y: number) => lo + ((padT + h - Y) / (h || 1)) * (hi - lo);
   const xOf = (p: Pt) => x(barPos(times, p.t, step));
   const fmt = (v: number) => v.toFixed(inst.digits);
+  /** SVG path through a series over the visible bars, with gaps where it has no value. */
+  const pathOf = (sr: Series | undefined, yf: (v: number) => number = y) => {
+    if (!sr) return "";
+    let d = "";
+    let pen = false;
+    for (let i = first; i <= lastIdx; i++) {
+      const v = sr[i];
+      if (v == null) { pen = false; continue; }
+      d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${yf(v).toFixed(1)}`;
+      pen = true;
+    }
+    return d;
+  };
   const rnd = (v: number) => +v.toFixed(inst.digits);
   const pips = (v: number) => {
     const n = Math.abs(v) / inst.pip;
@@ -524,6 +586,84 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
     levelTags.push({ v: t.sl, cls: t.sl === t.entry ? "is-be" : "is-sl", text: `SL ${fmt(t.sl)}`, drag: !!onLevel });
     if (t.tp != null) levelTags.push({ v: t.tp, cls: "is-tp", text: `TP ${fmt(t.tp)}`, drag: !!onLevel });
   }
+  // Indicator values at the hovered bar (or the latest one).
+  const legIdx = Math.min(ci, Math.max(0, hoverPos ?? ci));
+  const overlayLegend = [
+    ...(["ema1", "ema2", "sma"] as const).filter((k) => studies[k].on).map((k) => ({ label: `${k === "sma" ? "SMA" : "EMA"} ${studies[k].n}`, color: STUDY_COLORS[k], value: ind[k]?.[legIdx] ?? null })),
+    ...(studies.bb.on ? [{ label: `BB ${studies.bb.n}`, color: STUDY_COLORS.bb, value: ind.bbMid?.[legIdx] ?? null }] : []),
+  ];
+
+  const studyRow = (key: keyof Omit<Studies, "style">, label: string, period: boolean) => {
+    const st = studies[key] as { on: boolean; n?: number };
+    return (
+      <label className="pl-rc-study">
+        <input type="checkbox" checked={st.on} onChange={(e) => setStudies((s) => ({ ...s, [key]: { ...s[key], on: e.target.checked } }))} />
+        <i style={{ background: STUDY_COLORS[key === "macd" ? "macd" : key === "stoch" ? "stochK" : key] }} />
+        <span>{tr(label)}</span>
+        {period && (
+          <input type="number" inputMode="numeric" min={2} max={500} value={st.n} aria-label={`${tr(label)} ${tr("period")}`}
+            onChange={(e) => { const n = Math.round(Number(e.target.value)); if (n >= 2 && n <= 500) setStudies((s) => ({ ...s, [key]: { ...s[key], n } })); }} />
+        )}
+      </label>
+    );
+  };
+
+  // Indicator panes under the price chart, each with its own scale.
+  const paneEls = panes.map((id, pi) => {
+    const top = padT + h + pi * paneH;
+    const t0 = top + 16;
+    const b0 = top + paneH - 6;
+    const lines: { sr: Series; color: string; label: string }[] =
+      id === "rsi" ? [{ sr: ind.rsi, color: STUDY_COLORS.rsi, label: `RSI ${studies.rsi.n}` }]
+        : id === "macd" ? [{ sr: ind.macd, color: STUDY_COLORS.macd, label: "MACD" }, { sr: ind.signal, color: STUDY_COLORS.signal, label: "Signal" }]
+        : id === "stoch" ? [{ sr: ind.stochK, color: STUDY_COLORS.stochK, label: "%K" }, { sr: ind.stochD, color: STUDY_COLORS.stochD, label: "%D" }]
+        : [{ sr: ind.atr, color: STUDY_COLORS.atr, label: `ATR ${studies.atr.n}` }];
+    let pmin = Infinity;
+    let pmax = -Infinity;
+    if (id === "rsi" || id === "stoch") { pmin = 0; pmax = 100; }
+    else {
+      for (const l of [...lines.map((q) => q.sr), id === "macd" ? ind.hist : undefined]) {
+        if (!l) continue;
+        for (let i = first; i <= lastIdx; i++) { const v = l[i]; if (v != null) { pmin = Math.min(pmin, v); pmax = Math.max(pmax, v); } }
+      }
+      if (!Number.isFinite(pmin)) { pmin = 0; pmax = 1; }
+      if (id === "macd") { const m = Math.max(Math.abs(pmin), Math.abs(pmax)) || 1; pmin = -m; pmax = m; }
+      if (id === "atr") pmin = Math.min(pmin, 0);
+    }
+    const py = (v: number) => b0 - ((v - pmin) / (pmax - pmin || 1)) * (b0 - t0);
+    const guides = id === "rsi" ? [30, 70] : id === "stoch" ? [20, 80] : id === "macd" ? [0] : [];
+    const digits = id === "atr" ? inst.digits : id === "macd" ? inst.digits + 1 : 1;
+    const lastVal = lines[0].sr?.[legIdx] ?? null;
+    return (
+      <g key={id} className="pl-rc-pane">
+        <line x1={padL} x2={padL + w + padR} y1={top} y2={top} className="pl-rc-pane-sep" />
+        {guides.map((g) => <line key={g} x1={padL} x2={padL + w} y1={py(g)} y2={py(g)} className="pl-rc-pane-guide" />)}
+        {id === "rsi" && <rect x={padL} width={w} y={py(70)} height={py(30) - py(70)} className="pl-rc-pane-band" />}
+        <g clipPath="url(#pl-rc-plotx)">
+          {id === "macd" && ind.hist && Array.from({ length: Math.max(0, lastIdx - first + 1) }, (_, j) => {
+            const i = first + j;
+            const v = ind.hist[i];
+            if (v == null) return null;
+            return <rect key={i} x={x(i) - bodyW / 2} width={bodyW} y={Math.min(py(v), py(0))} height={Math.max(0.5, Math.abs(py(v) - py(0)))} className={v >= 0 ? "pl-rc-hist is-up" : "pl-rc-hist is-down"} />;
+          })}
+          {lines.map((l) => <path key={l.label} d={pathOf(l.sr, py)} stroke={l.color} className="pl-rc-ma" />)}
+        </g>
+        <text x={padL + 6} y={top + 12} className="pl-rc-pane-label">
+          {lines.map((l) => {
+            const v = l.sr?.[legIdx];
+            return <tspan key={l.label} fill={l.color}>{l.label} {v == null ? "—" : v.toFixed(digits)}{"   "}</tspan>;
+          })}
+        </text>
+        {lastVal != null && (
+          <g>
+            <rect x={padL + w + 2} y={Math.min(b0 - 8, Math.max(t0 - 8, py(lastVal) - 8))} width={padR - 4} height={16} rx={4} fill={lines[0].color} />
+            <text x={padL + w + 6} y={Math.min(b0, Math.max(t0, py(lastVal)))} dy="0.34em" className="pl-rc-tagtext">{lastVal.toFixed(digits)}</text>
+          </g>
+        )}
+      </g>
+    );
+  });
+
   // "Place order" for the selected long/short position.
   let placeBtn: ReactNode = null;
   if (sel && isPosition(sel.type) && sel.b && onPlaceOrder && size.width > 0) {
@@ -560,6 +700,9 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
             {t.icon}
           </button>
         ))}
+        <button type="button" className={studiesOpen ? "is-on" : ""} aria-pressed={studiesOpen} title={tr("Indicators")} aria-label={tr("Indicators")} onClick={() => setStudiesOpen((o) => !o)}>
+          <span className="pl-rc-fx">ƒx</span>
+        </button>
         <span className="pl-rc-sep" />
         <div className="pl-rc-colors">
           {DRAW_COLORS.map((c) => (
@@ -595,6 +738,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
           <span className={chg >= 0 ? "pl-up" : "pl-down"}>{chg >= 0 ? "+" : ""}{((chg / prev.c) * 100).toFixed(2)}%</span>
           <em>{when(legendBar.t, tf, true, timeZone)}</em>
           <span>O <i>{fmt(legendBar.o)}</i></span><span>H <i>{fmt(legendBar.h)}</i></span><span>L <i>{fmt(legendBar.l)}</i></span><span>C <i>{fmt(legendBar.c)}</i></span>
+          {overlayLegend.map((o) => <span key={o.label} className="pl-rc-study-leg" style={{ color: o.color }}>{o.label} <i>{o.value == null ? "—" : fmt(o.value)}</i></span>)}
         </div>
         {tool !== "cursor" && (
           <div className="pl-rc-hint">
@@ -606,6 +750,24 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
           </div>
         )}
         {placeBtn}
+        {studiesOpen && (
+          <div className="pl-rc-studies" role="dialog" aria-label={tr("Indicators")}>
+            <div className="pl-rc-studies-head"><b>{tr("Chart type")}</b><button type="button" onClick={() => setStudiesOpen(false)} aria-label={tr("Close")}>✕</button></div>
+            <div className="pl-rc-styles">
+              {STYLES.map((st) => <button key={st.id} type="button" className={studies.style === st.id ? "is-on" : ""} aria-pressed={studies.style === st.id} onClick={() => setStudies((s) => ({ ...s, style: st.id }))}>{tr(st.label)}</button>)}
+            </div>
+            <b>{tr("On the price")}</b>
+            {studyRow("ema1", "EMA", true)}
+            {studyRow("ema2", "EMA", true)}
+            {studyRow("sma", "SMA", true)}
+            {studyRow("bb", "Bollinger Bands", true)}
+            <b>{tr("Below the chart")}</b>
+            {studyRow("rsi", "RSI", true)}
+            {studyRow("macd", "MACD (12, 26, 9)", false)}
+            {studyRow("stoch", "Stochastic (14, 3, 3)", false)}
+            {studyRow("atr", "ATR", true)}
+          </div>
+        )}
         {size.width > 0 && (
           <svg ref={svgRef} width={size.width} height={height} role="img" aria-label={__t("Replay candlestick chart")}
             className={`pl-rc-svg ${tool !== "cursor" ? "is-drawing" : ""} ${dragging ? "is-dragging" : ""}`}
@@ -616,6 +778,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
                 <path d="M0,0L10,5L0,10z" fill="context-stroke" />
               </marker>
               <clipPath id="pl-rc-plot"><rect x={padL} y={padT} width={w} height={h} /></clipPath>
+              <clipPath id="pl-rc-plotx"><rect x={padL} y={padT} width={w} height={h + paneTotal} /></clipPath>
               <linearGradient id="pl-rc-future" x1="0" x2="1">
                 <stop offset="0" stopColor="rgb(var(--pl-ink))" stopOpacity="0" />
                 <stop offset="1" stopColor="rgb(var(--pl-ink))" stopOpacity="0.05" />
@@ -636,9 +799,29 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
                   <text x={x(startPos) - slot / 2 + 4} y={padT + 12} className="pl-bt-starttext"><T>{"START"}</T></text>
                 </g>
               )}
-              {view.map((k, j) => {
+              {studies.bb.on && ind.bbUp && (
+                <g className="pl-rc-bb">
+                  <path d={`${pathOf(ind.bbUp)}${pathOf(ind.bbLo).replace(/^M/, "L").split("L").filter(Boolean).reverse().map((p) => `L${p}`).join("")}Z`} className="pl-rc-bb-fill" />
+                  <path d={pathOf(ind.bbUp)} stroke={STUDY_COLORS.bb} />
+                  <path d={pathOf(ind.bbLo)} stroke={STUDY_COLORS.bb} />
+                  <path d={pathOf(ind.bbMid)} stroke={STUDY_COLORS.bb} strokeDasharray="4 3" />
+                </g>
+              )}
+              {studies.style === "line" ? (
+                <path d={pathOf(display.map((k) => k.c))} className="pl-rc-line" />
+              ) : view.map((k, j) => {
                 const i = j + first;
                 const up = k.c >= k.o;
+                if (studies.style === "bars") {
+                  const tick = Math.max(2, bodyW / 2);
+                  return (
+                    <g key={k.t} className={`pl-rc-ohlc ${up ? "is-up" : "is-down"}`}>
+                      <line x1={x(i)} x2={x(i)} y1={y(k.h)} y2={y(k.l)} />
+                      <line x1={x(i) - tick} x2={x(i)} y1={y(k.o)} y2={y(k.o)} />
+                      <line x1={x(i)} x2={x(i) + tick} y1={y(k.c)} y2={y(k.c)} />
+                    </g>
+                  );
+                }
                 const top = y(Math.max(k.o, k.c));
                 const bh = Math.max(1, Math.abs(y(k.o) - y(k.c)));
                 return (
@@ -648,6 +831,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
                   </g>
                 );
               })}
+              {(["ema1", "ema2", "sma"] as const).map((key) => studies[key].on && ind[key] ? <path key={key} d={pathOf(ind[key])} className="pl-rc-ma" stroke={STUDY_COLORS[key]} /> : null)}
               {trades.filter((t) => t.exit != null && t.closeT! <= live.t).map((t) => {
                 const xa = x(barPos(times, t.openT, step));
                 const xb = x(barPos(times, t.closeT!, step));
@@ -695,12 +879,13 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
               <rect x={padL + w + 2} y={y(live.c) - 9} width={padR - 4} height={18} rx={4} />
               <text x={padL + w + 6} y={y(live.c)} dy="0.34em">{fmt(live.c)}</text>
             </g>
-            {hover && hover.X >= padL && hover.X <= padL + w && hover.Y >= padT && hover.Y <= padT + h && (
+            {paneEls}
+            {hover && hover.X >= padL && hover.X <= padL + w && hover.Y >= padT && hover.Y <= padT + h + paneTotal && (
               <g className="pl-rc-cross">
-                <line x1={padL} x2={padL + w} y1={hover.Y} y2={hover.Y} />
-                <line x1={x(Math.round(posAt(hover.X)))} x2={x(Math.round(posAt(hover.X)))} y1={padT} y2={padT + h} />
-                <rect x={padL + w + 2} y={hover.Y - 9} width={padR - 4} height={18} rx={4} />
-                <text x={padL + w + 6} y={hover.Y} dy="0.34em">{fmt(priceAt(hover.Y))}</text>
+                {hover.Y <= padT + h && <line x1={padL} x2={padL + w} y1={hover.Y} y2={hover.Y} />}
+                <line x1={x(Math.round(posAt(hover.X)))} x2={x(Math.round(posAt(hover.X)))} y1={padT} y2={padT + h + paneTotal} />
+                {hover.Y <= padT + h && <rect x={padL + w + 2} y={hover.Y - 9} width={padR - 4} height={18} rx={4} />}
+                {hover.Y <= padT + h && <text x={padL + w + 6} y={hover.Y} dy="0.34em">{fmt(priceAt(hover.Y))}</text>}
                 {Math.round(posAt(hover.X)) <= ci && (
                   <>
                     <rect x={x(Math.round(posAt(hover.X))) - 52} y={height - padB + 2} width={104} height={18} rx={4} />
@@ -711,7 +896,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
             )}
           </svg>
         )}
-        <div className="pl-rc-zoom" style={{ right: padR + 8, bottom: padB + 8 }}>
+        <div className="pl-rc-zoom" style={{ right: padR + 8, bottom: padB + paneTotal + 8 }}>
           <button type="button" onClick={() => zoom(1.25)} aria-label={tr("Zoom out")}>−</button>
           <button type="button" onClick={() => zoom(0.8)} aria-label={tr("Zoom in")}>+</button>
           {Math.abs(off) > 0.5 && <button type="button" className="is-latest" onClick={() => setOffset(0)} aria-label={tr("Go to the latest candle")}>⇥</button>}

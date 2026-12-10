@@ -6,7 +6,8 @@ import type { Drawing } from "@/lib/drawings";
 import { LIVE_TF, LIVE_TFS, chartInstrument, historyFrom, pickTimeframe, toChartTrade, type JournalTradeLite } from "@/lib/live-chart";
 import { Segmented } from "./dashboard/ui";
 import { ReplayChart, when } from "./replay-chart";
-import { T, useT, useTimeZone } from "./prefs";
+import { T, useLang, useT, useTheme, useTimeZone } from "./prefs";
+import { TradingViewWidget } from "./tradingview-widget";
 
 const GROUPS = [...new Set(BT_INSTRUMENTS.map((i) => i.group))];
 const sec = (iso: string) => Math.floor(Date.parse(iso) / 1000);
@@ -31,6 +32,9 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const [updated, setUpdated] = useState<number | null>(null);
   const [showTrades, setShowTrades] = useState(true);
   const [full, setFull] = useState(false);
+  const [mode, setMode] = useState<"pl" | "tv">("pl");
+  const theme = useTheme();
+  const lang = useLang();
   const [drawings, setDrawings] = useState<Drawing[]>(initialDrawings);
   const [drawingsFor, setDrawingsFor] = useState<string | null>(initialSymbol);
   const savedJson = useRef(JSON.stringify(initialDrawings));
@@ -181,6 +185,9 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
         </select>
       </label>
       <Segmented label="Timeframe" options={LIVE_TFS} value={tf} onChange={changeTf} />
+      {mode === "tv" ? (
+        <button type="button" className="pl-btn pl-live-fs" onClick={() => setFull((f) => !f)} aria-label={full ? tr("Exit full screen") : tr("Full screen")}>{full ? "✕" : "⤢"}</button>
+      ) : <>
       <button type="button" className={`pl-live-toggle ${showTrades ? "is-on" : ""}`} aria-pressed={showTrades} onClick={() => setShowTrades((v) => !v)}>
         <span aria-hidden>◆</span> <T>{"My trades"}</T>{mine.length ? ` (${mine.length})` : ""}
       </button>
@@ -191,7 +198,8 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
           : <><i aria-hidden /> <T>{"Live"}</T>{updated ? ` · ${new Date(updated).toLocaleTimeString("en-GB", { timeZone: tz })}` : ""}</>}
       </span>
       {save === "error" && <span className="pl-live-status is-error"><T>{"Drawings not saved"}</T></span>}
-      {full && <button type="button" className="pl-btn pl-bt-fs-close" onClick={() => setFull(false)} aria-label={tr("Exit full screen")}>✕</button>}
+      </>}
+      {full && mode === "pl" && <button type="button" className="pl-btn pl-bt-fs-close" onClick={() => setFull(false)} aria-label={tr("Exit full screen")}>✕</button>}
     </div>
   );
 
@@ -203,7 +211,11 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
             <div className="pl-eyebrow"><T>{"PipLedger · Live chart"}</T></div>
             <h1>{inst.id} <small><T>{inst.label}</T></small></h1>
           </div>
-          {last && prev && (
+          <div className="pl-live-mode" role="tablist" aria-label={tr("Chart")}>
+            <button type="button" role="tab" aria-selected={mode === "pl"} className={mode === "pl" ? "is-on" : ""} onClick={() => setMode("pl")}><T>{"PipLedger chart"}</T></button>
+            <button type="button" role="tab" aria-selected={mode === "tv"} className={mode === "tv" ? "is-on" : ""} onClick={() => setMode("tv")}>TradingView</button>
+          </div>
+          {last && prev && mode === "pl" && (
             <div className="pl-live-price">
               <b className={last.c >= prev.c ? "pl-up" : "pl-down"}>{last.c.toFixed(inst.digits)}</b>
               <span className={last.c >= prev.c ? "pl-up" : "pl-down"}>{last.c >= prev.c ? "+" : ""}{(((last.c - prev.c) / prev.c) * 100).toFixed(2)}%</span>
@@ -214,7 +226,9 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
 
       <div className={`pl-card pl-bt-chart-card pl-live-card ${full ? "is-full" : ""}`} role={full ? "dialog" : undefined} aria-modal={full || undefined} aria-label={full ? `${inst.id} ${tf}` : undefined}>
         {controls}
-        {!ready ? (
+        {mode === "tv" ? (
+          <TradingViewWidget symbol={symbol} tf={tf} theme={theme} timeZone={tz} locale={lang} />
+        ) : !ready ? (
           err && !candles.length ? <div className="pl-live-empty"><T>{err}</T></div> : <div className="pl-shimmer" style={{ height: full ? "100%" : 460, borderRadius: 14, flex: full ? 1 : undefined }} />
         ) : (
           <div className={full ? "pl-bt-fs-chart" : undefined}>
@@ -228,7 +242,9 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
         )}
       </div>
 
-      {!full && (
+      {mode === "tv" && !full && <p className="pl-live-none"><T>{"TradingView's chart uses TradingView data and keeps its own drawings. Your journal trades show on the PipLedger chart."}</T></p>}
+
+      {!full && mode === "pl" && (
         <section className="pl-card pl-live-trades">
           <div className="pl-card-head">
             <div className="pl-card-title"><T>{`Your ${inst.id} trades`}</T></div>
