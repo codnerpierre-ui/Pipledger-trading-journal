@@ -61,6 +61,12 @@ const fr: Dict = {
   "Before entry": "Avant l'entrée", "After exit": "Après la sortie", "Higher timeframe": "Unité de temps supérieure", Other: "Autre", Charts: "Graphiques", Rules: "Règles", Side: "Sens", Lots: "Lots",
   "Seasonal trend": "Tendance saisonnière", "Window verdict": "Verdict de la période", "Weekday edge": "Avantage par jour", "Month rhythm": "Rythme mensuel",
   "Risk profile": "Profil de risque", "Year by year": "Année par année",
+  // Performance compare
+  Performance: "Performance", "Performance compare": "Comparateur de performance", "Forex, indices, yields, commodities and crypto on one chart, all starting from zero.": "Forex, indices, taux, matières premières et crypto sur un seul graphique, tous partant de zéro.",
+  "Forex majors": "Forex majeures", "US yields": "Taux US", Commodities: "Matières premières", "US indices": "Indices US", "World indices": "Indices mondiaux",
+  "Risk mood": "Appétit pour le risque", Crypto: "Crypto", Custom: "Personnalisé", "Custom comparison": "Comparaison personnalisée", Leaderboard: "Classement", Range: "Période",
+  "Add market": "Ajouter un marché", Spread: "Écart", "Add spread": "Ajouter l'écart", "Nothing to show. Add a market or unhide one.": "Rien à afficher. Ajoutez un marché ou réaffichez-en un.",
+  "No data right now for": "Pas de données pour le moment pour",
 };
 
 const es: Dict = {
@@ -104,6 +110,12 @@ const es: Dict = {
   "Before entry": "Antes de la entrada", "After exit": "Después de la salida", "Higher timeframe": "Temporalidad mayor", Other: "Otro", Charts: "Gráficos", Rules: "Reglas", Side: "Lado", Lots: "Lotes",
   "Seasonal trend": "Tendencia estacional", "Window verdict": "Veredicto del período", "Weekday edge": "Ventaja por día", "Month rhythm": "Ritmo mensual",
   "Risk profile": "Perfil de riesgo", "Year by year": "Año por año",
+  // Performance compare
+  Performance: "Rendimiento", "Performance compare": "Comparador de rendimiento", "Forex, indices, yields, commodities and crypto on one chart, all starting from zero.": "Forex, índices, rendimientos, materias primas y cripto en un solo gráfico, todos desde cero.",
+  "Forex majors": "Forex principales", "US yields": "Rendimientos EE. UU.", Commodities: "Materias primas", "US indices": "Índices EE. UU.", "World indices": "Índices mundiales",
+  "Risk mood": "Apetito de riesgo", Crypto: "Cripto", Custom: "Personalizado", "Custom comparison": "Comparación personalizada", Leaderboard: "Clasificación", Range: "Rango",
+  "Add market": "Añadir mercado", Spread: "Diferencial", "Add spread": "Añadir diferencial", "Nothing to show. Add a market or unhide one.": "Nada que mostrar. Añade un mercado o muestra uno oculto.",
+  "No data right now for": "Sin datos por ahora para",
 };
 
 const DICTS: Record<Lang, Dict> = { en: {}, fr, es };
