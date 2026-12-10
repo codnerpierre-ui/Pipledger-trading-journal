@@ -84,6 +84,27 @@ export interface BtTrade {
   exit?: number;
   result?: "tp" | "sl" | "be" | "manual";
   note?: string;
+  /** Set while the order waits for price to reach `entry` (placed at `openT`). */
+  pending?: "limit" | "stop";
+}
+
+/**
+ * Does this bar fill a pending order? Limits fill when price trades back to
+ * the entry, stops when it breaks through it; a gap fills at the bar's open
+ * (better for a limit, worse for a stop). Returns the fill price.
+ */
+export function fillInBar(tr: Pick<BtTrade, "side" | "entry" | "pending">, k: Candle): number | null {
+  if (!tr.pending) return null;
+  const buyLike = (tr.side === "buy") === (tr.pending === "limit"); // buy limit / sell stop fill on a dip
+  if (buyLike) return k.l <= tr.entry ? Math.min(k.o, tr.entry) : null;
+  return k.h >= tr.entry ? Math.max(k.o, tr.entry) : null;
+}
+
+/** Order type for a price: at the market, or a limit/stop waiting for price. */
+export function orderKind(side: Side, entry: number, price: number, pip: number): "market" | "limit" | "stop" {
+  if (Math.abs(entry - price) <= pip / 2) return "market";
+  const below = entry < price;
+  return side === "buy" ? (below ? "limit" : "stop") : below ? "stop" : "limit";
 }
 
 /** R multiple of a price move for a trade (1R = distance to the original stop). */
@@ -197,6 +218,7 @@ export function cleanTrades(raw: unknown): BtTrade[] | null {
       t.result = (["tp", "sl", "be", "manual"] as const).find((x) => x === r.result) ?? "manual";
     }
     if (typeof r.note === "string") t.note = r.note.slice(0, 280);
+    if ((r.pending === "limit" || r.pending === "stop") && t.exit == null) t.pending = r.pending;
     out.push(t);
   }
   return out;

@@ -1918,3 +1918,58 @@ html.light .pl-admin-badge.is-owner { color: #b45309; }
 .pl-session-you { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin: 0 0 10px; padding: 8px 10px; border-radius: 10px; background: rgb(var(--pl-ink) / 0.04); font-size: 12px; color: var(--pl-muted); }
 .pl-session-you b { font: 700 15px var(--pl-mono); color: var(--pl-strong); }
 .pl-session-hours { display: block; margin: 2px 0 0 16px; font: 500 11px var(--pl-mono); color: var(--pl-muted); }
+
+/* ── Replay chart: positions, measure, notes, full screen ──────────── */
+.pl-rc-tools { overflow-y: auto; scrollbar-width: none; }
+.pl-rc-tools::-webkit-scrollbar { display: none; }
+.pl-rc-pos-tp { fill: rgba(34, 197, 94, 0.16); stroke: rgba(34, 197, 94, 0.55); stroke-width: 1; }
+.pl-rc-pos-sl { fill: rgba(239, 68, 68, 0.16); stroke: rgba(239, 68, 68, 0.55); stroke-width: 1; }
+.pl-rc-pos-entry { stroke: rgb(var(--pl-ink) / 0.7); stroke-width: 1.4; }
+.pl-rc-pos-text { font: 700 10.5px var(--pl-mono); paint-order: stroke; stroke: rgb(var(--pl-surface)); stroke-width: 3px; stroke-linejoin: round; }
+.pl-rc-pos-text.is-tp { fill: #16a34a; }
+.pl-rc-pos-text.is-sl { fill: #e11d48; }
+.pl-rc-pos-text.is-rr { fill: var(--pl-strong); }
+html:not(.light) .pl-rc-pos-text.is-tp { fill: #4ade80; }
+html:not(.light) .pl-rc-pos-text.is-sl { fill: #fb7185; }
+.pl-rc-measure-box { stroke-width: 1; }
+.pl-rc-measure.is-up .pl-rc-measure-box { fill: rgba(56, 189, 248, 0.14); stroke: rgba(56, 189, 248, 0.6); }
+.pl-rc-measure.is-down .pl-rc-measure-box { fill: rgba(244, 63, 94, 0.14); stroke: rgba(244, 63, 94, 0.6); }
+.pl-rc-measure line { stroke-width: 1.4; }
+.pl-rc-measure.is-up line { stroke: #38bdf8; }
+.pl-rc-measure.is-down line { stroke: #f43f5e; }
+.pl-rc-measure-tag { fill: #2563eb; }
+.pl-rc-measure.is-down .pl-rc-measure-tag { fill: #e11d48; }
+.pl-rc-measure-a { font: 700 10.5px var(--pl-mono); fill: #fff; }
+.pl-rc-measure-b { font: 600 9.5px var(--pl-mono); fill: rgba(255, 255, 255, 0.85); }
+.pl-rc-note { font-weight: 700; font-family: inherit; paint-order: stroke; stroke: rgb(var(--pl-surface)); stroke-width: 3px; stroke-linejoin: round; }
+.pl-rc-place { position: absolute; z-index: 3; }
+.pl-rc-place button { display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border: 0; border-radius: 10px; color: #fff; font: 800 12.5px inherit; font-family: inherit; letter-spacing: 0.02em; cursor: pointer; box-shadow: 0 8px 22px -10px rgba(0, 0, 0, 0.7); }
+.pl-rc-place button b { font: 600 11.5px var(--pl-mono); opacity: 0.9; }
+.pl-rc-place button.is-buy { background: linear-gradient(135deg, #16a34a, #22c55e); }
+.pl-rc-place button.is-sell { background: linear-gradient(135deg, #e11d48, #f43f5e); }
+.pl-bt-level.is-entry.is-pending line { stroke-dasharray: 2 3; stroke-width: 1.4; }
+g.is-pending .pl-bt-zone { opacity: 0.55; }
+.pl-bt-pos.is-pending { border-style: dashed; }
+.pl-bt-table tr.is-pending td { opacity: 0.75; }
+
+.pl-bt-chart-card.is-full { position: fixed; inset: 0; z-index: 1000; margin: 0; border-radius: 0; display: flex; flex-direction: column; gap: 6px; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); background: rgb(var(--pl-surface)); overscroll-behavior: contain; }
+.pl-bt-chart-card.is-full .pl-bt-controls { margin-top: 0; padding-top: 6px; }
+.pl-bt-chart-card.is-full .pl-bt-timeline { display: none; }
+.pl-bt-fs-chart { flex: 1; min-height: 0; display: flex; }
+.pl-bt-fs-chart > .pl-rc { flex: 1; min-height: 0; min-width: 0; }
+.pl-rc.is-fill .pl-rc-chart { min-height: 0; }
+.pl-rc.is-fill .pl-rc-tools { align-self: stretch; }
+.pl-bt-fs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 2px 2px 4px; }
+.pl-bt-fs-bar > b { font: 700 14px var(--pl-mono); color: var(--pl-strong); }
+.pl-bt-fs-bar > span { font: 600 12.5px var(--pl-mono); color: var(--pl-muted); }
+.pl-bt-fs-trade { display: flex; gap: 6px; margin-left: auto; }
+.pl-bt-fs-trade .pl-bt-buy, .pl-bt-fs-trade .pl-bt-sell { grid-auto-flow: column; align-items: baseline; gap: 8px; padding: 7px 14px; border-radius: 10px; }
+.pl-bt-fs-trade span { font-size: 13px; }
+.pl-bt-fs-close { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; }
+@media (max-width: 640px) {
+  .pl-rc.is-fill .pl-rc-tools { align-self: stretch; flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; overflow-y: hidden; }
+  .pl-bt-fs-bar { flex-wrap: nowrap; }
+  .pl-bt-fs-bar > span, .pl-bt-fs-bar > b { display: none; }
+  .pl-bt-fs-trade { flex: 1; }
+  .pl-bt-fs-trade .pl-bt-buy, .pl-bt-fs-trade .pl-bt-sell { flex: 1; justify-content: center; }
+}

@@ -26,5 +26,9 @@ describe("chart drawings", () => {
     expect(cleanDrawings([{ id: "a", type: "trend", a: { t: 1, p: 2 }, color: "red" }])).toBeNull();
     expect(cleanDrawings([{ id: "a", type: "fib", a: { t: 1, p: 2 }, b: { t: 2, p: 3 }, color: "javascript:" }])?.[0].color).toBe("#38bdf8");
     expect(cleanDrawings({})).toBeNull();
+    expect(cleanDrawings([{ id: "p", type: "long", a: { t: 1, p: 1.1 }, b: { t: 9, p: 1.1 }, sl: 1.09, tp: 1.12, color: "#ffffff" }])?.[0]).toMatchObject({ sl: 1.09, tp: 1.12 });
+    expect(cleanDrawings([{ id: "p", type: "short", a: { t: 1, p: 1.1 }, b: { t: 9, p: 1.1 }, color: "#ffffff" }])).toBeNull();
+    expect(cleanDrawings([{ id: "x", type: "text", a: { t: 1, p: 1.1 }, text: "Asia high", color: "#ffffff" }])?.[0].text).toBe("Asia high");
+    expect(cleanDrawings([{ id: "x", type: "text", a: { t: 1, p: 1.1 }, color: "#ffffff" }])).toBeNull();
   });
 });
