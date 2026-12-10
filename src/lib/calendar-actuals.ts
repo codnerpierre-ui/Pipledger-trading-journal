@@ -84,3 +84,77 @@ export function matchActuals(events: CalEvent[], releases: TimedRelease[]): Map<
   }
   return out;
 }
+
+const NUM = String.raw`[+-]?\d[\d,]*(?:\.\d+)?\s?(?:%|[kmbt]\b)?`;
+
+/**
+ * InvestingLive data headlines: "US November existing home sales 3.49m vs 3.65m expected",
+ * "US Wholesale inventories 1.0% vs 0.9% estimate. Prior 0.9%". Null for anything else.
+ */
+export function parseVsHeadline(title: string): Omit<Release, "outlook"> | null {
+  const m = title.match(new RegExp(String.raw`^(.*?)\s+(${NUM})\s+vs\.?\s+(${NUM})\s*(?:expected|estimate|est\.?|exp\.?|consensus|forecast)\b`, "i"));
+  if (!m) return null;
+  const prior = title.match(new RegExp(String.raw`\bprior(?:\s+was)?\s+(${NUM})`, "i"));
+  const clean = (v: string) => v.replace(/\s+/g, "").replace(/^\+/, "").replace(/[kmbt]$/, (c) => c.toUpperCase());
+  return { event: m[1].replace(/[:,-]\s*$/, "").trim(), actual: clean(m[2]), forecast: clean(m[3]), previous: prior ? clean(prior[1]) : null };
+}
+
+/** Each central bank's rate event on Forex Factory, and how headlines name the bank. */
+const RATE_EVENTS: { ccy: string; title: RegExp; bank: RegExp }[] = [
+  { ccy: "USD", title: /federal funds rate/i, bank: /\b(fed|fomc|federal reserve)\b/i },
+  { ccy: "EUR", title: /main refinancing rate|deposit facility rate/i, bank: /\b(ecb|european central bank)\b/i },
+  { ccy: "GBP", title: /official bank rate/i, bank: /\b(boe|bank of england)\b/i },
+  { ccy: "JPY", title: /boj policy rate/i, bank: /\b(boj|bank of japan)\b/i },
+  { ccy: "CAD", title: /overnight rate/i, bank: /\b(boc|bank of canada)\b/i },
+  { ccy: "AUD", title: /^cash rate/i, bank: /\b(rba|reserve bank of australia)\b/i },
+  { ccy: "NZD", title: /official cash rate/i, bank: /\b(rbnz|reserve bank of new zealand)\b/i },
+  { ccy: "CHF", title: /snb policy rate/i, bank: /\b(snb|swiss national bank)\b/i },
+];
+
+function fmtLike(value: number, like: string): string {
+  const dp = (like.split(".")[1] ?? "").replace(/\D/g, "").length;
+  return `${value.toFixed(dp)}${like.trim().endsWith("%") ? "%" : ""}`;
+}
+
+/**
+ * The new policy rate from a decision headline such as "Fed hikes rates by 25 basis points
+ * to 4.25%", "Bank of Canada leaves rates unchanged, as expected" or
+ * "RBA cuts the cash rate by 25 bps". Needs the event's previous (and, for
+ * "as expected", its forecast). Null when the headline isn't a decision for this event.
+ */
+export function rateFromHeadline(e: Pick<CalEvent, "title" | "currency" | "forecast" | "previous">, headline: string): string | null {
+  const ev = RATE_EVENTS.find((r) => r.ccy === e.currency && r.title.test(e.title));
+  if (!ev || !ev.bank.test(headline)) return null;
+  const h = headline.toLowerCase();
+  if (!/\brates?\b|\bbps\b|basis points?|\bunchanged\b|\bon hold\b/.test(h)) return null;
+  if (/\b(expected to|will|could|may|might|preview|bets?|pricing|odds|minutes|speaks?|says)\b/.test(h)) return null;
+  const to = headline.match(/\bto\s+(\d+(?:\.\d+)?)\s*%/i);
+  const prev = numeric(e.previous);
+  if (to && e.previous) return fmtLike(Number(to[1]), e.previous);
+  if (/\bas expected\b/.test(h) && e.forecast) return e.forecast;
+  if (prev == null || !e.previous) return null;
+  if (/\b(holds?|leaves?|keeps?|unchanged|on hold|pauses?)\b/.test(h)) return e.previous;
+  const bps = Number(h.match(/(\d+)\s*(?:basis points?|bps?)\b/)?.[1] ?? 25);
+  if (/\b(hikes?|raises?|increases?|lifts?)\b/.test(h)) return fmtLike(prev + bps / 100, e.previous);
+  if (/\b(cuts?|lowers?|reduces?|trims?|slashes?)\b/.test(h)) return fmtLike(prev - bps / 100, e.previous);
+  return null;
+}
+
+/** Rate decisions: match decision headlines posted from the scheduled time to 45 minutes after. */
+export function matchRateDecisions(events: CalEvent[], headlines: { text: string; date: string }[]): Map<string, { actual: string; at: string }> {
+  const out = new Map<string, { actual: string; at: string }>();
+  for (const e of events) {
+    if (e.allDay) continue;
+    const t = Date.parse(e.time);
+    for (const h of headlines) {
+      const at = Date.parse(h.date);
+      if (!(at >= t - 60_000 && at <= t + 45 * 60_000)) continue;
+      const actual = rateFromHeadline(e, h.text);
+      if (actual) {
+        out.set(e.id, { actual, at: h.date });
+        break;
+      }
+    }
+  }
+  return out;
+}

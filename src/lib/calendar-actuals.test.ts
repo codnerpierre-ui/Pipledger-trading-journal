@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchActuals, tokens, type TimedRelease } from "./calendar-actuals";
+import { matchActuals, matchRateDecisions, parseVsHeadline, rateFromHeadline, tokens, type TimedRelease } from "./calendar-actuals";
 import type { CalEvent } from "./econ-calendar";
 
 const ev = (id: string, currency: string, title: string, time: string, forecast: string | null, previous: string | null): CalEvent =>
@@ -66,5 +66,45 @@ describe("matchActuals with real feed lines", () => {
     expect(m.get("jp-bsi")?.actual).toBe("7.5%");
     expect(m.get("gb-rics")?.actual).toBe("-41");
     expect(m.size).toBe(3);
+  });
+});
+
+describe("InvestingLive headlines", () => {
+  it("parses 'actual vs expected' data headlines", () => {
+    expect(parseVsHeadline("US November existing home sales 3.49m vs 3.65m expected")).toEqual({ event: "US November existing home sales", actual: "3.49M", forecast: "3.65M", previous: null });
+    expect(parseVsHeadline("US Wholesale inventories 1.0% vs 0.9% estimate.  Sales 1.1% vs 2.4% estimate")).toMatchObject({ event: "US Wholesale inventories", actual: "1.0%", forecast: "0.9%" });
+    expect(parseVsHeadline("US initial jobless claims 218K vs 225K expected. Prior 221K")).toMatchObject({ actual: "218K", forecast: "225K", previous: "221K" });
+    expect(parseVsHeadline("Gold extends gains as dollar softens")).toBeNull();
+  });
+
+  it("matches an existing home sales headline to the Forex Factory event", () => {
+    const e = ev("ehs", "USD", "Existing Home Sales", "2026-12-09T15:00:00Z", "3.65M", "3.75M");
+    const r = parseVsHeadline("US November existing home sales 3.49m vs 3.65m expected")!;
+    const m = matchActuals([e], [{ ...r, outlook: null, date: "2026-12-09T15:00:40Z", currencies: ["USD"] }]);
+    expect(m.get("ehs")?.actual).toBe("3.49M");
+  });
+});
+
+describe("rate decisions", () => {
+  const fed = ev("fed", "USD", "Federal Funds Rate", "2026-12-09T19:00:00Z", "4.25%", "4.00%");
+  const boc = ev("boc", "CAD", "Overnight Rate", "2026-12-09T14:45:00Z", "2.50%", "2.25%");
+  it("reads the new rate from decision headlines", () => {
+    expect(rateFromHeadline(fed, "Fed hikes rates by 25 basis points to 4.25%")).toBe("4.25%");
+    expect(rateFromHeadline(fed, "FOMC raises rates by 25 bps")).toBe("4.25%");
+    expect(rateFromHeadline(fed, "Fed leaves rates unchanged")).toBe("4.00%");
+    expect(rateFromHeadline(boc, "Bank of Canada hike rates by 25 basis points, as expected")).toBe("2.50%");
+    expect(rateFromHeadline(fed, "FOMC cuts rates by 50 bps in a surprise move")).toBe("3.50%");
+  });
+  it("ignores previews, other banks and commentary", () => {
+    expect(rateFromHeadline(fed, "Fed expected to hike rates by 25 bps today")).toBeNull();
+    expect(rateFromHeadline(fed, "Bank of Canada hikes rates by 25 bps")).toBeNull();
+    expect(rateFromHeadline(fed, "Fed's Waller says rates are in a good place")).toBeNull();
+  });
+  it("only uses headlines from the decision time", () => {
+    const m = matchRateDecisions([fed], [
+      { text: "Fed hikes rates by 25 bps to 4.25%", date: "2026-12-08T19:00:00Z" },
+      { text: "Fed hikes rates by 25 bps to 4.25%", date: "2026-12-09T19:00:20Z" },
+    ]);
+    expect(m.get("fed")).toEqual({ actual: "4.25%", at: "2026-12-09T19:00:20Z" });
   });
 });

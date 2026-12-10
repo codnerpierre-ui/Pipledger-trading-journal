@@ -194,6 +194,8 @@ export function ForexCalendar({ favorites }: { favorites: string[] }) {
                   const prevSameTime = i > 0 && list[i - 1].time === e.time && !list[i - 1].allDay && !e.allDay;
                   const s = surprise(e);
                   const o = outlook(e);
+                  // Show all three figures (with a dash when missing) for any event that has numbers.
+                  const figures = Boolean(e.actual || e.forecast || e.previous);
                   return (
                     <div key={e.id} style={{ display: "contents" }}>
                       {showMarker && <div className="pl-ffcal-now" role="row"><span>now {fmtTime(new Date(nowMs).toISOString())}</span></div>}
@@ -209,11 +211,12 @@ export function ForexCalendar({ favorites }: { favorites: string[] }) {
                         </span>
                         <span className="pl-ffcal-nums">
                           <span className={`pl-ffcal-num pl-ffcal-impact-m is-${e.impact}`} data-label="Impact">{IMPACT_LABEL[e.impact]}</span>
-                          <span className={`pl-ffcal-num is-actual ${o?.kind === "result" ? `is-${o.bias}` : ""}`} role="cell" data-label="Actual">
-                            {e.actual ?? ""}{s === "above" ? " ▲" : s === "below" ? " ▼" : ""}
+                          <span className={`pl-ffcal-num is-actual ${o?.kind === "result" ? `is-${o.bias}` : ""} ${!e.actual && figures ? "is-missing" : ""}`} role="cell" data-label="Actual"
+                            title={!e.actual && figures ? (past ? "Not published by our sources yet" : "Not released yet") : undefined}>
+                            {e.actual ?? (figures ? "—" : "")}{s === "above" ? " ▲" : s === "below" ? " ▼" : ""}
                           </span>
-                          <span className="pl-ffcal-num" role="cell" data-label="Forecast">{e.forecast ?? ""}</span>
-                          <span className="pl-ffcal-num" role="cell" data-label="Previous">{e.previous ?? ""}</span>
+                          <span className={`pl-ffcal-num ${!e.forecast && figures ? "is-missing" : ""}`} role="cell" data-label="Forecast">{e.forecast ?? (figures ? "—" : "")}</span>
+                          <span className={`pl-ffcal-num ${!e.previous && figures ? "is-missing" : ""}`} role="cell" data-label="Previous">{e.previous ?? (figures ? "—" : "")}</span>
                           <span className="pl-ffcal-outcell" role="cell"><OutlookTag o={o} currency={e.currency} /></span>
                         </span>
                       </div>

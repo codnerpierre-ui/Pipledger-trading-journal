@@ -1,9 +1,9 @@
 import { connection } from "next/server";
 import { db } from "@/lib/db";
-import { matchActuals, type TimedRelease } from "@/lib/calendar-actuals";
+import { matchActuals, matchRateDecisions, parseVsHeadline, type TimedRelease } from "@/lib/calendar-actuals";
 import { dedupeSort, fromFinanceCalendar, fromForexFactory, type CalEvent } from "@/lib/econ-calendar";
 import { parseFeed } from "@/lib/rss";
-import { SQUAWK_SOURCES, toSquawk } from "@/lib/squawk";
+import { SQUAWK_SOURCES, toSquawk, type SquawkItem } from "@/lib/squawk";
 
 const FF_WEEKS = [
   "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
@@ -20,30 +20,56 @@ async function getJson(url: string, headers: Record<string, string> = {}) {
   return res.json();
 }
 
-const FJ = SQUAWK_SOURCES[0];
-
-/** Data releases FinancialJuice has posted recently ("… Actual X (Forecast Y, Previous Z)"). */
-async function recentReleases(): Promise<TimedRelease[]> {
-  const res = await fetch(FJ.url, {
-    headers: { "User-Agent": "PipLedger/1.0 (+https://pipledger-trading-journal.vercel.app)", Accept: "application/rss+xml, application/xml, text/xml, */*" },
-    signal: AbortSignal.timeout(5000),
-    cache: "no-store",
-  });
-  if (!res.ok) throw new Error(`FinancialJuice ${res.status}`);
-  return parseFeed(await res.text(), 100)
-    .map((it) => toSquawk(FJ, it))
-    .flatMap((it) => (it.release && it.date ? [{ ...it.release, date: it.date, currencies: it.currencies }] : []));
+/** Recent headlines from FinancialJuice and InvestingLive (failures give an empty list). */
+async function recentHeadlines(): Promise<SquawkItem[]> {
+  // InvestingLive's central bank feed carries the rate decision headlines.
+  const feeds = [...SQUAWK_SOURCES.map((s) => ({ s, url: s.url as string })), { s: SQUAWK_SOURCES[1], url: "https://investinglive.com/feed/centralbank" }];
+  const lists = await Promise.all(
+    feeds.map(async ({ s, url }) => {
+      try {
+        const res = await fetch(url, {
+          headers: { "User-Agent": "PipLedger/1.0 (+https://pipledger-trading-journal.vercel.app)", Accept: "application/rss+xml, application/xml, text/xml, */*" },
+          signal: AbortSignal.timeout(5000),
+          cache: "no-store",
+        });
+        if (!res.ok) throw new Error(`${url} ${res.status}`);
+        return parseFeed(await res.text(), 100).map((it) => toSquawk(s, it));
+      } catch (e) {
+        console.error("calendar headlines failed", e);
+        return [];
+      }
+    }),
+  );
+  return lists.flat().filter((it) => it.date);
 }
 
 /**
- * Add actual figures to Forex Factory events: match new FinancialJuice release
- * headlines, store them, then fill every event that has a stored actual.
+ * Data releases in those headlines: FinancialJuice's "… Actual X (Forecast Y, Previous Z)"
+ * and InvestingLive's "… X vs Y expected".
+ */
+function releasesIn(items: SquawkItem[]): TimedRelease[] {
+  return items.flatMap((it) => {
+    const r = it.release ?? (() => {
+      const v = parseVsHeadline(it.text);
+      return v ? { ...v, outlook: null } : null;
+    })();
+    return r && it.date ? [{ ...r, date: it.date, currencies: it.currencies }] : [];
+  });
+}
+
+/**
+ * Add actual figures to Forex Factory events: match new FinancialJuice and
+ * InvestingLive release headlines (and rate decision headlines), store them,
+ * then fill every event that has a stored actual.
  * Returns whether the actuals step worked.
  */
 async function addActuals(events: CalEvent[]): Promise<boolean> {
   try {
     const pending = events.filter((e) => !e.actual && Date.parse(e.time) <= Date.now() + 60_000);
-    const found = matchActuals(pending, await recentReleases().catch(() => []));
+    const headlines = await recentHeadlines();
+    const found = matchActuals(pending, releasesIn(headlines));
+    const rest = pending.filter((e) => !found.has(e.id));
+    for (const [id, v] of matchRateDecisions(rest, headlines.map((h) => ({ text: h.text, date: h.date as string })))) found.set(id, v);
     if (found.size > 0) {
       await db.calendarActual.createMany({
         data: [...found].map(([eventId, v]) => ({ eventId, actual: v.actual, releasedAt: new Date(v.at) })),
@@ -100,7 +126,7 @@ export async function GET() {
   return Response.json(
     {
       provider,
-      attribution: provider === "financecalendar" ? "Data: Finance Calendar (financecalendar.com)" : "Data: Forex Factory weekly calendar feed, actuals from FinancialJuice release headlines",
+      attribution: provider === "financecalendar" ? "Data: Finance Calendar (financecalendar.com)" : "Data: Forex Factory weekly calendar feed, actuals from FinancialJuice and InvestingLive release headlines",
       hasActuals: actuals,
       events: dedupeSort(events),
     },
