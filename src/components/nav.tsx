@@ -50,7 +50,7 @@ async function NavUserArea() {
       <Logo />
       <NavLinks premium={isPremium(user)} admin={isAdmin(user.email)} />
       <PrefsMenu />
-      <Link href="/trades/new" className="pl-nav-cta"><T>+ Log trade</T></Link>
+      <Link href="/trades/new" className="pl-nav-cta" aria-label="Log trade"><span aria-hidden>+</span><span className="pl-cta-label"><T>Log trade</T></span></Link>
       <AvatarButton image={user.image ?? null} initial={initial} />
     </>
   );
