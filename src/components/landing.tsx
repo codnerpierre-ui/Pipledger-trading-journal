@@ -18,8 +18,8 @@ const FEATURES = [
   { icon: "M3 17l6-6 4 4 8-8M15 7h6v6", title: "Performance evidence", body: "Daily P/L, equity curve, P/L calendar, sessions and weekdays. Know exactly where your money comes from." },
   { icon: "M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.8 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z", title: "Edge proof", body: "Every setup graded A+ to D on profit factor, win rate and sample size. Size up what works, cut what leaks." },
   { icon: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2", title: "Tilt & revenge control", body: "A live tilt meter for your session, revenge-trade detection and the cost of trading too soon after a loss." },
-  { icon: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", title: "Economic calendar", body: "High-impact news for the currencies you trade, so fundamentals never catch you by surprise." },
-  { icon: "M4 20V10M10 20V4M16 20v-7M22 20H2", title: "Currency strength & correlation", body: "Strength meter, currency index and correlation matrix for the 8 majors, updated every day." },
+  { icon: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", title: "Calendar, news & research", body: "Economic calendar, breaking forex news, central bank releases and bank research for the currencies you trade." },
+  { icon: "M4 20V10M10 20V4M16 20v-7M22 20H2", title: "Fed watch & currency strength", body: "CME FedWatch rate odds, a currency strength meter, currency index and correlation matrix for the majors." },
   { icon: "M3 7h18M3 12h18M3 17h12", title: "Prop firm account lens", body: "Track every challenge and funded account against its profit target and drawdown limit." },
 ];
 

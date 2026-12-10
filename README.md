@@ -129,8 +129,23 @@ accounts) to link it.
   billing portal, and `/api/stripe/webhook` keeps the plan in sync.
 - **Settings** (`/settings`): profile, risk per trade, the currencies you trade,
   plan, sign out and delete account.
-- **Calendar** (`/calendar`): TradingView's economic calendar widget filtered to
-  your currencies, plus a live market-sessions clock.
+- **Calendar** (`/calendar`): our own Forex Factory–style weekly calendar
+  (`/api/calendar`: Forex Factory weekly feed, or the Finance Calendar API with
+  actual figures when `FINANCE_CALENDAR_API_KEY` is set), with impact and
+  currency filters, a next-event countdown and a "now" line; TradingView's
+  widget is one tap away. Plus a live market-sessions clock.
+- **Seasonality** (`/seasonality`, Premium): Seasonax-style seasonal chart for
+  the 28 major crosses since 1999 (ECB rates), drag to test any window (hit rate,
+  average, per-year returns), monthly returns heatmap and upcoming patterns.
+- **Retail sentiment** (`/sentiment`, Premium): Myfxbook Community Outlook
+  (`MYFXBOOK_EMAIL` / `MYFXBOOK_PASSWORD`), long/short split per symbol with
+  contrarian reads.
+- **News** (`/news`): headlines from InvestingLive, FXStreet, the Fed, ECB and
+  Bank of England, and ING THINK research (`/api/news`, RSS, cached 3 minutes).
+  Filter by type and currency; headlines link to the source.
+- **Fed watch** (`/fedwatch`, Premium): CME FedWatch End-of-Day API (needs
+  `CME_API_ID` / `CME_API_SECRET`) → cut/hold/hike odds, target-range
+  probabilities, meeting path and how the odds moved over 30 days.
 - **Markets** (`/markets`, Premium): currency strength, currency index and pair
   correlation from daily ECB reference rates via [Frankfurter](https://frankfurter.dev)
   (`/api/market/rates`, cached for an hour).
