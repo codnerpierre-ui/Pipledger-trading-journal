@@ -5,6 +5,8 @@ import { useActionState, useEffect, useState } from "react";
 import { PreTradeChecklist } from "@/components/pre-trade-checklist";
 import type { ChecklistAnswers } from "@/lib/checklist";
 import { CHECKLIST_RECORDED } from "@/lib/discipline-form";
+import { ScreenshotField, shotUrl, type Shot } from "@/components/screenshot-field";
+import type { Caption } from "@/lib/screenshots";
 import type { TradeFormState } from "./actions";
 
 export interface TradeFormValues {
@@ -25,12 +27,14 @@ export interface TradeFormValues {
   account: string;
   /** Saved checklist answers; null when this trade has none. */
   checklist: ChecklistAnswers | null;
+  /** Screenshots already saved on this trade, in order. */
+  screenshots: { id: string; caption: Caption | null; width: number | null; height: number | null }[];
 }
 
 export const emptyTrade: TradeFormValues = {
   pair: "", direction: "LONG", entryPrice: "", exitPrice: "", stopLoss: "", takeProfit: "",
   lotSize: "", openedAt: null, closedAt: null, fees: "", pnl: "", setup: "", tags: "", notes: "", account: "",
-  checklist: {},
+  checklist: {}, screenshots: [],
 };
 
 type Action = (state: TradeFormState, formData: FormData) => Promise<TradeFormState>;
@@ -87,6 +91,12 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
   accountOptions?: string[];
 }) {
   const [state, formAction, pending] = useActionState(action, {});
+  // Kept outside the form element so uploads survive it re-rendering after a validation error.
+  const [shots, setShots] = useState<Shot[]>(() =>
+    saved.screenshots.map((s) => ({ key: s.id, id: s.id, caption: s.caption, src: shotUrl(s.id), status: "done", width: s.width, height: s.height })),
+  );
+  const uploading = shots.some((s) => s.status === "uploading");
+  const shotRefs = JSON.stringify(shots.filter((s) => s.status === "done" && s.id).map((s) => ({ id: s.id, caption: s.caption })));
   const e = state.errors ?? {};
   // React resets the form after an action runs, so refill it with what was submitted.
   const initial: TradeFormValues = state.values
@@ -103,7 +113,7 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
     formAction(fd);
   }
 
-  const num = (name: Exclude<keyof TradeFormValues, "checklist">, label: string, opts: { hint?: string; step?: string } = {}) => (
+  const num = (name: Exclude<keyof TradeFormValues, "checklist" | "screenshots">, label: string, opts: { hint?: string; step?: string } = {}) => (
     <Field label={label} hint={opts.hint} error={e[name]}>
       <input name={name} inputMode="decimal" type="number" step={opts.step ?? "any"} defaultValue={initial[name] ?? ""} className={inputCls(e[name])} />
     </Field>
@@ -175,9 +185,12 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
         <textarea name="notes" rows={4} defaultValue={initial.notes} className={inputCls(e.notes)} />
       </Field>
 
+      <ScreenshotField shots={shots} setShots={setShots} />
+      <input type="hidden" name="screenshots" value={shotRefs} />
+
       <div className="flex items-center gap-3">
-        <button type="submit" disabled={pending} className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
-          {pending ? "Saving…" : submitLabel}
+        <button type="submit" disabled={pending || uploading} className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
+          {pending ? "Saving…" : uploading ? "Uploading screenshots…" : submitLabel}
         </button>
         <Link href="/trades" className="text-sm text-zinc-600 hover:underline dark:text-zinc-400">Cancel</Link>
       </div>
