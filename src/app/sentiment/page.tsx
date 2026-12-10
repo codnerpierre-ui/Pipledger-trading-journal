@@ -5,6 +5,7 @@ import { requirePremium } from "@/lib/auth";
 import { communityOutlook, myfxbookConfigured } from "@/lib/myfxbook";
 import { SentimentView } from "@/components/sentiment-view";
 import { DukascopySentiment } from "@/components/dukascopy-sentiment";
+import { CotSentiment } from "@/components/cot-sentiment";
 import { MarketTabs } from "@/components/market-tabs";
 import "@/components/dashboard/dashboard.css";
 
@@ -31,7 +32,7 @@ export default function SentimentPage() {
 async function SentimentContent() {
   await io();
   const user = await requirePremium("/sentiment");
-  // Dukascopy's free widget is the main view. Myfxbook shows underneath only if its login is set.
+  // CFTC positioning (free, official) is the main view. Myfxbook shows underneath only if its login is set.
   let myfxbook: ReactNode = null;
   if (myfxbookConfigured()) {
     try {
@@ -43,6 +44,7 @@ async function SentimentContent() {
   }
   return (
     <div className="pl-stack">
+      <CotSentiment favorites={user.favoriteCurrencies} />
       <DukascopySentiment />
       {myfxbook}
     </div>
