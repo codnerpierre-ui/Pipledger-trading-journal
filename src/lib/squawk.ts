@@ -45,7 +45,9 @@ export function parseRelease(text: string): Release | null {
   const m = text.match(/^(.*?)\s+Actual\s+([^\s(]+)\s*\(\s*Forecast\s+([^,)]*?)\s*,\s*Previous\s+([^)]*?)\s*\)/i);
   if (!m) return null;
   const [, event, actual, forecast, previous] = m;
-  const release = { event: event.trim(), actual: actual.trim(), forecast: NA(forecast), previous: NA(previous) };
+  // "Previous 2,290 ,Revision 2,700" → "2,290"
+  const prev = previous.split(/\s*,\s*revision\b/i)[0];
+  const release = { event: event.trim(), actual: actual.trim(), forecast: NA(forecast), previous: NA(prev) };
   return { ...release, outlook: outlook({ title: release.event, actual: release.actual, forecast: release.forecast, previous: release.previous }) };
 }
 

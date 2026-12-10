@@ -131,3 +131,15 @@ model Screenshot {
   @@index([tradeId])
   @@index([userId])
 }
+
+// Actual figures for Forex Factory calendar events, matched from FinancialJuice
+// release headlines and kept so they stay visible after the headline scrolls out of the feed.
+model CalendarActual {
+  eventId    String   @id // CalEvent.id, e.g. "USD-unemployment-claims-2026-12-10T13:30:00.000Z"
+  actual     String
+  source     String   @default("financialjuice")
+  releasedAt DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([releasedAt])
+}
