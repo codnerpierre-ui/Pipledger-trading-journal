@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diff, mom, parseCsv, parseFredCsv, parseSdmxCsv, periodLabel, snapshot, withLatest, yoy } from "./macro";
+import { diff, isStale, mom, parseCsv, parseEurostat, parseFredCsv, parseSdmxCsv, periodLabel, snapshot, withLatest, yoy } from "./macro";
 
 describe("macro parsers", () => {
   it("parses quoted CSV fields", () => {
@@ -49,5 +49,20 @@ describe("macro parsers", () => {
     expect(snapshot([{ period: "2026-10", value: 4.3 }, { period: "2026-11", value: 4.4 }])).toEqual({ latest: { period: "2026-11", value: 4.4 }, previous: { period: "2026-10", value: 4.3 }, change: 0.1 });
     expect(periodLabel("2026-Q3")).toBe("Q3 2026");
     expect(periodLabel("2026-10")).toBe("Oct 2026");
+  });
+});
+
+describe("eurostat and staleness", () => {
+  it("reads JSON-stat values by time position", () => {
+    const json = { value: { "0": 6.3, "2": 6.2 }, dimension: { time: { category: { index: { "2026-08": 0, "2026-09": 1, "2026-10": 2 } } } } };
+    expect(parseEurostat(json)).toEqual([{ period: "2026-08", value: 6.3 }, { period: "2026-10", value: 6.2 }]);
+    expect(parseEurostat({})).toEqual([]);
+  });
+  it("flags readings that are months behind", () => {
+    const now = new Date("2026-12-10T00:00:00Z");
+    expect(isStale([{ period: "2026-01", value: 4.9 }], now)).toBe(true);
+    expect(isStale([{ period: "2026-10", value: 4.9 }], now)).toBe(false);
+    expect(isStale([{ period: "2026-Q1", value: 0.6 }], now)).toBe(true);
+    expect(isStale([{ period: "2026-Q3", value: 0.6 }], now)).toBe(false);
   });
 });
