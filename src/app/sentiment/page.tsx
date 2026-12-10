@@ -17,7 +17,7 @@ export default function SentimentPage() {
     <main className="pl-dash pl-page pl-wide">
       <header className="pl-dash-head">
         <div>
-          <div className="pl-eyebrow">PipLedger · Markets · Premium</div>
+          <div className="pl-eyebrow"><T>{"PipLedger · Markets · Premium"}</T></div>
           <h1><T>Retail sentiment</T></h1>
           <p className="pl-dash-date"><T>Are retail traders mostly buying or selling? Most of them lose, so a crowded side is a contrarian clue.</T></p>
         </div>

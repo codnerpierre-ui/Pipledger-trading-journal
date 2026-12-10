@@ -6,7 +6,7 @@ import {
   type BtInstrument, type BtTimeframe, type BtTrade, type Candle, type Side,
 } from "@/lib/backtest";
 import { Card, Empty, Segmented } from "./dashboard/ui";
-import { useT } from "./prefs";
+import { useT, T } from "./prefs";
 import { ReplayChart, when } from "./replay-chart";
 import type { Drawing } from "@/lib/drawings";
 import "./dashboard/dashboard.css";
@@ -63,13 +63,14 @@ export function BacktestView() {
 /* ── Session list ─────────────────────────────────────────────────── */
 
 function SessionList({ sessions, error, onOpen, onChange }: { sessions: Session[] | null; error: string | null; onOpen: (s: Session) => void; onChange: () => void }) {
+  const __t = useT();
   const tr = useT();
   const [confirm, setConfirm] = useState<string | null>(null);
   return (
     <div className="pl-bt-home">
       <NewSession onCreated={(s) => { onChange(); onOpen(s); }} />
-      <Card title="Your sessions" info="Each session keeps its own replay position, trades and results. Pick up where you left off at any time.">
-        {error ? <Empty>{error}</Empty> : !sessions ? <div className="pl-shimmer" style={{ height: 160, borderRadius: 14 }} /> : sessions.length === 0 ? (
+      <Card title={__t("Your sessions")} info={__t("Each session keeps its own replay position, trades and results. Pick up where you left off at any time.")}>
+        {error ? <Empty>{<T>{error}</T>}</Empty> : !sessions ? <div className="pl-shimmer" style={{ height: 160, borderRadius: 14 }} /> : sessions.length === 0 ? (
           <Empty>{tr("No sessions yet. Start one on the left: pick a market, a timeframe and a date in the past.")}</Empty>
         ) : (
           <div className="pl-bt-sessions">
@@ -117,6 +118,7 @@ function SessionList({ sessions, error, onOpen, onChange }: { sessions: Session[
 }
 
 function NewSession({ onCreated }: { onCreated: (s: Session) => void }) {
+  const __t = useT();
   const tr = useT();
   const [symbol, setSymbol] = useState("EURUSD");
   const [tf, setTf] = useState<BtTimeframe>("H1");
@@ -146,21 +148,21 @@ function NewSession({ onCreated }: { onCreated: (s: Session) => void }) {
   };
 
   return (
-    <Card title="New replay session" className="pl-bt-new" info="Pick where to start. The chart opens at that date and hides everything after it; you reveal one candle at a time and trade as if it were live.">
+    <Card title={__t("New replay session")} className="pl-bt-new" info={__t("Pick where to start. The chart opens at that date and hides everything after it; you reveal one candle at a time and trade as if it were live.")}>
       <form onSubmit={submit} className="pl-bt-form">
         <label>
           <span>{tr("Market")}</span>
           <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
             {GROUPS.map((g) => (
               <optgroup key={g} label={tr(g)}>
-                {BT_INSTRUMENTS.filter((i) => i.group === g).map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
+                {BT_INSTRUMENTS.filter((i) => i.group === g).map((i) => <option key={i.id} value={i.id}>{tr(i.label)}</option>)}
               </optgroup>
             ))}
           </select>
         </label>
         <div className="pl-bt-field">
           <span>{tr("Timeframe")}</span>
-          <Segmented label="Timeframe" options={Object.keys(BT_TIMEFRAMES) as BtTimeframe[]} value={tf} onChange={(v) => { setTf(v); const o = new Date(Date.now() - BT_TIMEFRAMES[v].maxAgeDays * DAY * 1000).toISOString().slice(0, 10); if (date < o) setDate(o); }} />
+          <Segmented label={__t("Timeframe")} options={Object.keys(BT_TIMEFRAMES) as BtTimeframe[]} value={tf} onChange={(v) => { setTf(v); const o = new Date(Date.now() - BT_TIMEFRAMES[v].maxAgeDays * DAY * 1000).toISOString().slice(0, 10); if (date < o) setDate(o); }} />
         </div>
         <label>
           <span>{tr("Start date")}</span>
@@ -181,7 +183,7 @@ function NewSession({ onCreated }: { onCreated: (s: Session) => void }) {
           <span>{tr("Name")} <small>({tr("optional")})</small></span>
           <input value={name} maxLength={60} placeholder={`${symbol} ${tf} · ${tr("London breakout")}`} onChange={(e) => setName(e.target.value)} />
         </label>
-        {error && <p className="pl-form-error">{error}</p>}
+        {error && <p className="pl-form-error">{<T>{error}</T>}</p>}
         <button type="submit" className="pl-btn pl-btn-primary pl-btn-lg pl-btn-block" disabled={busy}>{busy ? tr("Starting…") : `▶ ${tr("Start replay")}`}</button>
       </form>
     </Card>
@@ -225,6 +227,7 @@ function advance(candles: Candle[], ci: number, trades: BtTrade[], n: number): {
 }
 
 function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
+  const __t = useT();
   const tr = useT();
   const inst = BT_BY_ID.get(session.symbol) as BtInstrument;
   const tf = session.timeframe;
@@ -399,7 +402,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
               <button type="button" className="pl-bt-ctl" onClick={() => step(1)} disabled={!bar || atEnd}>+1 {tr("bar")}</button>
               <button type="button" className="pl-bt-ctl" onClick={() => step(10)} disabled={!bar || atEnd}>+10</button>
               <button type="button" className="pl-bt-ctl" onClick={() => step(Math.max(1, Math.round(DAY / spec.seconds)))} disabled={!bar || atEnd || tf === "D1"}>+1 {tr("day")}</button>
-              <Segmented label="Speed" options={["1×", "2×", "4×", "8×"] as const} value={speed} onChange={setSpeed} />
+              <Segmented label={__t("Speed")} options={["1×", "2×", "4×", "8×"] as const} value={speed} onChange={setSpeed} />
             </div>
             <div className="pl-bt-timeline">
               <span>{bar ? when(bar.t, tf, true) : "—"}</span>
@@ -410,9 +413,9 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
         </div>
 
         <div className="pl-bt-side-col">
-          <Card title="Order ticket" info="Market orders fill at the close of the last candle. Stops are checked before targets when one candle touches both, so results stay honest.">
+          <Card title={__t("Order ticket")} info={__t("Market orders fill at the close of the last candle. Stops are checked before targets when one candle touches both, so results stay honest.")}>
             <div className="pl-bt-price">
-              <span>{inst.label}</span>
+              <span>{<T>{inst.label}</T>}</span>
               <b>{bar ? bar.c.toFixed(inst.digits) : "—"}</b>
             </div>
             <div className="pl-bt-ticket">
@@ -449,7 +452,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                         <b className={tone(r)}>{signed(r, 2)}R · {money(pnlOf(t, bar.c), true)}</b>
                       </div>
                       <div className="pl-bt-pos-actions">
-                        <small>SL {t.sl.toFixed(inst.digits)}{t.tp != null && ` · TP ${t.tp.toFixed(inst.digits)}`}</small>
+                        <small><T>{"SL"}</T>{" "}{t.sl.toFixed(inst.digits)}{t.tp != null && <T>{` · TP ${t.tp.toFixed(inst.digits)}`}</T>}</small>
                         <button type="button" className="pl-btn" disabled={t.sl === t.entry || r <= 0} onClick={() => breakEven(t.id)}>{tr("Break-even")}</button>
                         <button type="button" className="pl-btn" onClick={() => closeTrade(t.id)}>{tr("Close")}</button>
                       </div>
@@ -460,7 +463,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
             )}
           </Card>
 
-          <Card title="Session stats">
+          <Card title={__t("Session stats")}>
             <div className="pl-bt-stats">
               <span><em>{tr("Trades")}</em><b>{stats.trades}</b></span>
               <span><em>{tr("Win rate")}</em><b>{stats.trades ? `${Math.round(stats.winRate * 100)}%` : "—"}</b></span>
@@ -480,7 +483,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
         </div>
 
         <div className="pl-bt-trades">
-          <Card title="Trades" right={<span className="pl-perf-meta">{trades.length}</span>}>
+          <Card title={__t("Trades")} right={<span className="pl-perf-meta">{trades.length}</span>}>
             {trades.length === 0 ? <Empty>{tr("No trades yet. Read the chart, then Buy or Sell from the ticket.")}</Empty> : (
               <div className="pl-bt-table-wrap">
                 <table className="pl-bt-table">
@@ -498,7 +501,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                           <td>{when(t.openT, tf)}</td>
                           <td>{t.entry.toFixed(inst.digits)}</td>
                           <td>{t.exit != null ? t.exit.toFixed(inst.digits) : <em>{tr("open")}</em>}</td>
-                          <td>{t.result ? <span className={`pl-bt-res is-${t.result}`}>{t.result === "tp" ? "TP" : t.result === "sl" ? "SL" : t.result === "be" ? "BE" : tr("Manual")}</span> : "—"}</td>
+                          <td>{t.result ? <span className={`pl-bt-res is-${t.result}`}>{t.result === "tp" ? <T>{"TP"}</T> : t.result === "sl" ? <T>{"SL"}</T> : t.result === "be" ? <T>{"BE"}</T> : tr("Manual")}</span> : "—"}</td>
                           <td className={tone(pipsOf(t, px, inst.pip))}>{signed(pipsOf(t, px, inst.pip))}</td>
                           <td className={tone(rMultiple(t, px))}>{signed(rMultiple(t, px), 2)}</td>
                           <td className={tone(p)}><b>{money(p, true)}</b></td>

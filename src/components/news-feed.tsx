@@ -7,6 +7,7 @@ import { CURRENCY_FLAGS, MAJORS, type Ccy } from "@/lib/market";
 import type { NewsGroup } from "@/lib/news-sources";
 import { Card, Empty, Segmented } from "./dashboard/ui";
 import "./dashboard/dashboard.css";
+import { T, useT } from "./prefs";
 
 type Load = { state: "loading" } | { state: "error" } | { state: "ready"; items: NewsItem[]; sources: { id: string; name: string; ok: boolean; count: number }[]; fetchedAt: string };
 
@@ -32,6 +33,7 @@ function ago(iso: string | null, nowMin: number): string {
 
 /** Live headlines from InvestingLive, FXStreet, central banks and bank research, refreshed every 2 minutes. */
 export function NewsFeed({ favorites }: { favorites: string[] }) {
+  const __t = useT();
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [tab, setTab] = useState<Tab>("All");
   const [ccy, setCcy] = useState<string[]>([]);
@@ -81,12 +83,12 @@ export function NewsFeed({ favorites }: { favorites: string[] }) {
       <div className="pl-stack">
       <LiveSquawk favorites={favorites} />
       <Card
-        title="Market news"
-        info="Headlines from InvestingLive, FXStreet, the Fed, ECB and Bank of England, and ING research. Tap a headline to read it on the source's site. Refreshes every 2 minutes."
-        right={<Segmented label="Type" options={TABS} value={tab} onChange={setTab} />}
+        title={__t("Market news")}
+        info={__t("Headlines from InvestingLive, FXStreet, the Fed, ECB and Bank of England, and ING research. Tap a headline to read it on the source's site. Refreshes every 2 minutes.")}
+        right={<Segmented label={__t("Type")} options={TABS} value={tab} onChange={setTab} />}
       >
         <div className="pl-news-tools">
-          <input className="pl-input" placeholder="Search headlines…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search headlines" />
+          <input className="pl-input" placeholder={__t("Search headlines…")} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={__t("Search headlines")} />
           <div className="pl-chips">
             {FILTERS.map((c) => (
               <button key={c} type="button" className={`pl-chip-toggle ${ccy.includes(c) ? "is-on" : ""}`} onClick={() => toggle(c)} aria-pressed={ccy.includes(c)}>
@@ -94,18 +96,18 @@ export function NewsFeed({ favorites }: { favorites: string[] }) {
               </button>
             ))}
             {favorites.length > 0 && ccy.join() !== favorites.join() && (
-              <button type="button" className="pl-chip-toggle" onClick={() => setCcy(favorites)}>★ My currencies</button>
+              <button type="button" className="pl-chip-toggle" onClick={() => setCcy(favorites)}><T>{"★ My currencies"}</T></button>
             )}
-            {ccy.length > 0 && <button type="button" className="pl-chip-toggle" onClick={() => setCcy([])}>Clear</button>}
+            {ccy.length > 0 && <button type="button" className="pl-chip-toggle" onClick={() => setCcy([])}><T>{"Clear"}</T></button>}
           </div>
         </div>
 
         {load.state === "loading" ? (
           <div className="pl-news-list">{Array.from({ length: 6 }, (_, i) => <div key={i} className="pl-news-skel pl-shimmer" />)}</div>
         ) : load.state === "error" ? (
-          <Empty>News is unavailable right now. Try again in a minute.</Empty>
+          <Empty><T>{"News is unavailable right now. Try again in a minute."}</T></Empty>
         ) : filtered.length === 0 ? (
-          <Empty>No headlines match these filters.</Empty>
+          <Empty><T>{"No headlines match these filters."}</T></Empty>
         ) : (
           <>
             <ul className="pl-news-list">
@@ -116,11 +118,11 @@ export function NewsFeed({ favorites }: { favorites: string[] }) {
                     <a href={it.link} target="_blank" rel="noopener noreferrer">
                       <div className="pl-news-meta">
                         <span className={`pl-news-src is-${it.group}`}>{it.sourceName}</span>
-                        {fresh && <span className="pl-news-new">NEW</span>}
+                        {fresh && <span className="pl-news-new"><T>{"NEW"}</T></span>}
                         <time dateTime={it.date ?? undefined}>{ago(it.date, nowMin)}</time>
                       </div>
                       <h3>{it.title}</h3>
-                      {it.summary && <p>{it.summary}</p>}
+                      {it.summary && <p>{<T>{it.summary}</T>}</p>}
                       {it.currencies.length > 0 && (
                         <div className="pl-news-ccy">
                           {it.currencies.map((c) => <span key={c}>{c}</span>)}
@@ -132,21 +134,21 @@ export function NewsFeed({ favorites }: { favorites: string[] }) {
               })}
             </ul>
             {filtered.length > limit && (
-              <button type="button" className="pl-btn pl-btn-block pl-news-more" onClick={() => setLimit((l) => l + 40)}>Show more</button>
+              <button type="button" className="pl-btn pl-btn-block pl-news-more" onClick={() => setLimit((l) => l + 40)}><T>{"Show more"}</T></button>
             )}
           </>
         )}
         {load.state === "ready" && (
           <div className="pl-news-foot">
-            Sources: {load.sources.map((s) => `${s.name}${s.ok ? "" : " (offline)"}`).join(" · ")}. Headlines belong to their publishers.
+            <T>{"Sources:"}</T>{" "}{load.sources.map((s) => `${s.name}${s.ok ? "" : " (offline)"}`).join(" · ")}<T>{". Headlines belong to their publishers."}</T>
           </div>
         )}
       </Card>
       </div>
 
       <div className="pl-stack">
-        <SideList title="Central bank watch" info="Latest from the Fed, ECB, Bank of England and InvestingLive's central bank desk." items={cb} nowMin={nowMin} />
-        <SideList title="Bank research" info="FX and macro research from ING THINK and FXStreet analysis." items={research} nowMin={nowMin} />
+        <SideList title={__t("Central bank watch")} info={__t("Latest from the Fed, ECB, Bank of England and InvestingLive's central bank desk.")} items={cb} nowMin={nowMin} />
+        <SideList title={__t("Bank research")} info={__t("FX and macro research from ING THINK and FXStreet analysis.")} items={research} nowMin={nowMin} />
       </div>
     </div>
   );
@@ -156,7 +158,7 @@ function SideList({ title, info, items, nowMin }: { title: string; info: string;
   return (
     <Card title={title} info={info}>
       {items.length === 0 ? (
-        <Empty>Nothing yet.</Empty>
+        <Empty><T>{"Nothing yet."}</T></Empty>
       ) : (
         <ul className="pl-side-news">
           {items.map((it) => (
@@ -201,6 +203,7 @@ function chime(ctx: AudioContext) {
 
 /** FinancialJuice-style real-time wire, polled every 15 seconds while the tab is visible. */
 function LiveSquawk({ favorites }: { favorites: string[] }) {
+  const __t = useT();
   const [wire, setWire] = useState<Wire>({ state: "loading" });
   const [mine, setMine] = useState(false);
   const [onlyKey, setOnlyKey] = useState(false);
@@ -262,28 +265,28 @@ function LiveSquawk({ favorites }: { favorites: string[] }) {
 
   return (
     <Card
-      title="Live squawk"
-      info="Real-time market headlines from FinancialJuice and InvestingLive, checked every 15 seconds. Data releases show the actual vs forecast and the usual reading for the currency. Tap a line to open it on the source's site."
+      title={__t("Live squawk")}
+      info={__t("Real-time market headlines from FinancialJuice and InvestingLive, checked every 15 seconds. Data releases show the actual vs forecast and the usual reading for the currency. Tap a line to open it on the source's site.")}
       right={
         <span className="pl-squawk-status">
           <span className={`pl-live-dot ${wire.state === "ready" ? "is-on" : ""}`} aria-hidden />
-          {wire.state === "ready" ? (age != null && age < 3 ? "LIVE" : `LIVE · ${age}s`) : wire.state === "error" ? "OFFLINE" : "…"}
+          {wire.state === "ready" ? (age != null && age < 3 ? <T>{"LIVE"}</T> : <T>{`LIVE · ${age}s`}</T>) : wire.state === "error" ? <T>{"OFFLINE"}</T> : "…"}
         </span>
       }
     >
       <div className="pl-chips pl-squawk-tools">
         {favorites.length > 0 && (
-          <button type="button" className={`pl-chip-toggle ${mine ? "is-on" : ""}`} onClick={() => setMine((v) => !v)} aria-pressed={mine}>★ My currencies</button>
+          <button type="button" className={`pl-chip-toggle ${mine ? "is-on" : ""}`} onClick={() => setMine((v) => !v)} aria-pressed={mine}><T>{"★ My currencies"}</T></button>
         )}
-        <button type="button" className={`pl-chip-toggle ${onlyKey ? "is-on" : ""}`} onClick={() => setOnlyKey((v) => !v)} aria-pressed={onlyKey}>Key only</button>
-        <button type="button" className={`pl-chip-toggle ${audio ? "is-on" : ""}`} onClick={toggleSound} aria-pressed={Boolean(audio)}>{audio ? "🔔 Sound on" : "🔕 Sound off"}</button>
+        <button type="button" className={`pl-chip-toggle ${onlyKey ? "is-on" : ""}`} onClick={() => setOnlyKey((v) => !v)} aria-pressed={onlyKey}><T>{"Key only"}</T></button>
+        <button type="button" className={`pl-chip-toggle ${audio ? "is-on" : ""}`} onClick={toggleSound} aria-pressed={Boolean(audio)}>{audio ? <T>{"🔔 Sound on"}</T> : <T>{"🔕 Sound off"}</T>}</button>
       </div>
       {wire.state === "loading" ? (
         <div className="pl-squawk">{Array.from({ length: 6 }, (_, i) => <div key={i} className="pl-news-skel pl-shimmer" style={{ height: 34 }} />)}</div>
       ) : wire.state === "error" ? (
-        <Empty>The live wire is unavailable right now. Retrying every 15 seconds.</Empty>
+        <Empty><T>{"The live wire is unavailable right now. Retrying every 15 seconds."}</T></Empty>
       ) : shown.length === 0 ? (
-        <Empty>No headlines match these filters.</Empty>
+        <Empty><T>{"No headlines match these filters."}</T></Empty>
       ) : (
         <ol className="pl-squawk" aria-live="polite">
           {shown.slice(0, 80).map((it) => {
@@ -298,14 +301,14 @@ function LiveSquawk({ favorites }: { favorites: string[] }) {
                       <>
                         <b>{it.release.event}</b>
                         <span className="pl-squawk-nums">
-                          <em className={o ? `is-${o.bias}` : ""}>Actual {it.release.actual}{o?.dir === "higher" ? " ▲" : o?.dir === "lower" ? " ▼" : ""}</em>
-                          {it.release.forecast && <span>Fcst {it.release.forecast}</span>}
-                          {it.release.previous && <span>Prev {it.release.previous}</span>}
+                          <em className={o ? `is-${o.bias}` : ""}><T>{"Actual"}</T>{" "}{it.release.actual}{o?.dir === "higher" ? " ▲" : o?.dir === "lower" ? " ▼" : ""}</em>
+                          {it.release.forecast && <span><T>{"Fcst"}</T>{" "}{it.release.forecast}</span>}
+                          {it.release.previous && <span><T>{"Prev"}</T>{" "}{it.release.previous}</span>}
                           {o && o.bias !== "neutral" && it.currencies[0] && <i className={`is-${o.bias}`}>{it.currencies[0]} {o.bias}</i>}
                         </span>
                       </>
                     ) : (
-                      it.text
+                      <T>{it.text}</T>
                     )}
                   </span>
                   {it.currencies.length > 0 && !it.release && <span className="pl-squawk-ccy">{it.currencies.slice(0, 3).join(" ")}</span>}
@@ -318,9 +321,9 @@ function LiveSquawk({ favorites }: { favorites: string[] }) {
       {wire.state === "ready" && (
         <div className="pl-news-foot">
           {wire.sources.map((s, i) => (
-            <span key={s.id}>{i > 0 && " · "}<a href={s.home} target="_blank" rel="noopener noreferrer">{s.name}</a>{s.ok ? "" : " (offline)"}</span>
+            <span key={s.id}>{i > 0 && " · "}<a href={s.home} target="_blank" rel="noopener noreferrer">{<T>{s.name}</T>}</a>{s.ok ? "" : <T>{" (offline)"}</T>}</span>
           ))}
-          . Headlines belong to their publishers.
+          <T>{". Headlines belong to their publishers."}</T>
         </div>
       )}
     </Card>

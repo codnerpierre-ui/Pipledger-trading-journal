@@ -14,7 +14,7 @@ export default function CalendarPage() {
     <main className="pl-dash pl-page">
       <header className="pl-dash-head">
         <div>
-          <div className="pl-eyebrow">PipLedger · Fundamentals</div>
+          <div className="pl-eyebrow"><T>{"PipLedger · Fundamentals"}</T></div>
           <h1><T>Economic calendar</T></h1>
           <p className="pl-dash-date"><T>High-impact news for the currencies you trade. Set your currencies in Settings.</T></p>
         </div>
@@ -35,11 +35,11 @@ async function CalendarContent() {
       <div className="pl-stack">
         <SessionClock />
         <div className="pl-card">
-          <div className="pl-card-head"><div className="pl-card-title">News rules</div></div>
+          <div className="pl-card-head"><div className="pl-card-title"><T>{"News rules"}</T></div></div>
           <ul className="pl-rules">
-            <li>No new entries 15 minutes before a high-impact release on your pair's currencies.</li>
-            <li>Tag trades taken into news with a <b>news</b> tag so your stats show how news trades perform.</li>
-            <li>Check currency strength after the release before chasing the move.</li>
+            <li><T>{"No new entries 15 minutes before a high-impact release on your pair's currencies."}</T></li>
+            <li><T>{"Tag trades taken into news with a"}</T>{" "}<b><T>{"news"}</T></b> <T>{"tag so your stats show how news trades perform."}</T></li>
+            <li><T>{"Check currency strength after the release before chasing the move."}</T></li>
           </ul>
         </div>
       </div>

@@ -18,7 +18,7 @@ export default function EditTradePage({ params }: PageProps<"/trades/[id]/edit">
   return (
     <main className="mx-auto w-full max-w-3xl px-6 py-12">
       <h1 className="mb-8 text-2xl font-semibold tracking-tight"><T>Edit trade</T></h1>
-      <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+      <Suspense fallback={<p className="text-sm text-zinc-500"><T>{"Loading…"}</T></p>}>
         <EditTrade params={params} />
       </Suspense>
     </main>
@@ -66,7 +66,7 @@ async function EditTrade({ params }: { params: Promise<{ id: string }> }) {
       <TradeForm action={updateTrade.bind(null, t.id)} initial={initial} submitLabel="Save changes" accountOptions={accounts.map((a) => a.name)} />
       {t.status === "CLOSED" && (
         <section className="flex flex-col gap-3 border-t border-zinc-200 pt-6 dark:border-zinc-800">
-          <h2 className="text-sm font-medium">Did you follow your rules on this trade?</h2>
+          <h2 className="text-sm font-medium"><T>{"Did you follow your rules on this trade?"}</T></h2>
           <DisciplineTagger tradeId={t.id} followedPlan={t.followedPlan} ruleBreaks={t.ruleBreaks} />
         </section>
       )}

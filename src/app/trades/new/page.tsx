@@ -13,7 +13,7 @@ export default function NewTradePage() {
   return (
     <main className="mx-auto w-full max-w-3xl px-6 py-12">
       <h1 className="mb-8 text-2xl font-semibold tracking-tight"><T>Log a trade</T></h1>
-      <Suspense fallback={<p className="text-sm text-zinc-500">Loading…</p>}>
+      <Suspense fallback={<p className="text-sm text-zinc-500"><T>{"Loading…"}</T></p>}>
         <NewTradeForm />
       </Suspense>
     </main>

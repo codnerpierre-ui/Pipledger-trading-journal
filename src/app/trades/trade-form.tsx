@@ -7,7 +7,7 @@ import type { ChecklistAnswers } from "@/lib/checklist";
 import { CHECKLIST_RECORDED } from "@/lib/discipline-form";
 import { ScreenshotField, shotUrl, type Shot } from "@/components/screenshot-field";
 import type { Caption } from "@/lib/screenshots";
-import { useT } from "@/components/prefs";
+import { useT, T } from "@/components/prefs";
 import { EXIT_LABELS, EXIT_REASONS, type ExitReason } from "@/lib/exit-reason";
 import type { TradeFormState } from "./actions";
 
@@ -118,7 +118,7 @@ function ExitReasonField({ initial, error }: { initial: ExitReason | ""; error?:
           </label>
         ))}
       </div>
-      {error ? <span className="text-xs text-red-600">{error}</span> : (
+      {error ? <span className="text-xs text-red-600">{<T>{error}</T>}</span> : (
         <span className="text-xs text-zinc-500">{t("Pick TP, SL or break-even and the exit price is filled in for you. Left on “Still open” with an exit price, we work it out from the prices.")}</span>
       )}
     </fieldset>
@@ -131,7 +131,7 @@ function Field({ label, hint, error, children }: { label: string; hint?: string;
     <label className="flex flex-col gap-1 text-sm">
       <span className="font-medium">{t(label)}</span>
       {children}
-      {error ? <span className="text-xs text-red-600">{error}</span> : hint ? <span className="text-xs text-zinc-500">{hint}</span> : null}
+      {error ? <span className="text-xs text-red-600">{<T>{error}</T>}</span> : hint ? <span className="text-xs text-zinc-500">{<T>{hint}</T>}</span> : null}
     </label>
   );
 }
@@ -150,6 +150,7 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
   /** Known account names, suggested in the Account field. */
   accountOptions?: string[];
 }) {
+  const __t = useT();
   const [state, formAction, pending] = useActionState(action, {});
   const t = useT();
   // Kept outside the form element so uploads survive it re-rendering after a validation error.
@@ -182,7 +183,7 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
 
   return (
     <form key={state.attempt ?? 0} action={submit} className="flex flex-col gap-6">
-      {state.message && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{state.message}</p>}
+      {state.message && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{<T>{state.message}</T>}</p>}
 
       {initial.checklist ? (
         <>
@@ -191,16 +192,16 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
         </>
       ) : (
         <details className="rounded-lg border border-zinc-200 p-4 text-sm dark:border-zinc-800">
-          <summary className="cursor-pointer text-zinc-600 dark:text-zinc-400">No pre-trade checklist saved for this trade. Add one?</summary>
+          <summary className="cursor-pointer text-zinc-600 dark:text-zinc-400"><T>{"No pre-trade checklist saved for this trade. Add one?"}</T></summary>
           <div className="mt-3"><PreTradeChecklist /></div>
         </details>
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Field label="Pair" error={e.pair}>
-          <input name="pair" placeholder="EURUSD" defaultValue={initial.pair} autoCapitalize="characters" className={inputCls(e.pair)} />
+        <Field label={__t("Pair")} error={e.pair}>
+          <input name="pair" placeholder={__t("EURUSD")} defaultValue={initial.pair} autoCapitalize="characters" className={inputCls(e.pair)} />
         </Field>
-        <Field label="Direction" error={e.direction}>
+        <Field label={__t("Direction")} error={e.direction}>
           <select name="direction" defaultValue={initial.direction} className={inputCls(e.direction)}>
             <option value="LONG">{t("Long (buy)")}</option>
             <option value="SHORT">{t("Short (sell)")}</option>
@@ -219,8 +220,8 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
       <ExitReasonField initial={initial.exitReason ?? ""} error={e.exitReason} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <DateTimeField name="openedAt" label="Opened" iso={initial.openedAt} error={e.openedAt} defaultNow />
-        <DateTimeField name="closedAt" label="Closed" iso={initial.closedAt} error={e.closedAt} />
+        <DateTimeField name="openedAt" label={__t("Opened")} iso={initial.openedAt} error={e.openedAt} defaultNow />
+        <DateTimeField name="closedAt" label={__t("Closed")} iso={initial.closedAt} error={e.closedAt} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -229,22 +230,22 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Setup" error={e.setup}>
-          <input name="setup" placeholder="e.g. London breakout" defaultValue={initial.setup} className={inputCls(e.setup)} />
+        <Field label={__t("Setup")} error={e.setup}>
+          <input name="setup" placeholder={__t("e.g. London breakout")} defaultValue={initial.setup} className={inputCls(e.setup)} />
         </Field>
-        <Field label="Tags" hint="Comma separated" error={e.tags}>
-          <input name="tags" placeholder="news, a-plus" defaultValue={initial.tags} className={inputCls(e.tags)} />
+        <Field label={__t("Tags")} hint={__t("Comma separated")} error={e.tags}>
+          <input name="tags" placeholder={__t("news, a-plus")} defaultValue={initial.tags} className={inputCls(e.tags)} />
         </Field>
       </div>
 
-      <Field label="Account" hint="Optional. Prop challenge, funded or personal account this trade was on." error={e.account}>
-        <input name="account" list="account-options" placeholder="e.g. FTMO 100K" defaultValue={initial.account ?? ""} className={inputCls(e.account)} />
+      <Field label={__t("Account")} hint={__t("Optional. Prop challenge, funded or personal account this trade was on.")} error={e.account}>
+        <input name="account" list="account-options" placeholder={__t("e.g. FTMO 100K")} defaultValue={initial.account ?? ""} className={inputCls(e.account)} />
         <datalist id="account-options">
           {accountOptions.map((a) => <option key={a} value={a} />)}
         </datalist>
       </Field>
 
-      <Field label="Notes" error={e.notes}>
+      <Field label={__t("Notes")} error={e.notes}>
         <textarea name="notes" rows={4} defaultValue={initial.notes} className={inputCls(e.notes)} />
       </Field>
 
@@ -253,7 +254,7 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
 
       <div className="flex items-center gap-3">
         <button type="submit" disabled={pending || uploading} className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">
-          {pending ? t("Saving…") : uploading ? "Uploading screenshots…" : t(submitLabel)}
+          {pending ? t("Saving…") : uploading ? <T>{"Uploading screenshots…"}</T> : t(submitLabel)}
         </button>
         <Link href="/trades" className="text-sm text-zinc-600 hover:underline dark:text-zinc-400">{t("Cancel")}</Link>
       </div>

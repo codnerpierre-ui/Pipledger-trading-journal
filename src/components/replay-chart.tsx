@@ -5,7 +5,7 @@ import { BT_TIMEFRAMES, rMultiple, type BtInstrument, type BtTimeframe, type BtT
 import { DRAW_COLORS, FIB_LEVELS, barPos, barTime, fibPrice, twoPoint, type Drawing, type DrawingType, type Pt } from "@/lib/drawings";
 import { niceTicks } from "./dashboard/charts";
 import { useSize } from "./dashboard/ui";
-import { useT } from "./prefs";
+import { useT, T } from "./prefs";
 
 /** "Oct 9 21:00" (or "Oct 9, 2025" on daily charts), in UTC. */
 export function when(t: number, tf: BtTimeframe, withYear = false) {
@@ -57,6 +57,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
   setDrawings: Dispatch<SetStateAction<Drawing[]>>;
   onLevel: (id: string, which: Level, price: number) => void;
 }) {
+  const __t = useT();
   const tr = useT();
   const [ref, size] = useSize<HTMLDivElement>();
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -396,7 +397,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
         </div>
         {tool !== "cursor" && <div className="pl-rc-hint">{draft ? tr("Tap the second point") : twoPoint(tool) ? tr("Tap or drag on the chart to draw") : tr("Tap on the chart to place the line")}</div>}
         {size.width > 0 && (
-          <svg ref={svgRef} width={size.width} height={height} role="img" aria-label="Replay candlestick chart"
+          <svg ref={svgRef} width={size.width} height={height} role="img" aria-label={__t("Replay candlestick chart")}
             className={`pl-rc-svg ${tool !== "cursor" ? "is-drawing" : ""} ${dragging ? "is-dragging" : ""}`}
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
             onPointerLeave={(e) => { if (e.pointerType === "mouse") setHover(null); }}>
@@ -419,7 +420,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
               {startPos > 0 && (
                 <g>
                   <line x1={x(startPos) - slot / 2} x2={x(startPos) - slot / 2} y1={padT} y2={padT + h} className="pl-bt-startline" />
-                  <text x={x(startPos) - slot / 2 + 4} y={padT + 12} className="pl-bt-starttext">START</text>
+                  <text x={x(startPos) - slot / 2 + 4} y={padT + 12} className="pl-bt-starttext"><T>{"START"}</T></text>
                 </g>
               )}
               {view.map((k, j) => {
@@ -466,7 +467,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
               <g key={i} className={`pl-bt-level ${l.cls} ${l.drag ? "is-draggable" : ""}`}>
                 <line x1={padL} x2={padL + w} y1={y(l.v)} y2={y(l.v)} />
                 <rect x={padL + w + 2} y={y(l.v) - 8} width={padR - 4} height={16} rx={4} />
-                <text x={padL + w + 6} y={y(l.v)} dy="0.34em">{compact && l.drag ? fmt(l.v) : l.text}</text>
+                <text x={padL + w + 6} y={y(l.v)} dy="0.34em">{compact && l.drag ? fmt(l.v) : <T>{l.text}</T>}</text>
                 {l.drag && <text x={padL + w - 4} y={y(l.v)} dy="0.34em" textAnchor="end" className="pl-rc-grip">⇕</text>}
               </g>
             ))}

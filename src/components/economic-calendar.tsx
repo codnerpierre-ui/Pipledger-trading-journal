@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CURRENCY_FLAGS, MAJORS, type Ccy } from "@/lib/market";
 import { Card, Segmented } from "./dashboard/ui";
-import { useT, useTimeZone } from "./prefs";
+import { T, useLang, useLocale, useT, useTimeZone } from "./prefs";
 import { offsetLabel, wallTimeToMs, zoneCity, zonedParts } from "@/lib/timezone";
 import "./dashboard/dashboard.css";
 
@@ -15,6 +15,8 @@ const IMPACTS = Object.keys(IMPACT) as Impact[];
 
 /** TradingView's free economic calendar widget, filtered to the currencies you trade. */
 export function EconomicCalendar({ favorites }: { favorites: string[] }) {
+  const __t = useT();
+  const lang = useLang();
   const initial = favorites.filter((c): c is Ccy => (MAJORS as readonly string[]).includes(c));
   const [currencies, setCurrencies] = useState<Ccy[]>(initial.length ? initial : [...MAJORS]);
   const [impact, setImpact] = useState<Impact>("High + Medium");
@@ -40,7 +42,7 @@ export function EconomicCalendar({ favorites }: { favorites: string[] }) {
       isTransparent: true,
       width: "100%",
       height: "100%",
-      locale: "en",
+      locale: lang,
       importanceFilter: IMPACT[impact],
       countryFilter: (currencies.length ? currencies : MAJORS).map((c) => COUNTRY[c]).join(","),
     });
@@ -48,15 +50,15 @@ export function EconomicCalendar({ favorites }: { favorites: string[] }) {
     // If no calendar appeared (ad blocker, offline), offer a link instead of an empty box.
     const check = setTimeout(() => setBlocked(!el.querySelector("iframe")), 10_000);
     return () => clearTimeout(check);
-  }, [currencies, impact]);
+  }, [currencies, impact, lang]);
 
   const toggle = (c: Ccy) => setCurrencies((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : [...cur, c]));
 
   return (
     <Card
-      title="Economic calendar"
-      info="Live economic events from TradingView, in your time zone. Filter by impact and currency."
-      right={<Segmented label="Impact" options={IMPACTS} value={impact} onChange={setImpact} />}
+      title={__t("Economic calendar")}
+      info={__t("Live economic events from TradingView, in your time zone. Filter by impact and currency.")}
+      right={<Segmented label={__t("Impact")} options={IMPACTS} value={impact} onChange={setImpact} />}
     >
       <div className="pl-chips pl-cal-filters">
         {MAJORS.map((c) => (
@@ -69,13 +71,13 @@ export function EconomicCalendar({ favorites }: { favorites: string[] }) {
         <div ref={box} className="tradingview-widget-container pl-tv-inner" />
         {blocked && (
           <p className="pl-tv-blocked">
-            The TradingView calendar didn&apos;t load. A content blocker may be stopping it.{" "}
-            <a href="https://www.tradingview.com/economic-calendar/" target="_blank" rel="noopener noreferrer">Open it on TradingView</a>{" "}
-            or use the PipLedger view.
+            <T>{"The TradingView calendar didn't load. A content blocker may be stopping it."}</T>{" "}
+            <a href="https://www.tradingview.com/economic-calendar/" target="_blank" rel="noopener noreferrer"><T>{"Open it on TradingView"}</T></a>{" "}
+            <T>{"or use the PipLedger view."}</T>
           </p>
         )}
         <div className="tradingview-widget-copyright">
-          <a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank">Track all markets on TradingView</a>
+          <a href="https://www.tradingview.com/" rel="noopener nofollow" target="_blank"><T>{"Track all markets on TradingView"}</T></a>
         </div>
       </div>
     </Card>
@@ -112,16 +114,18 @@ const minuteNow = () => Math.floor(Date.now() / 60_000);
 
 /** Which trading sessions are open right now, DST-correct via each city's time zone. */
 export function SessionClock() {
+  const __t = useT();
   const minute = useSyncExternalStore(subscribeClock, minuteNow, () => 0);
   const tz = useTimeZone();
   const t = useT();
-  if (!minute) return <Card title="Market sessions"><div className="pl-sessions-clock" style={{ minHeight: 180 }} /></Card>;
+  const locale = useLocale();
+  if (!minute) return <Card title={__t("Market sessions")}><div className="pl-sessions-clock" style={{ minHeight: 180 }} /></Card>;
   const now = new Date(minute * 60_000);
   const market = forexOpen(now);
-  const hm = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", timeZone: tz });
+  const hm = (ms: number) => new Date(ms).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", timeZone: tz });
   return (
-    <Card title="Market sessions" info="Main forex sessions in local market hours. Overlaps (London + New York) are usually the most liquid."
-      right={<span className={`pl-pill ${market ? "pl-up" : "pl-down"}`}>{market ? "Forex open" : "Weekend: closed"}</span>}>
+    <Card title={__t("Market sessions")} info={__t("Main forex sessions in local market hours. Overlaps (London + New York) are usually the most liquid.")}
+      right={<span className={`pl-pill ${market ? "pl-up" : "pl-down"}`}>{market ? <T>{"Forex open"}</T> : <T>{"Weekend: closed"}</T>}</span>}>
       <div className="pl-session-you">
         <span>{t("Your time")} · {zoneCity(tz)} ({offsetLabel(now.getTime(), tz)})</span>
         <b>{hm(now.getTime())}</b>
@@ -139,9 +143,9 @@ export function SessionClock() {
             <li key={s.name} className={open ? "is-open" : ""}>
               <div className="pl-session-row">
                 <span className="pl-session-dot" />
-                <b>{s.name}</b>
-                <em>{String(p.hour).padStart(2, "0")}:{String(p.minute).padStart(2, "0")} local</em>
-                <span className="pl-session-state">{open ? "Open" : "Closed"}</span>
+                <b>{<T>{s.name}</T>}</b>
+                <em>{String(p.hour).padStart(2, "0")}:{String(p.minute).padStart(2, "0")} <T>{"local"}</T></em>
+                <span className="pl-session-state">{open ? <T>{"Open"}</T> : <T>{"Closed"}</T>}</span>
               </div>
               <div className="pl-session-track"><span style={{ width: `${progress * 100}%` }} /></div>
               <small className="pl-session-hours">{hm(openAt)} – {hm(closeAt)} {t("your time")}</small>

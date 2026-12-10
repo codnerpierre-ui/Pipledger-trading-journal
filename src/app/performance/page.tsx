@@ -14,7 +14,7 @@ export default function PerformancePage() {
     <main className="pl-dash pl-page pl-wide">
       <header className="pl-dash-head">
         <div>
-          <div className="pl-eyebrow">PipLedger · Markets · Premium</div>
+          <div className="pl-eyebrow"><T>{"PipLedger · Markets · Premium"}</T></div>
           <h1><T>Performance compare</T></h1>
           <p className="pl-dash-date"><T>Forex, indices, yields, commodities and crypto on one chart, all starting from zero.</T></p>
         </div>

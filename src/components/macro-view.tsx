@@ -7,6 +7,7 @@ import { CURRENCY_FLAGS } from "@/lib/market";
 import { niceTicks } from "./dashboard/charts";
 import { Card, Empty, useSize } from "./dashboard/ui";
 import "./dashboard/dashboard.css";
+import { T, useT } from "./prefs";
 
 type Load = { state: "loading" } | { state: "error" } | { state: "ready"; data: MacroData; sources: { name: string; ok: boolean }[]; fetchedAt: string };
 
@@ -60,6 +61,7 @@ function Spark({ points, bars }: { points: Point[]; bars: boolean }) {
 }
 
 function BigChart({ ind }: { ind: Indicator }) {
+  const __t = useT();
   const meta = INDICATORS[ind.key];
   const pts = ind.points.slice(-26);
   const [ref, size] = useSize<HTMLDivElement>();
@@ -84,7 +86,7 @@ function BigChart({ ind }: { ind: Indicator }) {
   return (
     <div ref={ref} className="pl-chart" style={{ height }}>
       {size.width > 0 && (
-        <svg width={size.width} height={height} role="img" aria-label={`${meta.label} chart`}>
+        <svg width={size.width} height={height} role="img" aria-label={__t(`${meta.label} chart`)}>
           {ticks.map((t) => (
             <g key={t}>
               <line x1={padL} x2={padL + w} y1={y(t)} y2={y(t)} className={t === 0 ? "pl-axis-zero" : "pl-gridline"} />
@@ -131,6 +133,7 @@ function BigChart({ ind }: { ind: Indicator }) {
 }
 
 export function MacroView({ favorites }: { favorites: string[] }) {
+  const __t = useT();
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [events, setEvents] = useState<CalEvent[]>([]);
   const first = (MACRO_CCYS.find((c) => favorites.includes(c)) ?? "USD") as MacroCcy;
@@ -164,18 +167,18 @@ export function MacroView({ favorites }: { favorites: string[] }) {
   );
 
   if (load.state === "loading") return <div className="pl-card pl-shimmer" style={{ height: 420 }} />;
-  if (load.state === "error" || !data) return <div className="pl-tip is-warn">Macro data is unavailable right now. Try again in a few minutes.</div>;
+  if (load.state === "error" || !data) return <div className="pl-tip is-warn"><T>{"Macro data is unavailable right now. Try again in a few minutes."}</T></div>;
 
   const last = (c: MacroCcy, k: IndicatorKey) => data[c]?.[k]?.points.at(-1)?.value ?? null;
   const area = AREAS[ccy];
 
   return (
     <>
-      <Card title="Major economies at a glance" info="Latest reading for each currency. Real rate = policy rate minus inflation: higher real rates tend to support a currency. Tap a row to open it.">
+      <Card title={__t("Major economies at a glance")} info={__t("Latest reading for each currency. Real rate = policy rate minus inflation: higher real rates tend to support a currency. Tap a row to open it.")}>
         <div className="pl-table-wrap">
           <table className="pl-table pl-macro-table">
             <thead>
-              <tr><th>Currency</th><th>Policy rate</th><th>Inflation</th><th>Real rate</th><th>Unemployment</th><th>GDP q/q</th></tr>
+              <tr><th><T>{"Currency"}</T></th><th><T>{"Policy rate"}</T></th><th><T>{"Inflation"}</T></th><th><T>{"Real rate"}</T></th><th><T>{"Unemployment"}</T></th><th><T>{"GDP q/q"}</T></th></tr>
             </thead>
             <tbody>
               {MACRO_CCYS.map((c) => {
@@ -186,7 +189,7 @@ export function MacroView({ favorites }: { favorites: string[] }) {
                 const g = last(c, "gdp");
                 return (
                   <tr key={c} className={c === ccy ? "is-sel" : ""} onClick={() => setCcy(c)}>
-                    <td><span aria-hidden>{CURRENCY_FLAGS[c]}</span> <b>{c}</b> <em>{AREAS[c].name}</em></td>
+                    <td><span aria-hidden>{CURRENCY_FLAGS[c]}</span> <b>{c}</b> <em>{<T>{AREAS[c].name}</T>}</em></td>
                     <td>{rate == null ? "–" : `${rate.toFixed(2)}%`}</td>
                     <td>{cpi == null ? "–" : `${cpi.toFixed(1)}%`}</td>
                     <td className={real == null ? "" : real >= 0 ? "pl-up" : "pl-down"}>{real == null ? "–" : `${real >= 0 ? "+" : ""}${real.toFixed(1)}%`}</td>
@@ -200,7 +203,7 @@ export function MacroView({ favorites }: { favorites: string[] }) {
         </div>
       </Card>
 
-      <div className="pl-chips pl-macro-ccys" role="tablist" aria-label="Currency">
+      <div className="pl-chips pl-macro-ccys" role="tablist" aria-label={__t("Currency")}>
         {MACRO_CCYS.map((c) => (
           <button key={c} type="button" role="tab" aria-selected={c === ccy} className={`pl-chip-toggle ${c === ccy ? "is-on" : ""}`} onClick={() => setCcy(c)}>
             <span aria-hidden>{CURRENCY_FLAGS[c]}</span> {c}
@@ -211,13 +214,13 @@ export function MacroView({ favorites }: { favorites: string[] }) {
       <div className="pl-macro-head">
         <span className="pl-macro-flag" aria-hidden>{CURRENCY_FLAGS[ccy]}</span>
         <div>
-          <h2>{area.name} · {ccy}</h2>
+          <h2>{<T>{area.name}</T>} · {ccy}</h2>
           <em>{area.bank}</em>
         </div>
       </div>
 
       {inds.length === 0 ? (
-        <Empty>No data for {ccy} right now.</Empty>
+        <Empty><T>{"No data for"}</T>{" "}{ccy} <T>{"right now."}</T></Empty>
       ) : (
         <div className="pl-macro-tiles">
           {inds.map((ind) => {
@@ -227,14 +230,14 @@ export function MacroView({ favorites }: { favorites: string[] }) {
             const good = s.change != null && s.change !== 0 ? supportive(ind.key, s.change) : null;
             return (
               <button key={ind.key} type="button" className={`pl-macro-tile ${chosen?.key === ind.key ? "is-on" : ""}`} onClick={() => setSel(ind.key)} title={meta.help}>
-                <span className="pl-macro-label">{meta.label}</span>
+                <span className="pl-macro-label">{<T>{meta.label}</T>}</span>
                 <b>{fmt(ind.key, s.latest.value)}</b>
                 <span className="pl-macro-sub">
                   {periodLabel(s.latest.period)}
-                  {isStale(ind.points) && <span className="pl-macro-stale" title={`Latest figure available from ${ind.source}; newer releases haven't reached it yet.`}> · older data</span>}
+                  {isStale(ind.points) && <span className="pl-macro-stale" title={__t(`Latest figure available from ${ind.source}; newer releases haven't reached it yet.`)}> <T>{"· older data"}</T></span>}
                   {s.change != null && (
                     <i className={good == null ? "" : good ? "pl-up" : "pl-down"} style={{ fontStyle: "normal" } as CSSProperties}>
-                      {" "}{s.change > 0 ? "▲" : s.change < 0 ? "▼" : "="} {s.previous ? `from ${fmt(ind.key, s.previous.value)}` : ""}
+                      {" "}{s.change > 0 ? "▲" : s.change < 0 ? "▼" : "="} {s.previous ? <T>{`from ${fmt(ind.key, s.previous.value)}`}</T> : ""}
                     </i>
                   )}
                 </span>
@@ -247,13 +250,13 @@ export function MacroView({ favorites }: { favorites: string[] }) {
 
       <div className="pl-grid pl-grid-main">
         {chosen ? (
-          <Card title={`${INDICATORS[chosen.key].label} · ${ccy}`} info={`${INDICATORS[chosen.key].help} Source: ${chosen.source}.`}>
+          <Card title={`${INDICATORS[chosen.key].label} · ${ccy}`} info={__t(`${INDICATORS[chosen.key].help} Source: ${chosen.source}.`)}>
             <BigChart key={`${ccy}-${chosen.key}`} ind={chosen} />
           </Card>
         ) : <div />}
-        <Card title={`Next ${ccy} releases`} info="High and medium impact events for this currency from the economic calendar, with the forecast and what it would usually mean.">
+        <Card title={__t(`Next ${ccy} releases`)} info={__t("High and medium impact events for this currency from the economic calendar, with the forecast and what it would usually mean.")}>
           {upcoming.length === 0 ? (
-            <Empty>No high or medium impact {ccy} releases in the next two weeks.</Empty>
+            <Empty><T>{"No high or medium impact"}</T>{" "}{ccy} <T>{"releases in the next two weeks."}</T></Empty>
           ) : (
             <ul className="pl-macro-next">
               {upcoming.map((e) => {
@@ -262,10 +265,10 @@ export function MacroView({ favorites }: { favorites: string[] }) {
                   <li key={e.id}>
                     <span className={`pl-impact is-${e.impact}`} aria-hidden />
                     <div>
-                      <b>{e.title}</b>
+                      <b>{<T>{e.title}</T>}</b>
                       <em>
                         {new Date(e.time).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-                        {e.actual ? ` · Actual ${e.actual}` : ""}{e.forecast ? ` · Fcst ${e.forecast}` : ""}{e.previous ? ` · Prev ${e.previous}` : ""}
+                        {e.actual ? <T>{` · Actual ${e.actual}`}</T> : ""}{e.forecast ? <T>{` · Fcst ${e.forecast}`}</T> : ""}{e.previous ? <T>{` · Prev ${e.previous}`}</T> : ""}
                       </em>
                     </div>
                     {o && o.bias !== "neutral" && <span className={`pl-pill ${o.bias === "bullish" ? "pl-up" : "pl-down"}`}>{ccy} {o.bias}</span>}
@@ -278,11 +281,11 @@ export function MacroView({ favorites }: { favorites: string[] }) {
       </div>
 
       <p className="pl-news-foot">
-        Sources: <a href="https://data.bis.org" target="_blank" rel="noopener noreferrer">BIS</a> (policy rates, consumer prices),{" "}
-        <a href="https://ec.europa.eu/eurostat" target="_blank" rel="noopener noreferrer">Eurostat</a>, ONS, Statistics Canada, ABS and{" "}
-        <a href="https://data-explorer.oecd.org" target="_blank" rel="noopener noreferrer">OECD</a> (unemployment, GDP),{" "}
-        <a href="https://fred.stlouisfed.org" target="_blank" rel="noopener noreferrer">FRED</a> (US series)
-        {load.sources.some((s) => !s.ok) && ` · offline right now: ${load.sources.filter((s) => !s.ok).map((s) => s.name).join(", ")}`}. Official statistics are published with a lag of a few weeks. Not investment advice.
+        <T>{"Sources:"}</T>{" "}<a href="https://data.bis.org" target="_blank" rel="noopener noreferrer"><T>{"BIS"}</T></a> <T>{"(policy rates, consumer prices),"}</T>{" "}
+        <a href="https://ec.europa.eu/eurostat" target="_blank" rel="noopener noreferrer"><T>{"Eurostat"}</T></a><T>{", ONS, Statistics Canada, ABS and"}</T>{" "}
+        <a href="https://data-explorer.oecd.org" target="_blank" rel="noopener noreferrer"><T>{"OECD"}</T></a> <T>{"(unemployment, GDP),"}</T>{" "}
+        <a href="https://fred.stlouisfed.org" target="_blank" rel="noopener noreferrer"><T>{"FRED"}</T></a> <T>{"(US series)"}</T>
+        {load.sources.some((s) => !s.ok) && <T>{` · offline right now: ${load.sources.filter((s) => !s.ok).map((s) => s.name).join(", ")}`}</T>}<T>{". Official statistics are published with a lag of a few weeks. Not investment advice."}</T>
       </p>
     </>
   );

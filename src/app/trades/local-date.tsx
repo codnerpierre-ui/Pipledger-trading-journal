@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { T } from "@/components/prefs";
 
 const noopSubscribe = () => () => {};
 
@@ -12,7 +13,7 @@ export function LocalDate({ iso }: { iso: string }) {
   const opts: Intl.DateTimeFormatOptions = { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" };
   return (
     <time dateTime={iso}>
-      {isClient ? d.toLocaleString(undefined, opts) : `${d.toLocaleString("en-US", { ...opts, timeZone: "UTC" })} UTC`}
+      {isClient ? d.toLocaleString(undefined, opts) : <T>{`${d.toLocaleString("en-US", { ...opts, timeZone: "UTC" })} UTC`}</T>}
     </time>
   );
 }

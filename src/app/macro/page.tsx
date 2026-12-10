@@ -14,7 +14,7 @@ export default function MacroPage() {
     <main className="pl-dash pl-page pl-wide">
       <header className="pl-dash-head">
         <div>
-          <div className="pl-eyebrow">PipLedger · Fundamentals · Premium</div>
+          <div className="pl-eyebrow"><T>{"PipLedger · Fundamentals · Premium"}</T></div>
           <h1><T>Macro by currency</T></h1>
           <p className="pl-dash-date"><T>Rates, inflation, jobs and growth for each major currency, with the next releases to watch.</T></p>
         </div>

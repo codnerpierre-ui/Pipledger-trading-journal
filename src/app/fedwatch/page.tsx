@@ -16,7 +16,7 @@ export default function FedWatchPage() {
     <main className="pl-dash pl-page pl-wide">
       <header className="pl-dash-head">
         <div>
-          <div className="pl-eyebrow">PipLedger · Fundamentals · Premium</div>
+          <div className="pl-eyebrow"><T>{"PipLedger · Fundamentals · Premium"}</T></div>
           <h1><T>Fed rate probabilities</T></h1>
           <p className="pl-dash-date"><T>What the market expects the Federal Reserve to do at each FOMC meeting.</T></p>
         </div>
@@ -48,11 +48,11 @@ async function FedWatchContent() {
     console.error(e);
     return (
       <div className="pl-card pl-fw-setup">
-        <div className="pl-card-head"><div className="pl-card-title">Rate probabilities are unavailable right now</div></div>
-        <p>The fed funds futures prices couldn&apos;t be loaded. Try again in a few minutes, or check these free tools:</p>
+        <div className="pl-card-head"><div className="pl-card-title"><T>{"Rate probabilities are unavailable right now"}</T></div></div>
+        <p><T>{"The fed funds futures prices couldn't be loaded. Try again in a few minutes, or check these free tools:"}</T></p>
         <div className="pl-chips">
-          <a className="pl-btn" href="https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html" target="_blank" rel="noopener noreferrer">CME FedWatch</a>
-          <a className="pl-btn" href="https://rateprobability.com/fed" target="_blank" rel="noopener noreferrer">RateProbability</a>
+          <a className="pl-btn" href="https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html" target="_blank" rel="noopener noreferrer"><T>{"CME FedWatch"}</T></a>
+          <a className="pl-btn" href="https://rateprobability.com/fed" target="_blank" rel="noopener noreferrer"><T>{"RateProbability"}</T></a>
         </div>
       </div>
     );

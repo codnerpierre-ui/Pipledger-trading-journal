@@ -19,10 +19,10 @@ export default function StatsPage() {
       <header className="flex items-baseline justify-between">
         <h1 className="text-3xl font-semibold tracking-tight"><T>Stats</T></h1>
         <Link href="/" className="text-sm text-zinc-500 hover:underline">
-          Back to journal
+          <T>{"Back to journal"}</T>
         </Link>
       </header>
-      <Suspense fallback={<p className="text-sm text-zinc-500">Crunching numbers…</p>}>
+      <Suspense fallback={<p className="text-sm text-zinc-500"><T>{"Crunching numbers…"}</T></p>}>
         <StatsContent />
       </Suspense>
     </main>
@@ -65,7 +65,7 @@ async function StatsContent() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Equity curve</h2>
+        <h2 className="text-lg font-medium"><T>{"Equity curve"}</T></h2>
         <EquityCurveChart points={curve.points} />
       </section>
 
@@ -88,16 +88,15 @@ async function StatsContent() {
       )}
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-medium">Discipline</h2>
+        <h2 className="text-lg font-medium"><T>{"Discipline"}</T></h2>
         {discipline.tagged === 0 ? (
           <p className="text-sm text-zinc-500">
-            Tag closed trades as rules followed or broken to see how discipline affects your results.
+            <T>{"Tag closed trades as rules followed or broken to see how discipline affects your results."}</T>
           </p>
         ) : (
           <>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              You followed your rules on <strong>{pct(discipline.adherenceRate)}</strong> of tagged trades
-              ({discipline.followed} of {discipline.tagged}). Broken-rule trades netted{" "}
+              <T>{"You followed your rules on"}</T>{" "}<strong>{pct(discipline.adherenceRate)}</strong> <T>{"of tagged trades ("}</T>{discipline.followed} <T>{"of"}</T>{" "}{discipline.tagged}<T>{"). Broken-rule trades netted"}</T>{" "}
               <strong className={discipline.costOfBrokenRules < 0 ? "text-red-600" : "text-green-600"}>
                 {money(discipline.costOfBrokenRules)}
               </strong>
@@ -114,7 +113,7 @@ async function StatsContent() {
             </div>
             {discipline.topRuleBreaks.length > 0 && (
               <div className="flex flex-col gap-1">
-                <h3 className="text-sm font-medium">Rules you break most</h3>
+                <h3 className="text-sm font-medium"><T>{"Rules you break most"}</T></h3>
                 <ul className="flex flex-wrap gap-2">
                   {discipline.topRuleBreaks.map((b) => (
                     <li key={b.reason} className="rounded-full border border-zinc-200 px-3 py-1 text-xs dark:border-zinc-800">
@@ -128,7 +127,7 @@ async function StatsContent() {
               </div>
             )}
             {discipline.untagged > 0 && (
-              <p className="text-xs text-zinc-500">{discipline.untagged} trades are not tagged yet.</p>
+              <p className="text-xs text-zinc-500">{discipline.untagged} <T>{"trades are not tagged yet."}</T></p>
             )}
           </>
         )}
@@ -136,10 +135,9 @@ async function StatsContent() {
 
       {checklist.recorded > 0 && (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-medium">Pre-trade checklist</h2>
+          <h2 className="text-lg font-medium"><T>{"Pre-trade checklist"}</T></h2>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Every required check was ticked on <strong>{pct(checklist.passRate)}</strong> of trades with a
-            checklist ({checklist.passed} of {checklist.recorded}).
+            <T>{"Every required check was ticked on"}</T>{" "}<strong>{pct(checklist.passRate)}</strong> <T>{"of trades with a checklist ("}</T>{checklist.passed} <T>{"of"}</T>{" "}{checklist.recorded}).
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -155,13 +153,13 @@ async function StatsContent() {
 
       {untagged.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-medium">Tag recent trades</h2>
+          <h2 className="text-lg font-medium"><T>{"Tag recent trades"}</T></h2>
           <ul className="flex flex-col divide-y divide-zinc-200 dark:divide-zinc-800">
             {untagged.map((t) => (
               <li key={t.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="text-sm">
                   <span className="font-medium">{t.pair}</span>{" "}
-                  <span className="text-zinc-500">{t.direction === "LONG" ? "Long" : "Short"}</span>
+                  <span className="text-zinc-500">{t.direction === "LONG" ? <T>{"Long"}</T> : <T>{"Short"}</T>}</span>
                   <span className={`ml-2 tabular-nums ${(t.pnl ?? 0) < 0 ? "text-red-600" : "text-green-600"}`}>
                     {money(t.pnl ?? null)}
                   </span>
@@ -185,10 +183,10 @@ function TableHead() {
     <thead className="text-left text-zinc-500">
       <tr>
         <th className="py-2 font-normal" />
-        <th className="py-2 font-normal">Trades</th>
-        <th className="py-2 font-normal">Win rate</th>
-        <th className="py-2 font-normal">Expectancy</th>
-        <th className="py-2 font-normal">Net P&L</th>
+        <th className="py-2 font-normal"><T>{"Trades"}</T></th>
+        <th className="py-2 font-normal"><T>{"Win rate"}</T></th>
+        <th className="py-2 font-normal"><T>{"Expectancy"}</T></th>
+        <th className="py-2 font-normal"><T>{"Net P&L"}</T></th>
       </tr>
     </thead>
   );
@@ -197,9 +195,9 @@ function TableHead() {
 function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
-      <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
+      <div className="text-xs uppercase tracking-wide text-zinc-500">{<T>{label}</T>}</div>
       <div className="mt-1 text-2xl font-semibold tabular-nums">{value}</div>
-      {hint && <div className="mt-1 text-xs text-zinc-500">{hint}</div>}
+      {hint && <div className="mt-1 text-xs text-zinc-500">{<T>{hint}</T>}</div>}
     </div>
   );
 }
@@ -207,7 +205,7 @@ function Tile({ label, value, hint }: { label: string; value: string; hint?: str
 function Row({ label, s }: { label: string; s: Summary }) {
   return (
     <tr className="border-t border-zinc-200 dark:border-zinc-800">
-      <td className="py-2">{label}</td>
+      <td className="py-2">{<T>{label}</T>}</td>
       <td className="py-2 tabular-nums">{s.closedTrades}</td>
       <td className="py-2 tabular-nums">{pct(s.winRate)}</td>
       <td className="py-2 tabular-nums">{r(s.expectancyR)}</td>

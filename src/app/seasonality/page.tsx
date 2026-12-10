@@ -14,7 +14,7 @@ export default function SeasonalityPage() {
     <main className="pl-dash pl-page pl-wide">
       <header className="pl-dash-head">
         <div>
-          <div className="pl-eyebrow">PipLedger · Markets · Premium</div>
+          <div className="pl-eyebrow"><T>{"PipLedger · Markets · Premium"}</T></div>
           <h1><T>Seasonality</T></h1>
           <p className="pl-dash-date"><T>How each pair has behaved through the calendar year, since 1999. Drag across the chart to test any window.</T></p>
         </div>

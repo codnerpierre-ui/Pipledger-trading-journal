@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { CURRENCY_FLAGS, MAJORS, type Ccy } from "@/lib/market";
 import { BY_ID, CATALOG, PRESETS, RANGES, TIMEFRAMES, applyQuotes, defaultTf, timeframesFor, type Tf, currencyLines, performance, ranking, spread, type Aligned, type Quote, type Range } from "@/lib/perf";
 import { niceTicks } from "./dashboard/charts";
-import { useT } from "./prefs";
+import { useT, T } from "./prefs";
 import { Card, Empty, Segmented, useSize } from "./dashboard/ui";
 import { CCY_COLORS } from "./markets";
 import "./dashboard/dashboard.css";
@@ -29,6 +29,7 @@ function tickLabel(t: number, range: Range) {
 }
 
 export function PerformanceView() {
+  const __t = useT();
   const [preset, setPreset] = useState<string>("ccy");
   const [custom, setCustom] = useState<string[]>(["^GSPC", "GC=F", "CL=F", "BTC-USD"]);
   const [spreads, setSpreads] = useState<{ a: string; b: string }[]>([]);
@@ -157,31 +158,31 @@ export function PerformanceView() {
   return (
     <>
       <div className="pl-perf-bar">
-        <div className="pl-perf-presets" role="tablist" aria-label="Presets">
+        <div className="pl-perf-presets" role="tablist" aria-label={__t("Presets")}>
           {PRESETS.map((x) => (
             <button key={x.id} type="button" role="tab" aria-selected={preset === x.id} className={preset === x.id ? "is-on" : ""} onClick={() => { setPreset(x.id); setHidden(new Set()); setPinned(null); }}>{tr(x.label)}</button>
           ))}
           <button type="button" role="tab" aria-selected={!p} className={`is-custom ${!p ? "is-on" : ""}`} onClick={() => { setPreset("custom"); setHidden(new Set()); setPinned(null); }}>✦ {tr("Custom")}</button>
         </div>
         <div className="pl-perf-time">
-          <Segmented label="Range" options={Object.keys(RANGES) as Range[]} value={range} onChange={setRange} />
-          <Segmented label="Timeframe" options={["Auto", ...allowed] as ("Auto" | Tf)[]} value={tf !== "Auto" && allowed.includes(tf) ? tf : "Auto"} onChange={setTf} />
+          <Segmented label={__t("Range")} options={Object.keys(RANGES) as Range[]} value={range} onChange={setRange} />
+          <Segmented label={__t("Timeframe")} options={["Auto", ...allowed] as ("Auto" | Tf)[]} value={tf !== "Auto" && allowed.includes(tf) ? tf : "Auto"} onChange={setTf} />
         </div>
       </div>
 
       {!p && <CustomBuilder custom={custom} setCustom={setCustom} spreads={spreads} setSpreads={setSpreads} />}
 
       <div className="pl-grid pl-perf-layout">
-        <Card title={p ? p.label : "Custom comparison"} info={`Change since the first bar on screen${unit === "bp" ? ", in basis points" : ", in %"}. Hover a line or a market to highlight it, tap to pin it, tap the eye to hide it.${p?.currencies ? " Currency strength = each currency against the other seven majors." : ""}`}
+        <Card title={p ? p.label : __t("Custom comparison")} info={__t(`Change since the first bar on screen${unit === "bp" ? ", in basis points" : ", in %"}. Hover a line or a market to highlight it, tap to pin it, tap the eye to hide it.${p?.currencies ? " Currency strength = each currency against the other seven majors." : ""}`)}
           right={load.state === "ready" ? (
             <span className={`pl-perf-live ${isLive ? "is-on" : ""}`}>
               <span className="pl-live-dot is-on" aria-hidden={!isLive} hidden={!isLive} />
-              {isLive ? <>LIVE · {Math.max(0, now - newestQuote) < 3 ? tr("just now") : `${now - newestQuote}s`}</> : newestQuote ? <>{tr("Market closed")} · {new Date(newestQuote * 1000).toLocaleString("en-US", { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</> : <>{t.length} bars</>}
-              <em>· Yahoo Finance</em>
+              {isLive ? <><T>{"LIVE ·"}</T>{" "}{Math.max(0, now - newestQuote) < 3 ? tr("just now") : `${now - newestQuote}s`}</> : newestQuote ? <>{tr("Market closed")} · {new Date(newestQuote * 1000).toLocaleString("en-US", { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</> : <>{t.length} <T>{"bars"}</T></>}
+              <em><T>{"· Yahoo Finance"}</T></em>
             </span>
           ) : undefined}>
           {load.state === "error" ? (
-            <Empty>{load.message}</Empty>
+            <Empty>{<T>{load.message}</T>}</Empty>
           ) : load.state !== "ready" ? (
             <div className="pl-shimmer" style={{ height: 420, borderRadius: 14 }} />
           ) : shown.length === 0 ? (
@@ -194,7 +195,7 @@ export function PerformanceView() {
           )}
         </Card>
 
-        <Card title="Leaderboard" info="Every line ranked by its change over the range. Tap a row to pin it on the chart; the eye shows or hides it.">
+        <Card title={__t("Leaderboard")} info={__t("Every line ranked by its change over the range. Tap a row to pin it on the chart; the eye shows or hides it.")}>
           {rank.length === 0 ? (
             <Empty>{tr("Loading…")}</Empty>
           ) : (
@@ -208,10 +209,10 @@ export function PerformanceView() {
                     onPointerEnter={(e) => e.pointerType === "mouse" && setFocus(r.id)} onPointerLeave={() => setFocus(null)}>
                     <span className="pl-perf-pos">{i + 1}</span>
                     <button type="button" className="pl-perf-name" onClick={() => setPinned((x) => (x === r.id ? null : r.id))}>
-                      <i /> {l.label}
+                      <i /> {<T>{l.label}</T>}
                     </button>
                     <b className={r.last >= 0 ? "pl-up" : "pl-down"}>{fmtVal(r.last, unit)}</b>
-                    <button type="button" className="pl-perf-eye" onClick={() => toggle(r.id)} aria-label={off ? `Show ${l.label}` : `Hide ${l.label}`}>{off ? "◌" : "◉"}</button>
+                    <button type="button" className="pl-perf-eye" onClick={() => toggle(r.id)} aria-label={off ? __t(`Show ${l.label}`) : __t(`Hide ${l.label}`)}>{off ? "◌" : "◉"}</button>
                     <span className="pl-perf-meter"><span className={r.last >= 0 ? "is-up" : "is-down"} style={{ width: `${(Math.abs(r.last) / max) * 100}%` }} /></span>
                   </li>
                 );
@@ -230,14 +231,15 @@ function CustomBuilder({ custom, setCustom, spreads, setSpreads }: {
   spreads: { a: string; b: string }[];
   setSpreads: (f: (s: { a: string; b: string }[]) => { a: string; b: string }[]) => void;
 }) {
+  const __t = useT();
   const [a, setA] = useState("USDCAD=X");
   const [b, setB] = useState("CL=F");
   const tr = useT();
   const options = (
     <>
       {GROUPS.map((g) => (
-        <optgroup key={g} label={g}>
-          {CATALOG.filter((m) => m.group === g).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+        <optgroup key={g} label={tr(g)}>
+          {CATALOG.filter((m) => m.group === g).map((m) => <option key={m.id} value={m.id}>{tr(m.label)}</option>)}
         </optgroup>
       ))}
     </>
@@ -246,13 +248,13 @@ function CustomBuilder({ custom, setCustom, spreads, setSpreads }: {
     <div className="pl-perf-custom">
       <div className="pl-perf-chips">
         {custom.map((s) => (
-          <span key={s} className="pl-perf-chip">{BY_ID.get(s)?.label ?? s}<button type="button" aria-label="Remove" onClick={() => setCustom((c) => c.filter((x) => x !== s))}>×</button></span>
+          <span key={s} className="pl-perf-chip"><T>{BY_ID.get(s)?.label ?? s}</T><button type="button" aria-label={__t("Remove")} onClick={() => setCustom((c) => c.filter((x) => x !== s))}>×</button></span>
         ))}
         {spreads.map((sp, i) => (
-          <span key={`${sp.a}-${sp.b}-${i}`} className="pl-perf-chip is-spread">{BY_ID.get(sp.a)?.label} − {BY_ID.get(sp.b)?.label}<button type="button" aria-label="Remove" onClick={() => setSpreads((s) => s.filter((_, j) => j !== i))}>×</button></span>
+          <span key={`${sp.a}-${sp.b}-${i}`} className="pl-perf-chip is-spread">{<T>{BY_ID.get(sp.a)?.label}</T>} − {<T>{BY_ID.get(sp.b)?.label}</T>}<button type="button" aria-label={__t("Remove")} onClick={() => setSpreads((s) => s.filter((_, j) => j !== i))}>×</button></span>
         ))}
         {custom.length < 10 && (
-          <select className="pl-perf-add" value="" onChange={(e) => { const v = e.target.value; if (v) setCustom((c) => (c.includes(v) ? c : [...c, v])); }} aria-label="Add a market">
+          <select className="pl-perf-add" value="" onChange={(e) => { const v = e.target.value; if (v) setCustom((c) => (c.includes(v) ? c : [...c, v])); }} aria-label={__t("Add a market")}>
             <option value="">＋ {tr("Add market")}</option>
             {options}
           </select>
@@ -260,9 +262,9 @@ function CustomBuilder({ custom, setCustom, spreads, setSpreads }: {
       </div>
       <div className="pl-perf-spread">
         <span>{tr("Spread")}</span>
-        <select value={a} onChange={(e) => setA(e.target.value)} aria-label="First market">{options}</select>
+        <select value={a} onChange={(e) => setA(e.target.value)} aria-label={__t("First market")}>{options}</select>
         <em>−</em>
-        <select value={b} onChange={(e) => setB(e.target.value)} aria-label="Second market">{options}</select>
+        <select value={b} onChange={(e) => setB(e.target.value)} aria-label={__t("Second market")}>{options}</select>
         <button type="button" className="pl-btn" disabled={a === b || spreads.length >= 4} onClick={() => setSpreads((s) => [...s, { a, b }])}>{tr("Add spread")}</button>
       </div>
     </div>
@@ -280,6 +282,7 @@ function PerfChart({ t, lines, unit, range, step, live, active, onFocus, onPin }
   onFocus: (id: string | null) => void;
   onPin: (id: string) => void;
 }) {
+  const __t = useT();
   const [ref, size] = useSize<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const compact = size.width > 0 && size.width < 560;
@@ -325,7 +328,7 @@ function PerfChart({ t, lines, unit, range, step, live, active, onFocus, onPin }
   return (
     <div ref={ref} className="pl-chart pl-perf-chart" style={{ height }}>
       {size.width > 0 && (
-        <svg width={size.width} height={height} role="img" aria-label="Performance comparison chart">
+        <svg width={size.width} height={height} role="img" aria-label={__t("Performance comparison chart")}>
           {ticks.map((tk) => (
             <g key={tk}>
               <line x1={padL} x2={padL + w} y1={y(tk)} y2={y(tk)} className={tk === 0 ? "pl-axis-zero" : "pl-gridline"} />
@@ -378,7 +381,7 @@ function PerfChart({ t, lines, unit, range, step, live, active, onFocus, onPin }
           <div className="pl-tooltip-date">{new Date(t[hover] * 1000).toLocaleString("en-US", { month: "short", day: "numeric", year: range === "5Y" ? "numeric" : undefined, hour: step < 86_400 ? "2-digit" : undefined, minute: step < 86_400 ? "2-digit" : undefined, hour12: false })}</div>
           {[...lines].filter((l) => l.values[hover] != null).sort((a, b) => (b.values[hover] ?? 0) - (a.values[hover] ?? 0)).map((l) => (
             <div key={l.id} className={`pl-tooltip-row ${active === l.id ? "is-focus" : ""}`}>
-              <i style={{ background: l.color }} />{l.label}<b>{fmtVal(l.values[hover]!, unit)}</b>
+              <i style={{ background: l.color }} />{<T>{l.label}</T>}<b>{fmtVal(l.values[hover]!, unit)}</b>
             </div>
           ))}
         </div>

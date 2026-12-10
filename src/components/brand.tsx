@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { T } from "./prefs";
 
 /**
  * PipLedger mark: a deep green tile with a clean "P" and a rising pip line
@@ -34,7 +35,7 @@ export function BrandLogo({ size = 34, showText = true }: { size?: number; showT
       <LogoMark size={size} className="pl-brand-mark" />
       {showText && (
         <span className="pl-brand-word" style={{ fontSize: size * 0.6 }}>
-          <b>Pip</b><span>Ledger</span>
+          <b><T>{"Pip"}</T></b><span><T>{"Ledger"}</T></span>
         </span>
       )}
     </span>

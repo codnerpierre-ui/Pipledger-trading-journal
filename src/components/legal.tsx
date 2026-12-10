@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import "@/components/dashboard/dashboard.css";
+import { T } from "./prefs";
 
 /** Contact address shown on the legal pages: CONTACT_EMAIL, else the first ADMIN_EMAILS entry. */
 export function contactEmail(): string {
@@ -11,9 +12,9 @@ export function LegalPage({ title, updated, children }: { title: string; updated
     <main className="pl-dash pl-page pl-legal">
       <header className="pl-dash-head">
         <div>
-          <div className="pl-eyebrow">PipLedger · Legal</div>
-          <h1>{title}</h1>
-          <p className="pl-dash-date">Last updated {updated}</p>
+          <div className="pl-eyebrow"><T>{"PipLedger · Legal"}</T></div>
+          <h1>{<T>{title}</T>}</h1>
+          <p className="pl-dash-date"><T>{"Last updated"}</T>{" "}{updated}</p>
         </div>
       </header>
       <article className="pl-card pl-legal-body">{children}</article>

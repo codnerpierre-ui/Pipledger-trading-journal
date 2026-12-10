@@ -2,17 +2,18 @@
 
 import { useActionState } from "react";
 import { GRANT_DURATIONS } from "@/lib/grants";
-import { useT } from "@/components/prefs";
+import { useT, T } from "@/components/prefs";
 import { grantPremium, type GrantFormState } from "./actions";
 
 export function GrantForm({ email = "" }: { email?: string }) {
+  const __t = useT();
   const t = useT();
   const [state, action, pending] = useActionState<GrantFormState, FormData>(grantPremium, {});
   return (
     <form key={state.ok ? state.attempt : "form"} action={action} className="pl-admin-form">
       <label>
         <span>{t("Their Google email")}</span>
-        <input name="email" type="email" required defaultValue={state.ok ? "" : email} placeholder="friend@gmail.com" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+        <input name="email" type="email" required defaultValue={state.ok ? "" : email} placeholder={__t("friend@gmail.com")} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
       </label>
       <label>
         <span>{t("How long")}</span>
@@ -25,8 +26,8 @@ export function GrantForm({ email = "" }: { email?: string }) {
         <input name="note" maxLength={200} placeholder={t("e.g. beta tester, friend")} />
       </label>
       <button type="submit" className="pl-btn pl-btn-primary" disabled={pending}>{pending ? t("Saving…") : `★ ${t("Give Premium")}`}</button>
-      {state.error && <p className="pl-form-error is-wide">{state.error}</p>}
-      {state.ok && state.message && <p className="pl-admin-ok is-wide">✓ {state.message}</p>}
+      {state.error && <p className="pl-form-error is-wide">{<T>{state.error}</T>}</p>}
+      {state.ok && state.message && <p className="pl-admin-ok is-wide">✓ {<T>{state.message}</T>}</p>}
     </form>
   );
 }
