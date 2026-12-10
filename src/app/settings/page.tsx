@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { syncSubscription } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { isAdmin, isPremium } from "@/lib/plan";
+import { grantActive } from "@/lib/grants";
 import { openBillingPortal, startCheckout } from "../pricing/actions";
 import { DeleteAccount, ProfileForm } from "./forms";
 import "@/components/dashboard/dashboard.css";
@@ -40,12 +41,14 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
   if (params.checkout === "success") {
     try {
       await syncSubscription(user.id);
-      user = (await db.user.findUnique({ where: { id: user.id } })) ?? user;
+      const fresh = await db.user.findUnique({ where: { id: user.id } });
+      if (fresh) user = { ...fresh, grant: user.grant };
     } catch (e) {
       console.error(e);
     }
   }
   const premium = isPremium(user);
+  const gifted = premium && !user.stripeSubscriptionId && !isAdmin(user.email) && grantActive(user.grant);
   const [trades, accounts] = await Promise.all([
     db.trade.count({ where: { userId: user.id } }),
     db.account.count({ where: { userId: user.id } }),
@@ -86,11 +89,18 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
           <div className="pl-card-head"><div className="pl-card-title">Plan & billing</div></div>
           {premium ? (
             <>
-              <p className="pl-plan-status"><b className="pl-up">Premium</b>{isAdmin(user.email) && !user.stripeSubscriptionId ? " · included for the owner" : ""}</p>
-              <dl className="pl-kv">
-                <div><dt>Status</dt><dd>{user.subscriptionStatus ?? "active"}</dd></div>
-                <div><dt>{user.cancelAtPeriodEnd ? "Ends on" : "Renews on"}</dt><dd>{date(user.currentPeriodEnd)}</dd></div>
-              </dl>
+              <p className="pl-plan-status"><b className="pl-up">Premium</b>{isAdmin(user.email) && !user.stripeSubscriptionId ? " · included for the owner" : gifted ? " · gifted by PipLedger" : ""}</p>
+              {gifted ? (
+                <dl className="pl-kv">
+                  <div><dt>Status</dt><dd>Gift</dd></div>
+                  <div><dt>Ends on</dt><dd>{user.grant?.expiresAt ? date(user.grant.expiresAt) : "No end date"}</dd></div>
+                </dl>
+              ) : (
+                <dl className="pl-kv">
+                  <div><dt>Status</dt><dd>{user.subscriptionStatus ?? "active"}</dd></div>
+                  <div><dt>{user.cancelAtPeriodEnd ? "Ends on" : "Renews on"}</dt><dd>{date(user.currentPeriodEnd)}</dd></div>
+                </dl>
+              )}
               {user.stripeCustomerId && (
                 <form action={openBillingPortal} className="pl-form-foot">
                   <button type="submit" className="pl-btn">Manage billing</button>

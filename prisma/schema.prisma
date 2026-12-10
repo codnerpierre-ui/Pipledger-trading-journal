@@ -165,3 +165,15 @@ model BacktestSession {
 
   @@index([userId])
 }
+
+// Premium given by the owner without payment, keyed by email so it can be set
+// up before the person signs in for the first time.
+model PremiumGrant {
+  id        String    @id @default(cuid())
+  email     String    @unique // lowercased
+  expiresAt DateTime? // null = no end date
+  note      String?
+  grantedBy String // owner's email
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}

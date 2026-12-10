@@ -1,3 +1,4 @@
+import { grantActive, type Grant } from "./grants";
 /** Plans and what Premium unlocks. Pure, so pages and tests share it. */
 
 export const FREE_ACCOUNT_LIMIT = 1;
@@ -29,6 +30,8 @@ interface PlanUser {
   email: string;
   plan: string;
   subscriptionStatus: string | null;
+  /** Premium given by the owner, if any (see grants.ts). */
+  grant?: Grant | null;
 }
 
 /** Comma-separated emails in ADMIN_EMAILS get Premium without paying (the owner). */
@@ -45,6 +48,7 @@ const ACTIVE = new Set(["active", "trialing", "past_due"]);
 
 export function isPremium(user: PlanUser, adminEmails?: string): boolean {
   if (isAdmin(user.email, adminEmails)) return true;
+  if (grantActive(user.grant)) return true;
   return user.plan === "premium" && ACTIVE.has(user.subscriptionStatus ?? "");
 }
 
