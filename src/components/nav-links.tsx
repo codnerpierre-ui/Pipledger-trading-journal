@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { NAV_LINKS } from "./nav-config";
 import { useT } from "./prefs";
 
-export function NavLinks({ premium }: { premium: boolean }) {
+export function NavLinks({ premium, admin = false }: { premium: boolean; admin?: boolean }) {
   const path = usePathname();
   const t = useT();
   const active = (href: string, also: readonly string[] = []) =>
@@ -18,6 +18,7 @@ export function NavLinks({ premium }: { premium: boolean }) {
           {"premium" in l && l.premium && !premium && <span className="pl-nav-pro">PRO</span>}
         </Link>
       ))}
+      {admin && <Link href="/admin" aria-current={active("/admin") ? "page" : undefined}>{t("Admin")}</Link>}
     </div>
   );
 }

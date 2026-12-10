@@ -1868,3 +1868,45 @@ html.light .pl-rc-cross rect { fill: #1e293b; }
 /* The chart sizes itself to its box; don't let its drawn width hold the layout open. */
 .pl-bt-replay, .pl-bt-home { min-width: 0; }
 .pl-rc-chart { contain: inline-size; overflow: hidden; }
+
+/* ── Owner admin ───────────────────────────────────────────────────── */
+.pl-admin { display: grid; gap: 16px; }
+.pl-admin-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.pl-admin-tiles .pl-card { display: grid; gap: 4px; }
+.pl-admin-tiles em { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pl-muted); }
+.pl-admin-tiles b { font: 700 28px var(--pl-mono); color: var(--pl-strong); }
+.pl-admin-tiles span { font-size: 12px; color: var(--pl-muted); }
+.pl-admin-gift { color: #c4b5fd !important; }
+html.light .pl-admin-gift { color: #7c3aed !important; }
+.pl-admin-help { margin: 0 0 12px; font-size: 13px; color: var(--pl-muted); }
+.pl-admin-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; align-items: end; }
+.pl-admin-form label { display: grid; gap: 6px; }
+.pl-admin-form label > span { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pl-muted); }
+.pl-admin-form small { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.pl-admin-form input, .pl-admin-form select, .pl-admin-search input { height: 42px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--pl-line-2); background: rgb(var(--pl-ink) / 0.03); color: var(--pl-strong); font-family: inherit; font-size: 14px; width: 100%; box-sizing: border-box; }
+.pl-admin-form .is-wide { grid-column: 1 / -1; }
+.pl-admin-form button { height: 42px; justify-content: center; }
+.pl-admin-ok { margin: 0; padding: 9px 12px; border-radius: 10px; font-size: 13px; color: var(--pl-green-2); background: rgba(45, 212, 191, 0.08); border: 1px solid rgba(45, 212, 191, 0.3); }
+@media (max-width: 640px) { .pl-admin-form { grid-template-columns: 1fr; } .pl-admin-tiles { grid-template-columns: 1fr 1fr; } }
+.pl-admin-table-wrap { overflow-x: auto; margin: 0 -4px; }
+.pl-admin-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pl-admin-table th { padding: 6px 8px; text-align: left; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pl-muted); border-bottom: 1px solid var(--pl-line-2); white-space: nowrap; }
+.pl-admin-table td { padding: 10px 8px; border-bottom: 1px solid rgb(var(--pl-ink) / 0.05); color: var(--pl-strong); vertical-align: middle; }
+.pl-admin-table td b { display: block; font-weight: 600; }
+.pl-admin-table td small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--pl-muted); }
+.pl-admin-table tr.is-expired td { opacity: 0.6; }
+.pl-admin-note { max-width: 220px; color: var(--pl-muted) !important; }
+.pl-admin-actions { white-space: nowrap; text-align: right; }
+.pl-admin-actions form { display: inline-block; margin-left: 6px; }
+.pl-admin-actions .pl-btn { height: 32px; padding: 0 12px; font-size: 12.5px; }
+.pl-admin-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.pl-admin-badge.is-owner { color: #fbbf24; background: rgba(251, 191, 36, 0.12); }
+.pl-admin-badge.is-paid { color: var(--pl-green-2); background: rgba(45, 212, 191, 0.12); }
+.pl-admin-badge.is-gift, .pl-admin-badge.is-forever { color: #c4b5fd; background: rgba(167, 139, 250, 0.14); }
+.pl-admin-badge.is-free { color: var(--pl-muted); background: rgb(var(--pl-ink) / 0.07); }
+.pl-admin-badge.is-expired { color: var(--pl-red-2); background: rgba(244, 63, 94, 0.12); }
+html.light .pl-admin-badge.is-gift, html.light .pl-admin-badge.is-forever { color: #6d28d9; }
+html.light .pl-admin-badge.is-owner { color: #b45309; }
+.pl-admin-search { display: flex; gap: 6px; }
+.pl-admin-search input { height: 34px; width: 220px; }
+.pl-admin-search .pl-btn { height: 34px; }

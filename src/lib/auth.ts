@@ -1,8 +1,8 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { db } from "./db";
-import { isPremium } from "./plan";
+import { isAdmin, isPremium } from "./plan";
 import { SESSION_COOKIE, SESSION_DAYS, hashToken, newToken } from "./session-token";
 
 /** The signed-in user for this request, or null. Memoized per request. */
@@ -11,7 +11,9 @@ export const getUser = cache(async () => {
   if (!token) return null;
   const session = await db.session.findUnique({ where: { id: hashToken(token) }, include: { user: true } });
   if (!session || session.expiresAt < new Date()) return null;
-  return session.user;
+  // Premium the owner gave this email, if any.
+  const grant = await db.premiumGrant.findUnique({ where: { email: session.user.email.toLowerCase() }, select: { expiresAt: true } });
+  return { ...session.user, grant };
 });
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getUser>>>;
@@ -27,6 +29,13 @@ export async function requireUser(next = "/"): Promise<CurrentUser> {
 export async function requirePremium(next = "/"): Promise<CurrentUser> {
   const user = await requireUser(next);
   if (!isPremium(user)) redirect("/pricing?locked=1");
+  return user;
+}
+
+/** The signed-in owner (an ADMIN_EMAILS address); anyone else gets a 404. */
+export async function requireOwner(next = "/admin"): Promise<CurrentUser> {
+  const user = await requireUser(next);
+  if (!isAdmin(user.email)) notFound();
   return user;
 }
 

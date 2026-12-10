@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { getUser } from "@/lib/auth";
-import { isPremium } from "@/lib/plan";
+import { isAdmin, isPremium } from "@/lib/plan";
 import { BrandLogo } from "./brand";
 import { NavLinks } from "./nav-links";
 import { PrefsMenu, T } from "./prefs";
@@ -39,7 +39,7 @@ async function NavUserArea() {
   const initial = (user.displayName ?? user.name ?? user.email).slice(0, 1).toUpperCase();
   return (
     <>
-      <NavLinks premium={isPremium(user)} />
+      <NavLinks premium={isPremium(user)} admin={isAdmin(user.email)} />
       <PrefsMenu />
       <Link href="/trades/new" className="pl-nav-cta"><T>+ Log trade</T></Link>
       <Link href="/settings" className="pl-nav-avatar" aria-label="Profile and settings">
