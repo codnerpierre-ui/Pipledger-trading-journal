@@ -1,6 +1,7 @@
 import { connection, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/auth";
+import { Prisma } from "@/generated/prisma/client";
 import { cleanEntry, isDateKey, isEntryKind } from "@/lib/review";
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
@@ -32,6 +33,8 @@ export async function PUT(req: Request) {
     await db.journalEntry.deleteMany({ where: { userId: user.id, kind: body.kind, date: body.date } });
     return new Response(null, { status: 204 });
   }
-  await db.journalEntry.upsert({ where: key, create: { userId: user.id, kind: body.kind, date: body.date, data }, update: { data } });
+  // Prisma's JSON input type wants an index signature; the cleaned entry is plain JSON.
+  const json = data as Prisma.InputJsonObject;
+  await db.journalEntry.upsert({ where: key, create: { userId: user.id, kind: body.kind, date: body.date, data: json }, update: { data: json } });
   return new Response(null, { status: 204 });
 }
