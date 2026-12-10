@@ -34,20 +34,16 @@ const noop = () => () => {};
 const pctS = (v: number, dp = 2) => `${v > 0 ? "+" : ""}${v.toFixed(dp)}%`;
 const fmtPair = (p: string) => `${p.slice(0, 3)}/${p.slice(3)}`;
 
-export function SeasonalityView({ initialPair = "EURUSD", now }: { initialPair?: string; now: string }) {
-  const isClient = useSyncExternalStore(noop, () => true, () => false);
-  const today = useMemo(() => dayIndex(now.slice(0, 10)), [now]);
-  const thisYear = Number(now.slice(0, 4));
-  const [pair, setPair] = useState(initialPair);
-  const [lookback, setLookback] = useState<Lookback>("15Y");
-  const [load, setLoad] = useState<Load>({ state: "loading" });
-  const [sel, setSel] = useState<{ start: number; end: number }>({ start: today, end: Math.min(364, today + 20) });
-  const cache = useRef(new Map<string, { series: Series; source: string }>());
+const historyCache = new Map<string, { series: Series; source: string }>();
 
+/** Daily closes for a pair since 1999, cached for the session. Null pair = nothing to load. */
+function useHistory(pair: string | null): Load {
+  const [load, setLoad] = useState<Load>({ state: "loading" });
   useEffect(() => {
+    if (!pair) return;
     let alive = true;
-    const hit = cache.current.get(pair);
     const go = async () => {
+      const hit = historyCache.get(pair);
       if (hit) {
         setLoad({ state: "ready", ...hit });
         return;
@@ -58,7 +54,7 @@ export function SeasonalityView({ initialPair = "EURUSD", now }: { initialPair?:
         const json = await r.json();
         if (!r.ok) throw new Error(json.error ?? "Price history is unavailable right now.");
         const value = { series: { dates: json.dates, closes: json.closes }, source: json.source };
-        cache.current.set(pair, value);
+        historyCache.set(pair, value);
         if (alive) setLoad({ state: "ready", ...value });
       } catch (e) {
         if (alive) setLoad({ state: "error", message: (e as Error).message });
@@ -70,6 +66,34 @@ export function SeasonalityView({ initialPair = "EURUSD", now }: { initialPair?:
       clearTimeout(t);
     };
   }, [pair]);
+  return load;
+}
+
+const d = (md: string) => dayIndex(`2026-${md}`);
+/** Calendar presets for the window, like a seasonality terminal's period buttons. */
+const PRESETS = {
+  Full: { start: 0, end: 364 },
+  H1: { start: 0, end: d("06-30") },
+  H2: { start: d("07-01"), end: 364 },
+  Q1: { start: 0, end: d("03-31") },
+  Q2: { start: d("04-01"), end: d("06-30") },
+  Q3: { start: d("07-01"), end: d("09-30") },
+  Q4: { start: d("10-01"), end: 364 },
+} as const;
+type Preset = keyof typeof PRESETS;
+
+export function SeasonalityView({ initialPair = "EURUSD", now }: { initialPair?: string; now: string }) {
+  const isClient = useSyncExternalStore(noop, () => true, () => false);
+  const today = useMemo(() => dayIndex(now.slice(0, 10)), [now]);
+  const thisYear = Number(now.slice(0, 4));
+  const [pair, setPair] = useState(initialPair);
+  const [lookback, setLookback] = useState<Lookback>("15Y");
+  const [sel, setSel] = useState<{ start: number; end: number }>({ start: today, end: Math.min(364, today + 20) });
+  const [compare, setCompare] = useState<string>("");
+  const [showCurrent, setShowCurrent] = useState(true);
+  const [indexMode, setIndexMode] = useState(false);
+  const load = useHistory(pair);
+  const cmpLoad = useHistory(compare || null);
 
   const model = useMemo(() => {
     if (load.state !== "ready") return null;
@@ -84,6 +108,21 @@ export function SeasonalityView({ initialPair = "EURUSD", now }: { initialPair?:
   }, [load, lookback, thisYear, today]);
 
   const stats = useMemo(() => (model ? patternStats(model.grid, model.years, sel.start, sel.end) : null), [model, sel]);
+  // The comparison market over the same years.
+  const cmp = useMemo(() => {
+    if (!compare || cmpLoad.state !== "ready" || !model) return null;
+    const grid = yearGrid(cmpLoad.series);
+    const have = new Set(completeYears(grid));
+    const years = model.years.filter((y) => have.has(y));
+    if (years.length < 3) return null;
+    return { pair: compare, curve: seasonalCurve(grid, years), stats: patternStats(grid, years, sel.start, sel.end) };
+  }, [compare, cmpLoad, model, sel]);
+  const preset = (Object.keys(PRESETS) as Preset[]).find((k) => PRESETS[k].start === sel.start && PRESETS[k].end === sel.end) ?? null;
+  const len = sel.end - sel.start;
+  const shift = (dir: -1 | 1) => {
+    const start = Math.max(0, Math.min(364 - Math.min(len, 364), sel.start + dir * (len + 1)));
+    setSel({ start, end: start + len });
+  };
   // Weekday edge, months touched and volatility for the selected window.
   const deep = useMemo(() => {
     if (load.state !== "ready" || !model) return null;
@@ -107,6 +146,29 @@ export function SeasonalityView({ initialPair = "EURUSD", now }: { initialPair?:
         </div>
         {model && <div className="pl-season-meta">{model.years.length} years · {model.years[0]}–{model.years[model.years.length - 1]}</div>}
       </div>
+      <div className="pl-season-bar" role="toolbar" aria-label="Seasonality tools">
+        <div className="pl-season-group">
+          <button type="button" className="pl-season-step" onClick={() => shift(-1)} aria-label="Previous window">‹</button>
+          <button type="button" className="pl-season-step" onClick={() => shift(1)} aria-label="Next window">›</button>
+        </div>
+        <div className="pl-season-group" role="group" aria-label="Period">
+          {(Object.keys(PRESETS) as Preset[]).map((k) => (
+            <button key={k} type="button" className={`pl-season-preset ${preset === k ? "is-on" : ""}`} onClick={() => setSel({ ...PRESETS[k] })}>{k}</button>
+          ))}
+          <button type="button" className={`pl-season-preset ${!preset && sel.start === today ? "is-on" : ""}`} onClick={() => setSel({ start: today, end: Math.min(364, today + 20) })}>Next 3W</button>
+        </div>
+        <label className={`pl-season-compare ${compare ? "is-on" : ""}`}>
+          <span>Compare</span>
+          <select value={compare} onChange={(e) => setCompare(e.target.value)} aria-label="Compare with">
+            <option value="">None</option>
+            {SEASONAL_PAIRS.filter((p) => p !== pair).map((p) => <option key={p} value={p}>{fmtPair(p)}</option>)}
+          </select>
+        </label>
+        <div className="pl-season-group">
+          <button type="button" className={`pl-season-toggle ${showCurrent ? "is-on" : ""}`} aria-pressed={showCurrent} onClick={() => setShowCurrent((v) => !v)}>{thisYear} actual</button>
+          <button type="button" className={`pl-season-toggle ${indexMode ? "is-on" : ""}`} aria-pressed={indexMode} onClick={() => setIndexMode((v) => !v)}>Index (100)</button>
+        </div>
+      </div>
 
       {load.state === "error" ? (
         <div className="pl-tip is-warn">{load.message}</div>
@@ -116,15 +178,18 @@ export function SeasonalityView({ initialPair = "EURUSD", now }: { initialPair?:
         <>
           <div className="pl-grid pl-season-hero">
             <Card className="pl-season-trend" title={`Seasonal trend · ${fmtPair(pair)} · ${model.years.length}Y`} info="Average path of the market through the calendar year across the selected years (green above the year's start, red below). Drag across the chart to pick a window.">
-              <WindowChip stats={stats} />
-              <SeasonChart curve={model.curve} current={model.currentPath} today={today} sel={sel} onSelect={setSel} />
+              <WindowChip stats={stats} compare={cmp ? { pair: cmp.pair, stats: cmp.stats } : null} />
+              <SeasonChart curve={model.curve} current={showCurrent ? model.currentPath : null} compare={cmp?.curve ?? null} base={indexMode ? 100 : 0}
+                today={today} sel={sel} onSelect={setSel} label={fmtPair(pair)} compareLabel={cmp ? fmtPair(cmp.pair) : ""} />
               <div className="pl-season-legend">
-                <span><i className="is-avg" /> Seasonal average</span>
-                {model.currentPath && <span><i className="is-cur" /> {thisYear}</span>}
+                <span><i className="is-avg" /> {fmtPair(pair)} seasonal average</span>
+                {cmp && <span><i className="is-cmp" /> {fmtPair(cmp.pair)} seasonal average</span>}
+                {compare && cmpLoad.state === "loading" && <span>Loading {fmtPair(compare)}…</span>}
+                {showCurrent && model.currentPath && <span><i className="is-cur" /> {thisYear}</span>}
                 <span><i className="is-sel" /> Selected window</span>
               </div>
             </Card>
-            <VerdictCard stats={stats} volRatio={deep?.volRatio ?? null} path={windowPath(model.curve, sel.start, sel.end)} />
+            <VerdictCard stats={stats} volRatio={deep?.volRatio ?? null} path={windowPath(model.curve, sel.start, sel.end)} compare={cmp ? { pair: cmp.pair, stats: cmp.stats } : null} />
           </div>
           {stats && deep && (
             <>
@@ -150,9 +215,15 @@ export function SeasonalityView({ initialPair = "EURUSD", now }: { initialPair?:
   );
 }
 
-function SeasonChart({ curve, current, today, sel, onSelect }: {
+function SeasonChart({ curve, current, compare, base, label, compareLabel, today, sel, onSelect }: {
   curve: number[];
   current: (number | null)[] | null;
+  /** A second market's seasonal average to overlay. */
+  compare: number[] | null;
+  /** 0 = % change from Jan 1; 100 = index starting at 100. */
+  base: number;
+  label: string;
+  compareLabel: string;
   today: number;
   sel: { start: number; end: number };
   onSelect: (s: { start: number; end: number }) => void;
@@ -167,7 +238,8 @@ function SeasonChart({ curve, current, today, sel, onSelect }: {
   const padB = 26;
   const w = Math.max(0, size.width - padL - padR);
   const h = height - padT - padB;
-  const vals = [...curve, ...(current ?? []).filter((v): v is number => v != null)];
+  const vals = [...curve, ...(compare ?? []), ...(current ?? []).filter((v): v is number => v != null)];
+  const fmtV = (v: number) => (base ? (base + v).toFixed(2) : pctS(v));
   const ticks = niceTicks(Math.min(0, ...vals), Math.max(0, ...vals), 4);
   const lo = ticks[0];
   const hi = ticks[ticks.length - 1];
@@ -207,7 +279,7 @@ function SeasonChart({ curve, current, today, sel, onSelect }: {
           {ticks.map((t) => (
             <g key={t}>
               <line x1={padL} x2={padL + w} y1={y(t)} y2={y(t)} className={t === 0 ? "pl-axis-zero" : "pl-gridline"} />
-              <text x={padL - 8} y={y(t)} dy="0.32em" textAnchor="end" className="pl-tick">{t > 0 ? "+" : ""}{t}%</text>
+              <text x={padL - 8} y={y(t)} dy="0.32em" textAnchor="end" className="pl-tick">{base ? base + t : `${t > 0 ? "+" : ""}${t}%`}</text>
             </g>
           ))}
           {MONTHS.map((m, i) => (
@@ -217,6 +289,12 @@ function SeasonChart({ curve, current, today, sel, onSelect }: {
           <path d={avgArea} fill="url(#season-down)" clipPath="url(#season-below)" />
           <path d={path(curve)} fill="none" stroke="url(#season-stroke)" strokeWidth="7" opacity="0.16" />
           <path d={path(curve)} fill="none" stroke="url(#season-stroke)" strokeWidth="2.4" strokeLinejoin="round" />
+          {compare && (
+            <>
+              <path d={path(compare)} fill="none" stroke="#c084fc" strokeWidth="6" opacity="0.14" />
+              <path d={path(compare)} fill="none" stroke="#c084fc" strokeWidth="1.9" strokeLinejoin="round" />
+            </>
+          )}
           {current && <path d={path(current)} fill="none" stroke="#93c5fd" strokeWidth="1.6" strokeDasharray="4 3" />}
           <line x1={x(today)} x2={x(today)} y1={padT} y2={padT + h} className="pl-season-today" />
           <g transform={`translate(${Math.min(x(today) - 20, padL + w - 42)},${padT + 2})`}>
@@ -246,8 +324,9 @@ function SeasonChart({ curve, current, today, sel, onSelect }: {
       {hover != null && (
         <div className="pl-tooltip" style={{ left: Math.min(x(hover) + 14, size.width - 170), top: 10 }}>
           <div className="pl-tooltip-date">{indexLabel(hover)}</div>
-          <div className={`pl-tooltip-val ${curve[hover] >= 0 ? "pl-up" : "pl-down"}`}>{pctS(curve[hover])}</div>
-          <div className="pl-tooltip-sub">avg since Jan 1{current?.[hover] != null ? ` · this year ${pctS(current[hover]!)}` : ""}</div>
+          <div className={`pl-tooltip-val ${curve[hover] >= 0 ? "pl-up" : "pl-down"}`}>{fmtV(curve[hover])}</div>
+          <div className="pl-tooltip-sub">{label} avg {base ? "index" : "since Jan 1"}{current?.[hover] != null ? ` · this year ${fmtV(current[hover]!)}` : ""}</div>
+          {compare && <div className="pl-tooltip-sub pl-tooltip-cmp">{compareLabel} {fmtV(compare[hover])}</div>}
         </div>
       )}
     </div>
@@ -323,7 +402,7 @@ function UpcomingCard({ list, onPick, pair }: { list: PatternStats[]; onPick: (p
 }
 
 /** Floating summary of the selected window over the chart. */
-function WindowChip({ stats }: { stats: PatternStats | null }) {
+function WindowChip({ stats, compare }: { stats: PatternStats | null; compare: { pair: string; stats: PatternStats | null } | null }) {
   if (!stats) return <div className="pl-season-chip is-empty">Drag across the chart to pick a window</div>;
   const bull = stats.direction === "bullish";
   return (
@@ -331,6 +410,7 @@ function WindowChip({ stats }: { stats: PatternStats | null }) {
       <span>{indexLabel(stats.start)} → {indexLabel(stats.end)}</span>
       <b>{pctS(stats.avg)}</b>
       <em>{Math.round(stats.hitRate * 100)}% {bull ? "up" : "down"}</em>
+      {compare?.stats && <i className="pl-season-chip-cmp">{fmtPair(compare.pair)} {pctS(compare.stats.avg)}</i>}
     </div>
   );
 }
@@ -372,7 +452,12 @@ function PathSpark({ values, up }: { values: number[]; up: boolean }) {
 }
 
 /** Ring gauge of the hit rate, plus the window's key numbers. */
-function VerdictCard({ stats, volRatio, path }: { stats: PatternStats | null; volRatio: number | null; path: number[] }) {
+function VerdictCard({ stats, volRatio, path, compare }: {
+  stats: PatternStats | null;
+  volRatio: number | null;
+  path: number[];
+  compare: { pair: string; stats: PatternStats | null } | null;
+}) {
   if (!stats) return <Card title="Window verdict"><Empty>Drag across the chart to pick a window.</Empty></Card>;
   const bull = stats.direction === "bullish";
   const up = stats.years.filter((r) => r.ret > 0).length;
@@ -406,6 +491,15 @@ function VerdictCard({ stats, volRatio, path }: { stats: PatternStats | null; vo
           <em>{up} up · {down} down years</em>
         </div>
       </div>
+      {compare?.stats && (
+        <div className="pl-verdict-cmp">
+          <span>COMPARE · {fmtPair(compare.pair)}</span>
+          <div>
+            <b className={compare.stats.avg >= 0 ? "pl-up" : "pl-down"}>{pctS(compare.stats.avg)}</b>
+            <em>{Math.round(compare.stats.hitRate * 100)}% {compare.stats.direction === "bullish" ? "up" : "down"} · {compare.stats.direction === stats.direction ? "same direction" : "opposite direction"}</em>
+          </div>
+        </div>
+      )}
       <div className="pl-verdict-pathbox">
         <span>AVERAGE PATH IN THE WINDOW</span>
         <PathSpark values={path} up={bull} />
