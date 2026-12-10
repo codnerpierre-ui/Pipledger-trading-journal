@@ -174,9 +174,17 @@ body {
 
 /* Brand: logo mark + wordmark */
 .pl-brand { display: inline-flex; align-items: center; gap: 10px; line-height: 1; }
-.pl-brand-mark { flex: none; filter: drop-shadow(0 6px 18px rgba(34, 197, 94, 0.45)); transition: transform 0.25s ease; }
-.pl-logo:hover .pl-brand-mark { transform: rotate(-6deg) scale(1.05); }
+.pl-brand-mark { flex: none; filter: drop-shadow(0 4px 10px rgba(4, 32, 28, 0.35)); transition: transform 0.2s ease; }
+.pl-logo:hover .pl-brand-mark { transform: translateY(-1px); }
 .pl-brand-word { display: inline-flex; align-items: baseline; font-family: var(--font-geist-sans, ui-sans-serif), system-ui, sans-serif; letter-spacing: -0.035em; white-space: nowrap; }
 .pl-brand-word b { font-weight: 800; color: var(--pl-strong); }
-.pl-brand-word span { font-weight: 600; background: linear-gradient(120deg, #4ade80 10%, #2dd4bf 90%); -webkit-background-clip: text; background-clip: text; color: transparent; }
-html.light .pl-brand-word span { background-image: linear-gradient(120deg, #16a34a 10%, #0d9488 90%); }
+.pl-brand-word span { font-weight: 600; color: #34d399; }
+html.light .pl-brand-word span { color: #047857; }
+
+/* Site footer */
+.pl-site-foot { font-family: var(--font-geist-sans, ui-sans-serif), system-ui, sans-serif; margin-top: auto; padding: 22px 24px 26px; border-top: 1px solid rgb(var(--pl-ink) / 0.07); font-size: 12px; color: rgb(var(--pl-ink) / 0.45); }
+.pl-site-foot-inner { max-width: 1480px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; }
+.pl-site-foot b { font-weight: 600; color: rgb(var(--pl-ink) / 0.75); }
+.pl-site-foot nav { display: flex; gap: 14px; }
+.pl-site-foot a { color: inherit; text-decoration: none; }
+.pl-site-foot a:hover { color: rgb(var(--pl-ink) / 0.85); }

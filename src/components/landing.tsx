@@ -117,7 +117,6 @@ export function Landing({ now, price }: { now: string; price: PriceInfo | null }
       </section>
 
       <footer className="pl-landing-foot">
-        <div>© {nowDate.getFullYear()} PipLedger</div>
         <div className="pl-landing-links">
           <Link href="/pricing">Pricing</Link>
           <Link href="/login">Sign in</Link>
