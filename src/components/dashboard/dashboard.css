@@ -1811,7 +1811,6 @@ html.light .pl-bt-tag { color: #0369a1; }
   .pl-bt-kpis { gap: 12px; }
   .pl-bt-ticket { grid-template-columns: 1fr 1fr; }
   .pl-bt-ticket label:last-child { grid-column: 1 / -1; }
-  .pl-bt-controls .pl-seg:last-child { display: none; }
 }
 .pl-bt-spark path:not([fill="none"]) { stroke: none; }
 
@@ -1826,3 +1825,46 @@ html.light .pl-bt-tag { color: #0369a1; }
 @media (prefers-reduced-motion: reduce) { .pl-perf-ping { animation: none; opacity: 0.25; } }
 .pl-perf-tag-val { transition: opacity 0.2s ease; }
 .pl-perf-time { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* ── Replay chart: pan, zoom, crosshair and drawing tools ──────────── */
+.pl-rc { display: flex; gap: 8px; }
+.pl-rc-tools { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border-radius: 12px; background: rgb(var(--pl-ink) / 0.03); border: 1px solid var(--pl-line-2); align-self: flex-start; }
+.pl-rc-tools > button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; border: 1px solid transparent; background: none; color: var(--pl-muted); cursor: pointer; transition: background 0.12s ease, color 0.12s ease; }
+.pl-rc-tools > button:hover:not(:disabled) { color: var(--pl-strong); background: rgb(var(--pl-ink) / 0.06); }
+.pl-rc-tools > button.is-on { color: #04130f; background: linear-gradient(135deg, #5eead4, #38bdf8); }
+.pl-rc-tools > button:disabled { opacity: 0.3; cursor: default; }
+.pl-rc-tools > button.is-danger { color: #fff; background: #e11d48; }
+.pl-rc-sep { width: 22px; height: 1px; margin: 3px 0; background: var(--pl-line-2); }
+.pl-rc-colors { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 2px; }
+.pl-rc-color { width: 14px; height: 14px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; box-shadow: 0 0 0 1px rgb(var(--pl-ink) / 0.2); }
+.pl-rc-color.is-on { border-color: rgb(var(--pl-surface)); box-shadow: 0 0 0 2px var(--pl-strong); }
+.pl-rc-chart { position: relative; flex: 1; min-width: 0; user-select: none; -webkit-user-select: none; }
+.pl-rc-svg { display: block; touch-action: none; cursor: grab; }
+.pl-rc-svg.is-dragging { cursor: grabbing; }
+.pl-rc-svg.is-drawing { cursor: crosshair; }
+.pl-rc-chart .pl-bt-legend strong { font: 700 14px var(--pl-mono); }
+.pl-rc-chart .pl-bt-legend strong.pl-up, .pl-rc-chart .pl-bt-legend span.pl-up { color: var(--pl-green-2); }
+.pl-rc-chart .pl-bt-legend strong.pl-down, .pl-rc-chart .pl-bt-legend span.pl-down { color: var(--pl-red-2); }
+.pl-rc-hint { position: absolute; top: 28px; left: 50%; transform: translateX(-50%); z-index: 2; padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #04130f; background: #5eead4; pointer-events: none; white-space: nowrap; box-shadow: 0 6px 18px -8px rgba(94, 234, 212, 0.9); }
+.pl-rc-drawing.is-ghost { opacity: 0.7; }
+.pl-rc-handle { fill: rgb(var(--pl-surface)); stroke-width: 2; }
+.pl-rc-fibtext { font: 600 10px var(--pl-mono); }
+.pl-rc-tagtext { font: 700 10.5px var(--pl-mono); fill: #04130f; }
+.pl-rc-grip { font-size: 12px; fill: var(--pl-muted); }
+.pl-bt-level.is-draggable rect { cursor: ns-resize; }
+.pl-rc-cross line { stroke: rgb(var(--pl-ink) / 0.45); stroke-width: 1; stroke-dasharray: 3 3; }
+.pl-rc-cross rect { fill: #334155; }
+.pl-rc-cross text { font: 600 10.5px var(--pl-mono); fill: #f8fafc; }
+html.light .pl-rc-cross rect { fill: #1e293b; }
+.pl-rc-zoom { position: absolute; display: flex; gap: 4px; z-index: 2; }
+.pl-rc-zoom button { width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--pl-line-2); background: rgb(var(--pl-surface) / 0.9); color: var(--pl-strong); font-size: 16px; font-weight: 700; cursor: pointer; backdrop-filter: blur(6px); }
+.pl-rc-zoom button.is-latest { color: #04130f; background: #5eead4; border-color: transparent; }
+@media (max-width: 640px) {
+  .pl-rc { flex-direction: column; }
+  .pl-rc-tools { flex-direction: row; flex-wrap: wrap; align-self: stretch; justify-content: center; }
+  .pl-rc-sep { width: 1px; height: 22px; margin: 0 3px; }
+  .pl-rc-colors { display: flex; }
+}
+/* The chart sizes itself to its box; don't let its drawn width hold the layout open. */
+.pl-bt-replay, .pl-bt-home { min-width: 0; }
+.pl-rc-chart { contain: inline-size; overflow: hidden; }

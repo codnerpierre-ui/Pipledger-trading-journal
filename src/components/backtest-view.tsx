@@ -5,9 +5,10 @@ import {
   BT_BY_ID, BT_INSTRUMENTS, BT_TIMEFRAMES, CONTEXT_BARS, backtestStats, hitInBar, pipsOf, pnlOf, rMultiple,
   type BtInstrument, type BtTimeframe, type BtTrade, type Candle, type Side,
 } from "@/lib/backtest";
-import { niceTicks } from "./dashboard/charts";
-import { Card, Empty, Segmented, useSize } from "./dashboard/ui";
+import { Card, Empty, Segmented } from "./dashboard/ui";
 import { useT } from "./prefs";
+import { ReplayChart, when } from "./replay-chart";
+import type { Drawing } from "@/lib/drawings";
 import "./dashboard/dashboard.css";
 
 interface Session {
@@ -20,6 +21,7 @@ interface Session {
   startBalance: number;
   riskPct: number;
   trades: BtTrade[];
+  drawings?: Drawing[];
   updatedAt: string;
 }
 
@@ -28,13 +30,6 @@ const GROUPS = [...new Set(BT_INSTRUMENTS.map((i) => i.group))];
 const money = (v: number, sign = false) => `${sign && v > 0 ? "+" : v < 0 ? "−" : ""}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const signed = (v: number, d = 1) => `${v > 0 ? "+" : ""}${v.toFixed(d)}`;
 const tone = (v: number) => (v > 0 ? "pl-up" : v < 0 ? "pl-down" : "");
-
-function when(t: number, tf: BtTimeframe, withYear = false) {
-  const d = new Date(t * 1000);
-  const date = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: withYear || tf === "D1" ? "numeric" : undefined, timeZone: "UTC" });
-  if (tf === "D1") return date;
-  return `${date} ${d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" })}`;
-}
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, { ...init, headers: { "Content-Type": "application/json", ...init?.headers } });
@@ -245,7 +240,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   const [useTp, setUseTp] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<"1×" | "2×" | "4×" | "8×">("2×");
-  const [zoom, setZoom] = useState<"60" | "120" | "240">("120");
+  const [drawings, setDrawings] = useState<Drawing[]>(session.drawings ?? []);
   const [save, setSave] = useState<SaveState>("saved");
   const exhausted = useRef(false);
   const loadingMore = useRef(false);
@@ -315,7 +310,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   }, [step]);
 
   // Save progress a moment after it changes.
-  const payload = useMemo(() => (bar ? JSON.stringify({ cursorT: bar.t, trades, riskPct }) : null), [bar, trades, riskPct]);
+  const payload = useMemo(() => (bar ? JSON.stringify({ cursorT: bar.t, trades, riskPct, drawings }) : null), [bar, trades, riskPct, drawings]);
   const savedPayload = useRef<string | null>(null);
   useEffect(() => {
     if (!payload) return;
@@ -359,6 +354,20 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   };
   const closeTrade = (id: string) => bar && setState((s) => ({ ...s, trades: s.trades.map((t) => (t.id === id && t.exit == null ? { ...t, exit: bar.c, closeT: bar.t, result: "manual" as const } : t)) }));
   const breakEven = (id: string) => setState((s) => ({ ...s, trades: s.trades.map((t) => (t.id === id && t.exit == null ? { ...t, sl: t.entry } : t)) }));
+  // Dragging a stop or target on the chart. It stays on the right side of the price so it can't fill instantly.
+  const moveLevel = (id: string, which: "sl" | "tp", price: number) => {
+    if (!bar) return;
+    const gap = inst.pip / 10;
+    setState((s) => ({
+      ...s,
+      trades: s.trades.map((t) => {
+        if (t.id !== id || t.exit != null) return t;
+        const below = (t.side === "buy") === (which === "sl");
+        const v = +(below ? Math.min(price, bar.c - gap) : Math.max(price, bar.c + gap)).toFixed(inst.digits);
+        return which === "sl" ? { ...t, sl: v } : { ...t, tp: v };
+      }),
+    }));
+  };
   const removeTrade = (id: string) => setState((s) => ({ ...s, trades: s.trades.filter((t) => t.id !== id) }));
 
   const progress = candles.length && bar ? Math.max(0, bar.t - startT) : 0;
@@ -383,7 +392,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
         <div className="pl-bt-stage">
           <div className="pl-card pl-bt-chart-card">
             {loadErr ? <Empty>{loadErr}</Empty> : !bar ? <div className="pl-shimmer" style={{ height: 460, borderRadius: 14 }} /> : (
-              <CandleChart candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} bars={Number(zoom)} startT={startT} />
+              <ReplayChart candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel} />
             )}
             <div className="pl-bt-controls">
               <button type="button" className={`pl-bt-play ${playing ? "is-on" : ""}`} onClick={() => setPlaying((p) => !p)} disabled={!bar || atEnd} aria-label={playing ? tr("Pause") : tr("Play")}>{playing ? "❚❚" : "▶"}</button>
@@ -391,8 +400,6 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
               <button type="button" className="pl-bt-ctl" onClick={() => step(10)} disabled={!bar || atEnd}>+10</button>
               <button type="button" className="pl-bt-ctl" onClick={() => step(Math.max(1, Math.round(DAY / spec.seconds)))} disabled={!bar || atEnd || tf === "D1"}>+1 {tr("day")}</button>
               <Segmented label="Speed" options={["1×", "2×", "4×", "8×"] as const} value={speed} onChange={setSpeed} />
-              <span className="pl-bt-spacer" />
-              <Segmented label="Zoom" options={["60", "120", "240"] as const} value={zoom} onChange={setZoom} />
             </div>
             <div className="pl-bt-timeline">
               <span>{bar ? when(bar.t, tf, true) : "—"}</span>
@@ -506,157 +513,6 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
           </Card>
         </div>
       </div>
-    </div>
-  );
-}
-
-/* ── Candlestick chart ────────────────────────────────────────────── */
-
-function CandleChart({ candles, ci, trades, inst, tf, bars, startT }: { candles: Candle[]; ci: number; trades: BtTrade[]; inst: BtInstrument; tf: BtTimeframe; bars: number; startT: number }) {
-  const [ref, size] = useSize<HTMLDivElement>();
-  const [hover, setHover] = useState<number | null>(null);
-  const compact = size.width > 0 && size.width < 560;
-  const height = compact ? 360 : 460;
-  const padL = 8;
-  const padR = compact ? 62 : 76;
-  const padT = 30;
-  const padB = 24;
-  const ahead = Math.max(4, Math.round(bars * 0.08)); // empty space on the right, where the future is
-  const first = Math.max(0, ci + 1 - bars);
-  const view = candles.slice(first, ci + 1);
-  const slots = bars + ahead;
-  const w = Math.max(0, size.width - padL - padR);
-  const h = height - padT - padB;
-  const slot = w / slots;
-  const open = trades.filter((t) => t.exit == null);
-  let lo = Math.min(...view.map((k) => k.l));
-  let hi = Math.max(...view.map((k) => k.h));
-  for (const t of open) {
-    lo = Math.min(lo, t.sl, t.tp ?? lo);
-    hi = Math.max(hi, t.sl, t.tp ?? hi);
-  }
-  const pad = (hi - lo) * 0.06 || hi * 0.001;
-  lo -= pad;
-  hi += pad;
-  const ticks = niceTicks(lo, hi, compact ? 5 : 7).filter((v) => v >= lo && v <= hi);
-  const x = (i: number) => padL + (i - first + 0.5) * slot;
-  const y = (v: number) => padT + h - ((v - lo) / (hi - lo || 1)) * h;
-  const bodyW = Math.max(1, Math.min(14, slot * 0.68));
-  const last = candles[ci];
-  const shown = hover != null && candles[hover] ? candles[hover] : last;
-  const indexOf = (t: number) => {
-    for (let i = ci; i >= first; i--) if (candles[i].t <= t) return i;
-    return -1;
-  };
-  const closedInView = trades.filter((t) => t.exit != null && t.closeT! >= (view[0]?.t ?? 0) && t.closeT! <= last.t);
-  const startIdx = indexOf(startT);
-  const labelEvery = Math.max(1, Math.ceil(slots / Math.max(2, Math.floor(w / 110))));
-  const fmt = (v: number) => v.toFixed(inst.digits);
-  const chg = shown.c - shown.o;
-
-  const levels: { v: number; cls: string; text: string }[] = [];
-  for (const t of open) {
-    levels.push({ v: t.entry, cls: `is-entry is-${t.side}`, text: `${t.side === "buy" ? "▲" : "▼"} ${fmt(t.entry)}` });
-    levels.push({ v: t.sl, cls: t.sl === t.entry ? "is-be" : "is-sl", text: `SL ${fmt(t.sl)}` });
-    if (t.tp != null) levels.push({ v: t.tp, cls: "is-tp", text: `TP ${fmt(t.tp)}` });
-  }
-
-  return (
-    <div ref={ref} className="pl-chart pl-bt-chart" style={{ height }}>
-      <div className="pl-bt-legend">
-        <b>{inst.id}</b><span>{tf}</span>
-        <em>{when(shown.t, tf, true)}</em>
-        <span>O <i>{fmt(shown.o)}</i></span><span>H <i>{fmt(shown.h)}</i></span><span>L <i>{fmt(shown.l)}</i></span><span>C <i className={tone(chg)}>{fmt(shown.c)}</i></span>
-      </div>
-      {size.width > 0 && (
-        <svg width={size.width} height={height} role="img" aria-label="Replay candlestick chart">
-          <defs>
-            <linearGradient id="pl-bt-future" x1="0" x2="1">
-              <stop offset="0" stopColor="rgb(var(--pl-ink))" stopOpacity="0" />
-              <stop offset="1" stopColor="rgb(var(--pl-ink))" stopOpacity="0.05" />
-            </linearGradient>
-            <clipPath id="pl-bt-plot"><rect x={padL} y={padT} width={w} height={h} /></clipPath>
-          </defs>
-          <rect x={x(ci) + slot / 2} y={padT} width={Math.max(0, padL + w - (x(ci) + slot / 2))} height={h} fill="url(#pl-bt-future)" />
-          {ticks.map((v) => (
-            <g key={v}>
-              <line x1={padL} x2={padL + w} y1={y(v)} y2={y(v)} className="pl-gridline" />
-              {![last.c, ...levels.map((l) => l.v)].some((lv) => Math.abs(y(lv) - y(v)) < 13) && (
-                <text x={padL + w + 6} y={y(v)} dy="0.32em" className="pl-tick">{v.toFixed(inst.digits > 3 ? 4 : inst.digits)}</text>
-              )}
-            </g>
-          ))}
-          {view.map((k, j) => (j + first) % labelEvery === 0 && x(j + first) > padL + 36 ? <text key={k.t} x={x(j + first)} y={height - 6} textAnchor="middle" className="pl-tick">{when(k.t, tf).replace(/, \d{4}$/, "")}</text> : null)}
-          {startIdx >= first && startIdx > 0 && (
-            <g>
-              <line x1={x(startIdx) - slot / 2} x2={x(startIdx) - slot / 2} y1={padT} y2={padT + h} className="pl-bt-startline" />
-              <text x={x(startIdx) - slot / 2 + 4} y={padT + 12} className="pl-bt-starttext">START</text>
-            </g>
-          )}
-          {view.map((k, j) => {
-            const i = j + first;
-            const up = k.c >= k.o;
-            const top = y(Math.max(k.o, k.c));
-            const bh = Math.max(1, Math.abs(y(k.o) - y(k.c)));
-            return (
-              <g key={k.t} className={up ? "pl-bt-up" : "pl-bt-down"} opacity={hover != null && hover !== i ? 0.75 : 1}>
-                <line x1={x(i)} x2={x(i)} y1={y(k.h)} y2={y(k.l)} />
-                <rect x={x(i) - bodyW / 2} y={top} width={bodyW} height={bh} rx={bodyW > 5 ? 1.5 : 0} />
-              </g>
-            );
-          })}
-          <g clipPath="url(#pl-bt-plot)">
-          {closedInView.map((t) => {
-            const a = indexOf(t.openT);
-            const b = indexOf(t.closeT!);
-            const win = pnlOf(t) > 0;
-            if (b < 0) return null;
-            const ax = a >= 0 ? x(a) : padL;
-            return (
-              <g key={t.id} className={`pl-bt-done ${win ? "is-win" : "is-loss"}`}>
-                <line x1={ax} y1={y(t.entry)} x2={x(b)} y2={y(t.exit!)} />
-                {a >= 0 && <path d={t.side === "buy" ? `M${ax - 5},${y(t.entry) + 9}l5,-7l5,7z` : `M${ax - 5},${y(t.entry) - 9}l5,7l5,-7z`} className={`pl-bt-arrow is-${t.side}`} />}
-                <circle cx={x(b)} cy={y(t.exit!)} r={3.5} />
-              </g>
-            );
-          })}
-          {open.map((t) => {
-            const a = indexOf(t.openT);
-            const ax = a >= 0 ? x(a) : padL;
-            const end = padL + w;
-            const win = rMultiple(t, last.c) >= 0;
-            return (
-              <g key={t.id}>
-                {t.tp != null && <rect x={ax} width={end - ax} y={Math.min(y(t.tp), y(t.entry))} height={Math.abs(y(t.tp) - y(t.entry))} className="pl-bt-zone is-tp" />}
-                <rect x={ax} width={end - ax} y={Math.min(y(t.sl), y(t.entry))} height={Math.abs(y(t.sl) - y(t.entry))} className="pl-bt-zone is-sl" />
-                <line x1={ax} x2={x(ci)} y1={y(t.entry)} y2={y(last.c)} className={`pl-bt-run ${win ? "is-win" : "is-loss"}`} />
-                {a >= 0 && <path d={t.side === "buy" ? `M${ax - 5},${y(t.entry) + 9}l5,-7l5,7z` : `M${ax - 5},${y(t.entry) - 9}l5,7l5,-7z`} className={`pl-bt-arrow is-${t.side}`} />}
-              </g>
-            );
-          })}
-          </g>
-          {levels.map((l, i) => (
-            <g key={i} className={`pl-bt-level ${l.cls}`}>
-              <line x1={padL} x2={padL + w} y1={y(l.v)} y2={y(l.v)} />
-              <rect x={padL + w + 2} y={y(l.v) - 8} width={padR - 4} height={16} rx={4} />
-              <text x={padL + w + 6} y={y(l.v)} dy="0.34em">{compact ? fmt(l.v) : l.text}</text>
-            </g>
-          ))}
-          <g className={`pl-bt-last ${last.c >= last.o ? "is-up" : "is-down"}`}>
-            <line x1={padL} x2={padL + w} y1={y(last.c)} y2={y(last.c)} />
-            <rect x={padL + w + 2} y={y(last.c) - 9} width={padR - 4} height={18} rx={4} />
-            <text x={padL + w + 6} y={y(last.c)} dy="0.34em">{fmt(last.c)}</text>
-          </g>
-          {hover != null && <line x1={x(hover)} x2={x(hover)} y1={padT} y2={padT + h} className="pl-crosshair" />}
-          <rect x={padL} y={padT} width={w} height={h} fill="transparent"
-            onPointerMove={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              const i = first + Math.floor((e.clientX - r.left) / (slot || 1));
-              setHover(i >= first && i <= ci ? i : null);
-            }}
-            onPointerLeave={() => setHover(null)} />
-        </svg>
-      )}
     </div>
   );
 }

@@ -89,6 +89,8 @@ const fr: Dict = {
   "Backtest": "Backtest", "Indices": "Indices", "Forex": "Forex",
   "just now": "à l'instant", "Market closed": "Marché fermé",
   Auto: "Auto",
+  // Replay chart tools
+  "Drawing tools": "Outils de dessin", "Move / pan": "Déplacer", "Trend line": "Ligne de tendance", "Ray": "Demi-droite", "Horizontal line": "Ligne horizontale", "Vertical line": "Ligne verticale", "Rectangle": "Rectangle", "Fibonacci retracement": "Retracement de Fibonacci", "Delete drawing": "Supprimer le dessin", "Clear all drawings": "Effacer tous les dessins", "Tap again to clear all drawings": "Touchez encore pour tout effacer", "Tap the second point": "Touchez le deuxième point", "Tap or drag on the chart to draw": "Touchez ou glissez sur le graphique pour dessiner", "Tap on the chart to place the line": "Touchez le graphique pour placer la ligne", "Zoom out": "Dézoomer", "Zoom in": "Zoomer", "Go to the latest candle": "Aller à la dernière bougie",
 };
 
 const es: Dict = {
@@ -160,6 +162,8 @@ const es: Dict = {
   "Indices": "Índices", "Forex": "Forex",
   "just now": "ahora mismo", "Market closed": "Mercado cerrado",
   Auto: "Auto",
+  // Replay chart tools
+  "Drawing tools": "Herramientas de dibujo", "Move / pan": "Mover", "Trend line": "Línea de tendencia", "Ray": "Rayo", "Horizontal line": "Línea horizontal", "Vertical line": "Línea vertical", "Rectangle": "Rectángulo", "Fibonacci retracement": "Retroceso de Fibonacci", "Delete drawing": "Eliminar dibujo", "Clear all drawings": "Borrar todos los dibujos", "Tap again to clear all drawings": "Toca otra vez para borrar todo", "Tap the second point": "Toca el segundo punto", "Tap or drag on the chart to draw": "Toca o arrastra en el gráfico para dibujar", "Tap on the chart to place the line": "Toca el gráfico para colocar la línea", "Zoom out": "Alejar", "Zoom in": "Acercar", "Go to the latest candle": "Ir a la última vela",
 };
 
 const DICTS: Record<Lang, Dict> = { en: {}, fr, es };

@@ -17,5 +17,5 @@ export async function backtestUser() {
 
 export const SESSION_SELECT = {
   id: true, name: true, symbol: true, timeframe: true, startAt: true, cursorT: true,
-  startBalance: true, riskPct: true, trades: true, createdAt: true, updatedAt: true,
+  startBalance: true, riskPct: true, trades: true, drawings: true, createdAt: true, updatedAt: true,
 } as const;

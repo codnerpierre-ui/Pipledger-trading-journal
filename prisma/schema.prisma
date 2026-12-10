@@ -158,6 +158,7 @@ model BacktestSession {
   startBalance Float
   riskPct      Float    @default(1)
   trades       Json     @default("[]")
+  drawings     Json     @default("[]") // trend lines, boxes, Fibonacci… drawn on the replay chart
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
