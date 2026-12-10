@@ -1002,7 +1002,9 @@ fieldset.pl-field { border: 0; padding: 0; margin: 0; }
 .pl-cal-filters { margin-bottom: 14px; }
 .pl-tv { height: 680px; display: flex; flex-direction: column; }
 .pl-tv-inner { flex: 1; min-height: 0; border-radius: 12px; overflow: hidden; }
-.pl-tv-inner > div { height: 100%; }
+.pl-tv-inner > div, .pl-tv-inner > iframe { display: block; width: 100%; height: 100% !important; border: 0; }
+.pl-tv-blocked { margin: 10px 0 0; font-size: 13px; color: var(--pl-muted, #9aa3b2); }
+.pl-tv-blocked a { color: #34d399; }
 .tradingview-widget-copyright { margin-top: 8px; font-size: 11px; text-align: right; }
 .tradingview-widget-copyright a { color: var(--pl-faint); text-decoration: none; }
 .pl-sessions-clock { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
