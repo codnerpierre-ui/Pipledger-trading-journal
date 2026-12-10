@@ -21,6 +21,7 @@ describe("squawk", () => {
     expect(r?.outlook?.dir).toBe("higher");
     expect(parseRelease("US Initial Jobless Claims Actual 240K (Forecast 225K, Previous 221K)")?.outlook?.bias).toBe("bearish");
     expect(parseRelease("Gold rises to a record high")).toBeNull();
+    expect(parseRelease("New Zealand Visitor Arrivals Actual 2,810 (Forecast -, Previous 2,290 ,Revision 2,700)")?.previous).toBe("2,290");
   });
 
   it("maps releases to currencies and flags important headlines", () => {

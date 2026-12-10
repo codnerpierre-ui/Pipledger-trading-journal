@@ -135,6 +135,11 @@ accounts) to link it.
   billing portal, and `/api/stripe/webhook` keeps the plan in sync.
 - **Settings** (`/settings`): profile, risk per trade, the currencies you trade,
   plan, sign out and delete account.
+- **Calendar actuals**: Forex Factory's feed has no actual figures, so
+  `/api/calendar` matches FinancialJuice release headlines ("… Actual X
+  (Forecast Y, Previous Z)") to events by currency, time and figures, stores
+  them in `CalendarActual`, and fills them in. Cached 60 s; the page polls
+  every minute. Set `FINANCE_CALENDAR_API_KEY` for a licensed feed with actuals.
 - **Calendar** (`/calendar`): our own Forex Factory–style weekly calendar
   (`/api/calendar`: Forex Factory weekly feed, or the Finance Calendar API with
   actual figures when `FINANCE_CALENDAR_API_KEY` is set), with impact and

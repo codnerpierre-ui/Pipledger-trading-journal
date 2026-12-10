@@ -95,7 +95,8 @@ export function ForexCalendar({ favorites }: { favorites: string[] }) {
       }
     };
     const first = setTimeout(load, 0);
-    const id = setInterval(load, 5 * 60_000);
+    // Every minute, so actual figures appear soon after each release.
+    const id = setInterval(load, 60_000);
     return () => {
       alive = false;
       clearTimeout(first);
@@ -226,7 +227,7 @@ export function ForexCalendar({ favorites }: { favorites: string[] }) {
       )}
       {load.state === "ready" && (
         <p className="pl-news-foot">
-          Times in your time zone. {load.attribution}.{!load.hasActuals && " Actual figures appear in the TradingView view."} ▲/▼ compare the actual with the forecast; green is good for the currency, red is bad. Outlook shows whether the forecast is above or below the previous figure (after release: the actual vs the forecast) and the usual reading for the currency; for unemployment and jobless claims a higher number is bearish. A guide, not a trade signal.
+          Times in your time zone. {load.attribution}.{load.hasActuals ? " Actuals usually appear within a minute or two of the release; a few smaller releases may stay blank (see the TradingView view)." : " Actual figures are unavailable right now; see the TradingView view."} ▲/▼ compare the actual with the forecast; green is good for the currency, red is bad. Outlook shows whether the forecast is above or below the previous figure (after release: the actual vs the forecast) and the usual reading for the currency; for unemployment and jobless claims a higher number is bearish. A guide, not a trade signal.
         </p>
       )}
     </>
@@ -244,7 +245,7 @@ export function CalendarSwitcher({ favorites }: { favorites: string[] }) {
         <Segmented label="Calendar view" options={VIEWS} value={view} onChange={setView} />
       </div>
       {view === "PipLedger" ? (
-        <Card title="Economic calendar" info="High, medium and low impact releases for the currencies you pick, in your time zone. Refreshes every 5 minutes.">
+        <Card title="Economic calendar" info="High, medium and low impact releases for the currencies you pick, in your time zone, with previous, forecast and actual figures. Refreshes every minute.">
           <ForexCalendar favorites={favorites} />
         </Card>
       ) : (
