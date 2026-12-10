@@ -48,7 +48,7 @@ async function LoginCard({ searchParams }: { searchParams: Promise<Record<string
         </a>
       ) : null}
       <small>
-        By continuing you agree to use PipLedger as a journal, not as financial advice. <Link href="/pricing">See plans</Link>
+        By continuing you agree to the <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy policy</Link>. PipLedger is a journal, not financial advice.
       </small>
     </div>
   );

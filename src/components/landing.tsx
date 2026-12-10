@@ -121,6 +121,8 @@ export function Landing({ now, price }: { now: string; price: PriceInfo | null }
         <div className="pl-landing-links">
           <Link href="/pricing">Pricing</Link>
           <Link href="/login">Sign in</Link>
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/terms">Terms</Link>
         </div>
         <p>Trading forex and CFDs carries a high risk of losing money. PipLedger is a journal and analytics tool, not financial advice. Market data from the European Central Bank via Frankfurter; economic calendar by TradingView.</p>
       </footer>
