@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import {
   CORRELATION_PAIRS,
   CURRENCY_FLAGS,
@@ -10,10 +10,26 @@ import {
   currencyIndex,
   currencyStrength,
   pairChange,
+  pairPrice,
   splitPair,
   type Ccy,
   type RateDay,
 } from "@/lib/market";
+import {
+  CORR_WINDOW,
+  FEEDS,
+  INDEX_WINDOW,
+  MTF_LOOKBACK,
+  STRENGTH_LOOKBACK,
+  TF_FEED,
+  TIMEFRAMES,
+  latest,
+  toBars,
+  withLive,
+  type Feed,
+  type FeedData,
+  type Timeframe,
+} from "@/lib/live-market";
 import { niceTicks } from "./dashboard/charts";
 import { Card, Empty, Segmented, useSize } from "./dashboard/ui";
 import "./dashboard/dashboard.css";
@@ -22,18 +38,63 @@ export const CCY_COLORS: Record<Ccy, string> = {
   USD: "#60a5fa", EUR: "#a78bfa", GBP: "#f472b6", JPY: "#f87171", AUD: "#fbbf24", NZD: "#34d399", CAD: "#fb923c", CHF: "#22d3ee",
 };
 
-const STRENGTH_PERIODS = { "1D": 1, "1W": 5, "1M": 21, "3M": 63 } as const;
-const INDEX_WINDOWS = { "1M": 21, "3M": 63, "6M": 126 } as const;
-const CORR_WINDOWS = { "20D": 20, "60D": 60, "120D": 120 } as const;
-
 type Load = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; days: RateDay[]; source: string };
+type FeedState = { data: FeedData | null; error: boolean; at: number };
 
 const pct = (v: number | null, dp = 2) => (v == null ? "–" : `${v > 0 ? "+" : ""}${v.toFixed(dp)}%`);
-const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+/** "Dec 9, 2026" for daily bars, "Dec 9, 14:05" for intraday ones (viewer's time zone). */
+const fmtDate = (d: string) =>
+  d.length <= 10
+    ? new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+    : new Date(d).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+const fmtTick = (d: string, tf: Timeframe) => {
+  const date = new Date(d.length <= 10 ? `${d}T12:00:00Z` : d);
+  if (tf === "M5" || tf === "M15" || tf === "H1") return date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+};
+const keys = (o: Record<string, number>) => Object.keys(o);
 
-export function MarketTools({ favorites }: { favorites: string[] }) {
+const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
+
+/** Poll one Yahoo feed while the tab is visible. */
+function useFeed(feed: Feed): FeedState {
+  const [st, setSt] = useState<FeedState>({ data: null, error: false, at: 0 });
+  const load = useCallback(async () => {
+    if (!visible()) return;
+    try {
+      const r = await fetch(`/api/market/live?feed=${feed}`);
+      const json = await r.json();
+      if (!r.ok) throw new Error(json.error);
+      setSt({ data: { t: json.t, pairs: json.pairs }, error: false, at: Date.now() });
+    } catch {
+      setSt((s) => ({ ...s, error: true }));
+    }
+  }, [feed]);
+  useEffect(() => {
+    const first = setTimeout(load, 0);
+    const id = setInterval(load, FEEDS[feed].refreshMs);
+    const onShow = () => visible() && load();
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onShow);
+    };
+  }, [feed, load]);
+  return st;
+}
+
+const subscribeSecond = (cb: () => void) => {
+  const id = setInterval(cb, 1000);
+  return () => clearInterval(id);
+};
+const nowSecond = () => Math.floor(Date.now() / 1000);
+
+/** ECB daily closes, used for D1 when Yahoo is unavailable. */
+function useEcbDays(enabled: boolean): Load {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   useEffect(() => {
+    if (!enabled) return;
     let alive = true;
     fetch("/api/market/rates")
       .then(async (r) => {
@@ -45,51 +106,94 @@ export function MarketTools({ favorites }: { favorites: string[] }) {
     return () => {
       alive = false;
     };
-  }, []);
-
-  if (load.state === "loading") {
-    return (
-      <div className="pl-grid pl-grid-main">
-        <div className="pl-card pl-shimmer" style={{ height: 420 }} />
-        <div className="pl-card pl-shimmer" style={{ height: 420 }} />
-      </div>
-    );
-  }
-  if (load.state === "error") return <div className="pl-tip is-warn">{load.message} Try again in a few minutes.</div>;
-  return <Tools days={load.days} source={load.source} favorites={favorites} />;
+  }, [enabled]);
+  return load;
 }
 
-function Tools({ days, source, favorites }: { days: RateDay[]; source: string; favorites: string[] }) {
-  const last = days[days.length - 1];
+export function MarketTools({ favorites }: { favorites: string[] }) {
+  const [tf, setTf] = useState<Timeframe>("H1");
+  const fast = useFeed("5m");
+  const hourly = useFeed("1h");
+  const daily = useFeed("1d");
+  const ecb = useEcbDays(daily.error && !daily.data);
+  const now = useSyncExternalStore(subscribeSecond, nowSecond, () => 0);
+  const live = useMemo(() => (fast.data ? latest(fast.data) : null), [fast.data]);
+
+  const barsFor = useCallback(
+    (t: Timeframe): RateDay[] | null => {
+      const feed = TF_FEED[t];
+      const st = feed === "5m" ? fast : feed === "1h" ? hourly : daily;
+      if (st.data) {
+        const bars = toBars(st.data, t);
+        return feed === "5m" ? bars : withLive(bars, live, t);
+      }
+      if (t === "D1" && ecb.state === "ready") return ecb.days;
+      return null;
+    },
+    [fast, hourly, daily, live, ecb],
+  );
+  const bars = useMemo(() => barsFor(tf), [barsFor, tf]);
+  const all = useMemo(() => Object.fromEntries(TIMEFRAMES.map((t) => [t, barsFor(t)])) as Record<Timeframe, RateDay[] | null>, [barsFor]);
+
+  const feedState = TF_FEED[tf] === "5m" ? fast : TF_FEED[tf] === "1h" ? hourly : daily;
+  const usingEcb = tf === "D1" && !daily.data && ecb.state === "ready";
+  const failed = !bars && (feedState.error && (tf !== "D1" || ecb.state === "error"));
+  const age = fast.at && now ? Math.max(0, now - Math.floor(fast.at / 1000)) : null;
+  const isLive = Boolean(fast.data) && !fast.error;
+
   return (
     <>
-      <div className="pl-market-meta">
-        Daily close {fmtDate(last.date)} · {source}
+      <div className="pl-live-bar">
+        <Segmented label="Timeframe" options={TIMEFRAMES} value={tf} onChange={setTf} />
+        <span className={`pl-live-dot ${isLive ? "is-on" : ""}`} aria-hidden />
+        <span className="pl-live-text">
+          {isLive ? <>LIVE · updated {age == null ? "now" : age < 2 ? "just now" : `${age}s ago`}</> : fast.error ? "Live prices offline" : "Connecting…"}
+        </span>
+        <span className="pl-market-meta">
+          {usingEcb ? "Daily closes · Frankfurter (ECB reference rates)" : "Yahoo Finance · may lag by a few seconds"}
+          {bars && bars.length > 0 && ` · last bar ${fmtDate(bars[bars.length - 1].date)}`}
+        </span>
       </div>
-      <div className="pl-grid pl-grid-main">
-        <StrengthCard days={days} favorites={favorites} />
-        <PairsCard days={days} />
-      </div>
-      <div className="pl-grid">
-        <IndexCard days={days} favorites={favorites} />
-      </div>
-      <div className="pl-grid">
-        <CorrelationCard days={days} />
-      </div>
+
+      {failed ? (
+        <div className="pl-tip is-warn">Prices for {tf} are unavailable right now. Try another timeframe or check back in a minute.</div>
+      ) : !bars ? (
+        <div className="pl-grid pl-grid-main">
+          <div className="pl-card pl-shimmer" style={{ height: 420 }} />
+          <div className="pl-card pl-shimmer" style={{ height: 420 }} />
+        </div>
+      ) : (
+        <>
+          <div className="pl-grid pl-grid-main">
+            <StrengthCard key={`s-${tf}`} days={bars} tf={tf} favorites={favorites} />
+            <PairsCard days={bars} tf={tf} />
+          </div>
+          <div className="pl-grid">
+            <MultiTimeframeCard all={all} favorites={favorites} onPick={setTf} active={tf} />
+          </div>
+          <div className="pl-grid">
+            <IndexCard key={`i-${tf}`} days={bars} tf={tf} favorites={favorites} />
+          </div>
+          <div className="pl-grid">
+            <CorrelationCard key={`c-${tf}`} days={bars} tf={tf} />
+          </div>
+        </>
+      )}
     </>
   );
 }
 
-function StrengthCard({ days, favorites }: { days: RateDay[]; favorites: string[] }) {
-  const [period, setPeriod] = useState<keyof typeof STRENGTH_PERIODS>("1W");
-  const rows = useMemo(() => currencyStrength(days, STRENGTH_PERIODS[period]), [days, period]);
+function StrengthCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe; favorites: string[] }) {
+  const periods = STRENGTH_LOOKBACK[tf];
+  const [period, setPeriod] = useState<string>(keys(periods)[1] ?? keys(periods)[0]);
+  const rows = useMemo(() => currencyStrength(days, periods[period]), [days, periods, period]);
   const maxAbs = Math.max(0.01, ...rows.map((r) => Math.abs(r.change)));
   const strong = rows[0];
   const weak = rows[rows.length - 1];
   const pair = strong && weak ? orderPair(strong.ccy, weak.ccy) : null;
   return (
-    <Card title="Currency strength" info="Average % move of each currency against the other seven majors over the period. Score 0–10, 5 is neutral."
-      right={<Segmented label="Period" options={Object.keys(STRENGTH_PERIODS) as (keyof typeof STRENGTH_PERIODS)[]} value={period} onChange={setPeriod} />}>
+    <Card title={`Currency strength · ${tf}`} info="Average % move of each currency against the other seven majors over the period, on this timeframe's bars. Score 0–10, 5 is neutral. Updates live."
+      right={<Segmented label="Period" options={keys(periods)} value={period} onChange={setPeriod} />}>
       <ul className="pl-strength">
         {rows.map((r) => {
           const w = (Math.abs(r.change) / maxAbs) * 50;
@@ -123,23 +227,38 @@ function orderPair(a: Ccy, b: Ccy): { pair: string; flip: boolean } {
   return PRIORITY.indexOf(a) < PRIORITY.indexOf(b) ? { pair: `${a}${b}`, flip: false } : { pair: `${b}${a}`, flip: true };
 }
 
-function PairsCard({ days }: { days: RateDay[] }) {
-  const rows = CORRELATION_PAIRS.map((p) => ({ pair: p, d1: pairChange(days, p, 1), w1: pairChange(days, p, 5), m1: pairChange(days, p, 21) }));
+function PairsCard({ days, tf }: { days: RateDay[]; tf: Timeframe }) {
+  const periods = STRENGTH_LOOKBACK[tf];
+  const cols = keys(periods);
+  const last = days[days.length - 1];
+  const prices = useMemo(() => Object.fromEntries(CORRELATION_PAIRS.map((p) => [p, pairPrice(last, p)])) as Record<string, number>, [last]);
+  // Remember the previous prices to flash the ones that just moved.
+  const [tick, setTick] = useState<{ prices: Record<string, number>; dir: Record<string, number> }>({ prices, dir: {} });
+  if (tick.prices !== prices) {
+    const dir: Record<string, number> = {};
+    for (const p of CORRELATION_PAIRS) dir[p] = Math.sign(prices[p] - (tick.prices[p] ?? prices[p]));
+    setTick({ prices, dir });
+  }
   const tone = (v: number | null) => (v == null ? "" : v > 0 ? "pl-up" : v < 0 ? "pl-down" : "");
   return (
-    <Card title="Major pairs" info="Daily-close % change of each pair.">
+    <Card title="Major pairs" info={`Live price and % change over ${cols.join(", ")} on ${tf} bars. Prices flash when they tick.`}>
       <div className="pl-table-wrap">
-        <table className="pl-table">
-          <thead><tr><th>Pair</th><th>1D</th><th>1W</th><th>1M</th></tr></thead>
+        <table className="pl-table pl-pairs-live">
+          <thead><tr><th>Pair</th><th>Price</th>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
           <tbody>
-            {rows.map((r) => {
-              const [b, q] = splitPair(r.pair);
+            {CORRELATION_PAIRS.map((p) => {
+              const [b, q] = splitPair(p);
+              const d = tick.dir[p] ?? 0;
+              const px = prices[p];
+              const txt = px.toFixed(q === "JPY" ? 3 : 5);
               return (
-                <tr key={r.pair}>
+                <tr key={p}>
                   <td><span className="pl-pair-flags" aria-hidden>{CURRENCY_FLAGS[b]}{CURRENCY_FLAGS[q]}</span> {b}/{q}</td>
-                  <td className={tone(r.d1)}>{pct(r.d1)}</td>
-                  <td className={tone(r.w1)}>{pct(r.w1)}</td>
-                  <td className={tone(r.m1)}>{pct(r.m1)}</td>
+                  <td key={txt} className={`pl-px ${d > 0 ? "is-tick-up" : d < 0 ? "is-tick-down" : ""}`}>{txt}</td>
+                  {cols.map((c) => {
+                    const v = pairChange(days, p, periods[c]);
+                    return <td key={c} className={tone(v)}>{pct(v)}</td>;
+                  })}
                 </tr>
               );
             })}
@@ -150,11 +269,95 @@ function PairsCard({ days }: { days: RateDay[] }) {
   );
 }
 
-function IndexCard({ days, favorites }: { days: RateDay[]; favorites: string[] }) {
-  const [win, setWin] = useState<keyof typeof INDEX_WINDOWS>("3M");
+const heat = (score: number) => {
+  const t = Math.max(-1, Math.min(1, (score - 5) / 5));
+  return t >= 0 ? `rgba(34,197,94,${0.1 + t * 0.7})` : `rgba(244,63,94,${0.1 - t * 0.7})`;
+};
+
+/** Strength on every timeframe at once, higher timeframe on the left, so traders can see when they line up. */
+function MultiTimeframeCard({ all, favorites, onPick, active }: {
+  all: Record<Timeframe, RateDay[] | null>;
+  favorites: string[];
+  onPick: (tf: Timeframe) => void;
+  active: Timeframe;
+}) {
+  const scores = useMemo(() => {
+    const out = {} as Record<Timeframe, Partial<Record<Ccy, number>>>;
+    for (const tf of TIMEFRAMES) {
+      const bars = all[tf];
+      out[tf] = {};
+      if (bars && bars.length > 2) for (const r of currencyStrength(bars, MTF_LOOKBACK[tf])) out[tf][r.ccy] = r.score;
+    }
+    return out;
+  }, [all]);
+  const tfs = TIMEFRAMES.filter((tf) => Object.keys(scores[tf]).length > 0);
+  const rows = MAJORS.map((ccy) => {
+    const vals = tfs.map((tf) => scores[tf][ccy] as number);
+    const avg = vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : 5;
+    const up = vals.filter((v) => v >= 6).length;
+    const down = vals.filter((v) => v <= 4).length;
+    const bias = vals.length && up === vals.length ? "Strong on all" : vals.length && down === vals.length ? "Weak on all" : up >= vals.length - 1 && vals.length > 2 ? "Mostly strong" : down >= vals.length - 1 && vals.length > 2 ? "Mostly weak" : "Mixed";
+    return { ccy, vals, avg, bias };
+  }).sort((a, b) => b.avg - a.avg);
+  const top = rows[0];
+  const bottom = rows[rows.length - 1];
+  const pair = top && bottom ? orderPair(top.ccy, bottom.ccy) : null;
+  const aligned = top && bottom && /all|Mostly/.test(top.bias) && /all|Mostly/.test(bottom.bias);
+
+  return (
+    <Card title="Multi-timeframe strength" info="Strength score (0–10) of each currency on every timeframe, from the higher timeframe (D1) down to the lower (M5). Green across the row means the trend lines up from higher to lower timeframe. Tap a timeframe to open it.">
+      {tfs.length === 0 ? (
+        <Empty>Loading timeframes…</Empty>
+      ) : (
+        <>
+          <div className="pl-table-wrap">
+            <table className="pl-mtf">
+              <thead>
+                <tr>
+                  <th>Currency</th>
+                  {tfs.map((tf) => (
+                    <th key={tf}>
+                      <button type="button" className={tf === active ? "is-on" : ""} onClick={() => onPick(tf)}>{tf}</button>
+                    </th>
+                  ))}
+                  <th>Higher → lower TF</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.ccy} className={favorites.includes(r.ccy) ? "is-fav" : ""}>
+                    <th scope="row"><span aria-hidden>{CURRENCY_FLAGS[r.ccy]}</span> {r.ccy}</th>
+                    {r.vals.map((v, i) => (
+                      <td key={tfs[i]} style={{ background: heat(v) }} title={`${r.ccy} on ${tfs[i]}: ${v.toFixed(1)} / 10`}>{v.toFixed(1)}</td>
+                    ))}
+                    <td className={`pl-mtf-bias ${/strong/i.test(r.bias) ? "pl-up" : /weak/i.test(r.bias) ? "pl-down" : ""}`}>{r.bias}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {pair && (
+            <div className={`pl-tip ${aligned ? "" : "is-warn"}`}>
+              {aligned ? (
+                <>Timeframes line up: <b>{top.ccy}</b> {top.bias.toLowerCase()}, <b>{bottom.ccy}</b> {bottom.bias.toLowerCase()} → <b>{pair.pair}</b> {pair.flip ? "bias down" : "bias up"} from {tfs[0]} to {tfs[tfs.length - 1]}.</>
+              ) : (
+                <>No clean alignment right now. Strongest overall: <b>{top.ccy}</b>, weakest: <b>{bottom.ccy}</b> ({pair.pair}), but lower timeframes disagree with the higher ones.</>
+              )}{" "}
+              Not a signal on its own: confirm with your setup.
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+function IndexCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe; favorites: string[] }) {
+  const windows = INDEX_WINDOW[tf];
+  const [win, setWin] = useState<string>(keys(windows)[1] ?? keys(windows)[0]);
   const favs = MAJORS.filter((c) => favorites.includes(c));
   const [shown, setShown] = useState<Ccy[]>(favs.length >= 2 ? favs : [...MAJORS]);
-  const idx = useMemo(() => currencyIndex(days, INDEX_WINDOWS[win]), [days, win]);
+  const idx = useMemo(() => currencyIndex(days, windows[win]), [days, windows, win]);
   const [ref, size] = useSize<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
 
@@ -176,8 +379,8 @@ function IndexCard({ days, favorites }: { days: RateDay[]; favorites: string[] }
   const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(w / 90))));
 
   return (
-    <Card title="Currency index" info="Each currency against an equal-weight basket of the other seven majors, rebased to 100. Rising line = the currency is strengthening."
-      right={<Segmented label="Window" options={Object.keys(INDEX_WINDOWS) as (keyof typeof INDEX_WINDOWS)[]} value={win} onChange={setWin} />}>
+    <Card title={`Currency index · ${tf}`} info="Each currency against an equal-weight basket of the other seven majors, rebased to 100. Rising line = the currency is strengthening. The last point moves with live prices."
+      right={<Segmented label="Window" options={keys(windows)} value={win} onChange={setWin} />}>
       <div className="pl-chips pl-index-legend">
         {MAJORS.map((c) => {
           const last = idx.series[c][n - 1];
@@ -200,9 +403,7 @@ function IndexCard({ days, favorites }: { days: RateDay[]; favorites: string[] }
             ))}
             {idx.dates.map((d, i) =>
               i % labelEvery === 0 ? (
-                <text key={d} x={x(i)} y={height - 6} textAnchor="middle" className="pl-tick">
-                  {new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
-                </text>
+                <text key={d} x={x(i)} y={height - 6} textAnchor="middle" className="pl-tick">{fmtTick(d, tf)}</text>
               ) : null,
             )}
             {shown.map((c) => {
@@ -247,11 +448,12 @@ function corrColor(r: number | null): string {
   return r >= 0 ? `rgba(34,197,94,${0.08 + a * 0.75})` : `rgba(244,63,94,${0.08 + a * 0.75})`;
 }
 
-function CorrelationCard({ days }: { days: RateDay[] }) {
-  const [win, setWin] = useState<keyof typeof CORR_WINDOWS>("60D");
+function CorrelationCard({ days, tf }: { days: RateDay[]; tf: Timeframe }) {
+  const windows = CORR_WINDOW[tf];
+  const [win, setWin] = useState<string>(keys(windows)[keys(windows).length > 2 ? 1 : 0]);
   const [focus, setFocus] = useState<string>("EURUSD");
   const pairs = CORRELATION_PAIRS;
-  const m = useMemo(() => correlationMatrix(days, pairs, CORR_WINDOWS[win]), [days, pairs, win]);
+  const m = useMemo(() => correlationMatrix(days, pairs, windows[win]), [days, pairs, windows, win]);
   const fi = pairs.indexOf(focus as (typeof pairs)[number]);
   const ranked = pairs
     .map((p, j) => ({ pair: p, r: m[fi][j] }))
@@ -259,8 +461,8 @@ function CorrelationCard({ days }: { days: RateDay[] }) {
     .sort((a, b) => Math.abs(b.r ?? 0) - Math.abs(a.r ?? 0));
   if (days.length < 25) return <Card title="Correlation"><Empty>Not enough history yet.</Empty></Card>;
   return (
-    <Card title="Pair correlation" info="Correlation of daily returns. +1 = pairs move together, −1 = they move opposite. Avoid stacking risk on highly correlated pairs."
-      right={<Segmented label="Lookback" options={Object.keys(CORR_WINDOWS) as (keyof typeof CORR_WINDOWS)[]} value={win} onChange={setWin} />}>
+    <Card title={`Pair correlation · ${tf}`} info={`Correlation of ${tf} bar returns over the lookback. +1 = pairs move together, −1 = they move opposite. Short timeframes are noisier. Avoid stacking risk on highly correlated pairs.`}
+      right={<Segmented label="Lookback" options={keys(windows)} value={win} onChange={setWin} />}>
       <div className="pl-corr-wrap">
         <div className="pl-table-wrap">
           <table className="pl-corr">
