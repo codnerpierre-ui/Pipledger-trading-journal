@@ -3,6 +3,7 @@ import { T } from "./prefs";
 
 const TABS = [
   { href: "/markets", label: "Strength & correlation" },
+  { href: "/performance", label: "Performance" },
   { href: "/macro", label: "Macro" },
   { href: "/seasonality", label: "Seasonality" },
   { href: "/sentiment", label: "Retail sentiment" },

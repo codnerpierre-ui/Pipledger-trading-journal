@@ -1,0 +1,203 @@
+// Manual bar-by-bar replay backtesting: instruments, candles and trade maths.
+
+export interface Candle { t: number; o: number; h: number; l: number; c: number }
+
+export interface BtInstrument { id: string; label: string; yahoo: string; pip: number; digits: number; group: string }
+
+export const BT_INSTRUMENTS: BtInstrument[] = [
+  ...["EURUSD", "GBPUSD", "AUDUSD", "NZDUSD", "USDCAD", "USDCHF", "EURGBP", "EURCHF", "EURAUD", "GBPAUD", "AUDCAD", "AUDNZD"].map((p) => ({ id: p, label: `${p.slice(0, 3)}/${p.slice(3)}`, yahoo: `${p}=X`, pip: 0.0001, digits: 5, group: "Forex" })),
+  ...["USDJPY", "EURJPY", "GBPJPY", "AUDJPY", "CADJPY", "CHFJPY"].map((p) => ({ id: p, label: `${p.slice(0, 3)}/${p.slice(3)}`, yahoo: `${p}=X`, pip: 0.01, digits: 3, group: "Forex" })),
+  { id: "XAUUSD", label: "Gold (XAU/USD)", yahoo: "GC=F", pip: 0.1, digits: 2, group: "Commodities" },
+  { id: "XAGUSD", label: "Silver (XAG/USD)", yahoo: "SI=F", pip: 0.01, digits: 3, group: "Commodities" },
+  { id: "USOIL", label: "WTI crude oil", yahoo: "CL=F", pip: 0.01, digits: 2, group: "Commodities" },
+  { id: "SPX500", label: "S&P 500", yahoo: "^GSPC", pip: 1, digits: 2, group: "Indices" },
+  { id: "NAS100", label: "Nasdaq 100", yahoo: "^NDX", pip: 1, digits: 2, group: "Indices" },
+  { id: "US30", label: "Dow Jones", yahoo: "^DJI", pip: 1, digits: 2, group: "Indices" },
+  { id: "GER40", label: "DAX", yahoo: "^GDAXI", pip: 1, digits: 2, group: "Indices" },
+  { id: "BTCUSD", label: "Bitcoin", yahoo: "BTC-USD", pip: 1, digits: 2, group: "Crypto" },
+];
+export const BT_BY_ID = new Map(BT_INSTRUMENTS.map((i) => [i.id, i]));
+
+/**
+ * Replay timeframes. `interval` is what Yahoo is asked for, `group` how many of
+ * those bars make one bar here, `maxAgeDays` how far back Yahoo keeps that
+ * interval, `spanDays` how much is loaded at once after the start.
+ */
+export const BT_TIMEFRAMES = {
+  M15: { interval: "15m", seconds: 900, maxAgeDays: 59, spanDays: 12 },
+  H1: { interval: "60m", seconds: 3600, maxAgeDays: 729, spanDays: 60 },
+  H4: { interval: "60m", seconds: 14400, maxAgeDays: 729, spanDays: 200 },
+  D1: { interval: "1d", seconds: 86400, maxAgeDays: 365 * 25, spanDays: 900 },
+} as const;
+export type BtTimeframe = keyof typeof BT_TIMEFRAMES;
+export const isTimeframe = (v: unknown): v is BtTimeframe => typeof v === "string" && v in BT_TIMEFRAMES;
+
+/** Bars of history shown before the start date, so the chart has context. */
+export const CONTEXT_BARS = 150;
+
+/** Open/high/low/close bars from a Yahoo chart response, skipping empty bars. */
+export function parseYahooOhlc(json: unknown): Candle[] {
+  const r = (json as { chart?: { result?: unknown[] } } | null)?.chart?.result?.[0] as
+    | { timestamp?: number[]; indicators?: { quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[] }[] } }
+    | undefined;
+  const ts = r?.timestamp;
+  const q = r?.indicators?.quote?.[0];
+  if (!Array.isArray(ts) || !q) return [];
+  const out: Candle[] = [];
+  const ok = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+  for (let i = 0; i < ts.length; i++) {
+    const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], c = q.close?.[i];
+    if (!ok(o) || !ok(h) || !ok(l) || !ok(c) || !Number.isFinite(ts[i])) continue;
+    if (out.length && ts[i] <= out[out.length - 1].t) continue;
+    out.push({ t: ts[i], o, h: Math.max(h, o, c), l: Math.min(l, o, c), c });
+  }
+  return out;
+}
+
+/** Merge bars into bigger buckets (e.g. H1 into H4), aligned to UTC midnight. */
+export function aggregate(candles: Candle[], seconds: number): Candle[] {
+  const out: Candle[] = [];
+  for (const k of candles) {
+    const t = Math.floor(k.t / seconds) * seconds;
+    const last = out[out.length - 1];
+    if (last && last.t === t) {
+      last.h = Math.max(last.h, k.h);
+      last.l = Math.min(last.l, k.l);
+      last.c = k.c;
+    } else out.push({ ...k, t });
+  }
+  return out;
+}
+
+export type Side = "buy" | "sell";
+
+export interface BtTrade {
+  id: string;
+  side: Side;
+  entry: number;
+  sl: number; // current stop (can move to break-even)
+  sl0: number; // stop when opened; 1R is measured from it
+  tp: number | null;
+  risk: number; // money at risk when opened
+  openT: number;
+  closeT?: number;
+  exit?: number;
+  result?: "tp" | "sl" | "be" | "manual";
+  note?: string;
+}
+
+/** R multiple of a price move for a trade (1R = distance to the original stop). */
+export function rMultiple(tr: Pick<BtTrade, "side" | "entry" | "sl0">, price: number): number {
+  const dist = Math.abs(tr.entry - tr.sl0);
+  if (dist === 0) return 0;
+  return ((tr.side === "buy" ? price - tr.entry : tr.entry - price) / dist);
+}
+
+/** Pips gained by a price move. */
+export function pipsOf(tr: Pick<BtTrade, "side" | "entry">, price: number, pip: number): number {
+  return (tr.side === "buy" ? price - tr.entry : tr.entry - price) / pip;
+}
+
+/**
+ * Does this bar close the trade? The stop is checked before the target when a
+ * bar touches both, and a gap through a level fills at the bar's open.
+ */
+export function hitInBar(tr: BtTrade, k: Candle): { exit: number; result: "tp" | "sl" | "be" } | null {
+  const slResult = tr.sl === tr.entry ? "be" : "sl";
+  if (tr.side === "buy") {
+    if (k.l <= tr.sl) return { exit: Math.min(k.o, tr.sl), result: slResult };
+    if (tr.tp != null && k.h >= tr.tp) return { exit: Math.max(k.o, tr.tp), result: "tp" };
+  } else {
+    if (k.h >= tr.sl) return { exit: Math.max(k.o, tr.sl), result: slResult };
+    if (tr.tp != null && k.l <= tr.tp) return { exit: Math.min(k.o, tr.tp), result: "tp" };
+  }
+  return null;
+}
+
+/** Money made or lost by a closed (or marked-to-price) trade. */
+export function pnlOf(tr: BtTrade, price = tr.exit ?? tr.entry): number {
+  return Math.round(rMultiple(tr, price) * tr.risk * 100) / 100;
+}
+
+export interface BtStats {
+  trades: number;
+  wins: number;
+  losses: number;
+  winRate: number; // 0..1
+  net: number;
+  balance: number;
+  profitFactor: number | null;
+  avgR: number;
+  totalR: number;
+  maxDrawdown: number; // 0..1 of peak balance
+  best: number;
+  worst: number;
+  equity: { t: number; v: number }[];
+}
+
+/** Results of the closed trades, in the order they closed. */
+export function backtestStats(trades: BtTrade[], startBalance: number): BtStats {
+  const closed = trades.filter((t) => t.exit != null && t.closeT != null).sort((a, b) => a.closeT! - b.closeT!);
+  let balance = startBalance;
+  let peak = startBalance;
+  let maxDd = 0;
+  let gross = 0;
+  let loss = 0;
+  let totalR = 0;
+  let wins = 0;
+  let losses = 0;
+  let best = 0;
+  let worst = 0;
+  const equity = [{ t: closed[0]?.openT ?? 0, v: startBalance }];
+  for (const t of closed) {
+    const p = pnlOf(t, t.exit!);
+    totalR += rMultiple(t, t.exit!);
+    balance += p;
+    if (p > 0) { wins++; gross += p; } else if (p < 0) { losses++; loss -= p; }
+    best = Math.max(best, p);
+    worst = Math.min(worst, p);
+    peak = Math.max(peak, balance);
+    maxDd = Math.max(maxDd, peak > 0 ? (peak - balance) / peak : 0);
+    equity.push({ t: t.closeT!, v: Math.round(balance * 100) / 100 });
+  }
+  const n = closed.length;
+  return {
+    trades: n,
+    wins,
+    losses,
+    winRate: n ? wins / n : 0,
+    net: Math.round((balance - startBalance) * 100) / 100,
+    balance: Math.round(balance * 100) / 100,
+    profitFactor: loss > 0 ? gross / loss : gross > 0 ? null : 0,
+    avgR: n ? totalR / n : 0,
+    totalR,
+    maxDrawdown: maxDd,
+    best,
+    worst,
+    equity,
+  };
+}
+
+/** Keep only well-formed trades from a saved session (it comes back from the client). */
+export function cleanTrades(raw: unknown): BtTrade[] | null {
+  if (!Array.isArray(raw) || raw.length > 2000) return null;
+  const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+  const out: BtTrade[] = [];
+  for (const r of raw as Record<string, unknown>[]) {
+    if (!r || typeof r !== "object") return null;
+    if (typeof r.id !== "string" || r.id.length > 40) return null;
+    if (r.side !== "buy" && r.side !== "sell") return null;
+    if (!num(r.entry) || !num(r.sl) || !num(r.risk) || !num(r.openT)) return null;
+    if (r.tp != null && !num(r.tp)) return null;
+    const t: BtTrade = { id: r.id, side: r.side, entry: r.entry as number, sl: r.sl as number, sl0: num(r.sl0) ? (r.sl0 as number) : (r.sl as number), tp: (r.tp as number | null) ?? null, risk: r.risk as number, openT: r.openT as number };
+    if (r.exit != null) {
+      if (!num(r.exit) || !num(r.closeT)) return null;
+      t.exit = r.exit as number;
+      t.closeT = r.closeT as number;
+      t.result = (["tp", "sl", "be", "manual"] as const).find((x) => x === r.result) ?? "manual";
+    }
+    if (typeof r.note === "string") t.note = r.note.slice(0, 280);
+    out.push(t);
+  }
+  return out;
+}

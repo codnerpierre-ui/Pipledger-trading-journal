@@ -12,6 +12,8 @@ export const PREMIUM_FEATURES = [
   "CME FedWatch: Fed rate cut / hold / hike probabilities",
   "Seasonality since 1999: seasonal charts, pattern hit rates and monthly returns",
   "Retail sentiment: where the crowd is long or short, with contrarian reads",
+  "Performance compare: forex, indices, yields, commodities and crypto on one chart",
+  "Backtesting replay: trade past candles bar by bar and track the results",
 ] as const;
 
 export const FREE_FEATURES = [
