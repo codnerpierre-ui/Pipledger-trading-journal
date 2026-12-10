@@ -29,7 +29,6 @@ const since = (months: number) => {
 };
 
 const bisAreas = MACRO_CCYS.map((c) => AREAS[c].bis).join("+");
-const oecdAreas = MACRO_CCYS.map((c) => AREAS[c].oecd).join("+");
 
 const errors: Record<string, string> = {};
 
