@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { CURRENCY_FLAGS, MAJORS, type Ccy } from "@/lib/market";
-import { BY_ID, CATALOG, PRESETS, RANGES, applyQuotes, currencyLines, performance, ranking, spread, type Aligned, type Quote, type Range } from "@/lib/perf";
+import { BY_ID, CATALOG, PRESETS, RANGES, TIMEFRAMES, applyQuotes, defaultTf, timeframesFor, type Tf, currencyLines, performance, ranking, spread, type Aligned, type Quote, type Range } from "@/lib/perf";
 import { niceTicks } from "./dashboard/charts";
 import { useT } from "./prefs";
 import { Card, Empty, Segmented, useSize } from "./dashboard/ui";
@@ -15,7 +15,6 @@ const GROUPS = [...new Set(CATALOG.map((m) => m.group))];
 type Load = { state: "idle" | "loading" } | { state: "error"; message: string } | { state: "ready"; data: Aligned & { missing: string[] } };
 interface Line { id: string; label: string; short: string; color: string; values: (number | null)[] }
 
-const STEP: Record<string, number> = { "5m": 300, "15m": 900, "60m": 3600, "1d": 86_400, "1wk": 604_800 };
 const QUOTE_MS = 5_000;
 const fmtVal = (v: number, unit: string) => `${v > 0 ? "+" : ""}${v.toFixed(unit === "bp" ? 1 : 2)}${unit === "bp" ? " bp" : "%"}`;
 
@@ -24,7 +23,7 @@ const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, Math.m
 function tickLabel(t: number, range: Range) {
   const d = new Date(t * 1000);
   if (range === "1D") return d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
-  if (range === "5D") return d.toLocaleDateString("en-US", { weekday: "short", hour: "2-digit", hour12: false });
+  if (range === "5D") return `${d.toLocaleDateString("en-US", { weekday: "short" })} ${d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })}`;
   if (range === "5Y") return d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
@@ -34,6 +33,10 @@ export function PerformanceView() {
   const [custom, setCustom] = useState<string[]>(["^GSPC", "GC=F", "CL=F", "BTC-USD"]);
   const [spreads, setSpreads] = useState<{ a: string; b: string }[]>([]);
   const [range, setRange] = useState<Range>("1M");
+  const [tf, setTf] = useState<"Auto" | Tf>("Auto");
+  const allowed = useMemo(() => timeframesFor(range, new Date()), [range]);
+  const effTf: Tf = tf !== "Auto" && allowed.includes(tf) ? tf : defaultTf(range);
+  const step = TIMEFRAMES[effTf].step;
   const [load, setLoad] = useState<Load>({ state: "idle" });
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [focus, setFocus] = useState<string | null>(null);
@@ -45,7 +48,7 @@ export function PerformanceView() {
     if (p) return p.symbols;
     return [...new Set([...custom, ...spreads.flatMap((s) => [s.a, s.b])])];
   }, [p, custom, spreads]);
-  const key = `${symbols.join(",")}|${range}`;
+  const key = `${symbols.join(",")}|${range}|${effTf}`;
 
   useEffect(() => {
     let alive = true;
@@ -53,7 +56,7 @@ export function PerformanceView() {
       if (symbols.length === 0) return;
       setLoad((l) => (l.state === "ready" ? l : { state: "loading" }));
       try {
-        const r = await fetch(`/api/market/series?symbols=${encodeURIComponent(symbols.join(","))}&range=${range}`);
+        const r = await fetch(`/api/market/series?symbols=${encodeURIComponent(symbols.join(","))}&range=${range}&tf=${effTf}`);
         const json = await r.json();
         if (!r.ok) throw new Error(json.error ?? "Prices are unavailable right now.");
         if (alive) setLoad({ state: "ready", data: json });
@@ -63,7 +66,7 @@ export function PerformanceView() {
     };
     const first = setTimeout(go, 0);
     // Fresh bars now and then; live quotes below fill the time in between.
-    const intraday = STEP[RANGES[range].interval] < 86_400;
+    const intraday = step < 86_400;
     const id = setInterval(go, intraday ? 60_000 : 300_000);
     return () => {
       alive = false;
@@ -114,9 +117,9 @@ export function PerformanceView() {
   const newestQuote = Math.max(0, ...Object.values(liveQuotes).map((q) => q.time));
   const isLive = newestQuote > now - 120;
   const data = useMemo(
-    () => (load.state === "ready" ? applyQuotes(load.data, liveQuotes, STEP[RANGES[range].interval]) : null),
+    () => (load.state === "ready" ? applyQuotes(load.data, liveQuotes, step) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [load, quotes, range],
+    [load, quotes, step],
   );
 
   const { lines, unit } = useMemo(() => {
@@ -160,7 +163,10 @@ export function PerformanceView() {
           ))}
           <button type="button" role="tab" aria-selected={!p} className={`is-custom ${!p ? "is-on" : ""}`} onClick={() => { setPreset("custom"); setHidden(new Set()); setPinned(null); }}>✦ {tr("Custom")}</button>
         </div>
-        <Segmented label="Range" options={Object.keys(RANGES) as Range[]} value={range} onChange={setRange} />
+        <div className="pl-perf-time">
+          <Segmented label="Range" options={Object.keys(RANGES) as Range[]} value={range} onChange={setRange} />
+          <Segmented label="Timeframe" options={["Auto", ...allowed] as ("Auto" | Tf)[]} value={tf !== "Auto" && allowed.includes(tf) ? tf : "Auto"} onChange={setTf} />
+        </div>
       </div>
 
       {!p && <CustomBuilder custom={custom} setCustom={setCustom} spreads={spreads} setSpreads={setSpreads} />}
@@ -181,7 +187,7 @@ export function PerformanceView() {
           ) : shown.length === 0 ? (
             <Empty>{tr("Nothing to show. Add a market or unhide one.")}</Empty>
           ) : (
-            <PerfChart t={t} lines={shown} unit={unit} range={range} live={isLive} active={active} onFocus={setFocus} onPin={(id) => setPinned((x) => (x === id ? null : id))} />
+            <PerfChart t={t} lines={shown} unit={unit} range={range} step={step} live={isLive} active={active} onFocus={setFocus} onPin={(id) => setPinned((x) => (x === id ? null : id))} />
           )}
           {load.state === "ready" && load.data.missing.length > 0 && (
             <p className="pl-news-foot">{tr("No data right now for")} {load.data.missing.map((s) => BY_ID.get(s)?.label ?? s).join(", ")}.</p>
@@ -263,11 +269,12 @@ function CustomBuilder({ custom, setCustom, spreads, setSpreads }: {
   );
 }
 
-function PerfChart({ t, lines, unit, range, live, active, onFocus, onPin }: {
+function PerfChart({ t, lines, unit, range, step, live, active, onFocus, onPin }: {
   t: number[];
   lines: Line[];
   unit: string;
   range: Range;
+  step: number;
   live: boolean;
   active: string | null;
   onFocus: (id: string | null) => void;
@@ -368,7 +375,7 @@ function PerfChart({ t, lines, unit, range, live, active, onFocus, onPin }: {
       )}
       {hover != null && (
         <div className="pl-tooltip" style={x(hover) > padL + w * 0.5 ? { left: x(hover) - 14, top: 10, transform: "translateX(-100%)" } : { left: x(hover) + 14, top: 10 }}>
-          <div className="pl-tooltip-date">{new Date(t[hover] * 1000).toLocaleString("en-US", { month: "short", day: "numeric", year: range === "5Y" ? "numeric" : undefined, hour: range === "1D" || range === "5D" || range === "1M" ? "2-digit" : undefined, minute: range === "1D" || range === "5D" ? "2-digit" : undefined })}</div>
+          <div className="pl-tooltip-date">{new Date(t[hover] * 1000).toLocaleString("en-US", { month: "short", day: "numeric", year: range === "5Y" ? "numeric" : undefined, hour: step < 86_400 ? "2-digit" : undefined, minute: step < 86_400 ? "2-digit" : undefined, hour12: false })}</div>
           {[...lines].filter((l) => l.values[hover] != null).sort((a, b) => (b.values[hover] ?? 0) - (a.values[hover] ?? 0)).map((l) => (
             <div key={l.id} className={`pl-tooltip-row ${active === l.id ? "is-focus" : ""}`}>
               <i style={{ background: l.color }} />{l.label}<b>{fmtVal(l.values[hover]!, unit)}</b>

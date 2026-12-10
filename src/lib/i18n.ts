@@ -88,6 +88,7 @@ const fr: Dict = {
   "day": "jour", "history from": "historique depuis", "of the replay": "du replay", "open": "ouvert", "optional": "facultatif", "pips": "pips",
   "Backtest": "Backtest", "Indices": "Indices", "Forex": "Forex",
   "just now": "à l'instant", "Market closed": "Marché fermé",
+  Auto: "Auto",
 };
 
 const es: Dict = {
@@ -158,6 +159,7 @@ const es: Dict = {
   "history from": "historial desde", "of the replay": "del replay", "open": "abierta", "optional": "opcional", "pips": "pips", "Backtest": "Backtest",
   "Indices": "Índices", "Forex": "Forex",
   "just now": "ahora mismo", "Market closed": "Mercado cerrado",
+  Auto: "Auto",
 };
 
 const DICTS: Record<Lang, Dict> = { en: {}, fr, es };
