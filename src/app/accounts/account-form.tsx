@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition, type ReactNode } from "react";
 import { ACCOUNT_KINDS } from "@/lib/account-form";
 import { deleteAccount, saveAccount, type AccountFormState } from "./actions";
+import { T, useT } from "@/components/prefs";
 
 export interface AccountValues {
   name: string;
@@ -17,9 +18,9 @@ export const emptyAccount: AccountValues = { name: "", kind: "Prop challenge", s
 function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
   return (
     <label className="pl-field">
-      <span className="pl-field-label">{label}</span>
+      <span className="pl-field-label">{<T>{label}</T>}</span>
       {children}
-      {error ? <span className="pl-field-error">{error}</span> : hint ? <span className="pl-field-hint">{hint}</span> : null}
+      {error ? <span className="pl-field-error">{<T>{error}</T>}</span> : hint ? <span className="pl-field-hint">{<T>{hint}</T>}</span> : null}
     </label>
   );
 }
@@ -30,6 +31,7 @@ export function AccountForm({ id = null, initial = emptyAccount, submitLabel = "
   initial?: AccountValues;
   submitLabel?: string;
 }) {
+  const __t = useT();
   const [state, action, pending] = useActionState<AccountFormState, FormData>(saveAccount.bind(null, id), {});
   const e = state.errors ?? {};
   // After a validation error, refill with what was typed. After a save, start fresh (new) or keep the saved values (edit).
@@ -37,28 +39,28 @@ export function AccountForm({ id = null, initial = emptyAccount, submitLabel = "
   return (
     <form key={state.attempt ?? 0} action={action} className="pl-form">
       <div className="pl-form-grid">
-        <Field label="Account name" error={e.name}>
-          <input name="name" defaultValue={v.name} placeholder="e.g. FTMO 100K" className={`pl-input ${e.name ? "is-error" : ""}`} />
+        <Field label={__t("Account name")} error={e.name}>
+          <input name="name" defaultValue={v.name} placeholder={__t("e.g. FTMO 100K")} className={`pl-input ${e.name ? "is-error" : ""}`} />
         </Field>
-        <Field label="Type">
+        <Field label={__t("Type")}>
           <select name="kind" defaultValue={v.kind} className="pl-input">
-            {ACCOUNT_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
+            {ACCOUNT_KINDS.map((k) => <option key={k} value={k}>{__t(k)}</option>)}
           </select>
         </Field>
-        <Field label="Starting balance ($)" error={e.startingBalance}>
+        <Field label={__t("Starting balance ($)")} error={e.startingBalance}>
           <input name="startingBalance" inputMode="decimal" defaultValue={v.startingBalance} placeholder="100000" className={`pl-input ${e.startingBalance ? "is-error" : ""}`} />
         </Field>
-        <Field label="Profit target ($)" hint="Optional. Profit needed to pass." error={e.profitTarget}>
+        <Field label={__t("Profit target ($)")} hint={__t("Optional. Profit needed to pass.")} error={e.profitTarget}>
           <input name="profitTarget" inputMode="decimal" defaultValue={v.profitTarget} placeholder="10000" className={`pl-input ${e.profitTarget ? "is-error" : ""}`} />
         </Field>
-        <Field label="Max drawdown ($)" hint="Optional. Loss limit from the rules." error={e.maxDrawdown}>
+        <Field label={__t("Max drawdown ($)")} hint={__t("Optional. Loss limit from the rules.")} error={e.maxDrawdown}>
           <input name="maxDrawdown" inputMode="decimal" defaultValue={v.maxDrawdown} placeholder="10000" className={`pl-input ${e.maxDrawdown ? "is-error" : ""}`} />
         </Field>
       </div>
       <div className="pl-form-foot">
-        <button type="submit" disabled={pending} className="pl-btn pl-btn-primary">{pending ? "Saving…" : submitLabel}</button>
-        {state.message && <span className="pl-field-error">{state.message}</span>}
-        {state.ok && <span className="pl-up pl-saved">Saved</span>}
+        <button type="submit" disabled={pending} className="pl-btn pl-btn-primary">{pending ? <T>{"Saving…"}</T> : submitLabel}</button>
+        {state.message && <span className="pl-field-error">{<T>{state.message}</T>}</span>}
+        {state.ok && <span className="pl-up pl-saved"><T>{"Saved"}</T></span>}
       </div>
     </form>
   );
@@ -68,15 +70,15 @@ export function DeleteAccountButton({ id, name }: { id: string; name: string }) 
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
   if (!confirming) {
-    return <button type="button" className="pl-btn pl-btn-ghost-danger" onClick={() => setConfirming(true)}>Remove</button>;
+    return <button type="button" className="pl-btn pl-btn-ghost-danger" onClick={() => setConfirming(true)}><T>{"Remove"}</T></button>;
   }
   return (
     <span className="pl-confirm">
-      Remove settings for {name}? Trades stay.
+      <T>{"Remove settings for"}</T>{" "}{name}<T>{"? Trades stay."}</T>
       <button type="button" disabled={pending} className="pl-btn pl-btn-danger" onClick={() => startTransition(() => deleteAccount(id))}>
-        {pending ? "Removing…" : "Yes, remove"}
+        {pending ? <T>{"Removing…"}</T> : <T>{"Yes, remove"}</T>}
       </button>
-      <button type="button" className="pl-btn" onClick={() => setConfirming(false)}>Keep</button>
+      <button type="button" className="pl-btn" onClick={() => setConfirming(false)}><T>{"Keep"}</T></button>
     </span>
   );
 }

@@ -13,7 +13,7 @@ export default function BacktestPage() {
     <main className="pl-dash pl-page pl-wide">
       <header className="pl-dash-head">
         <div>
-          <div className="pl-eyebrow">PipLedger · Backtest · Premium</div>
+          <div className="pl-eyebrow"><T>{"PipLedger · Backtest · Premium"}</T></div>
           <h1><T>Backtesting replay</T></h1>
           <p className="pl-dash-date"><T>Go back to any date, reveal the market one candle at a time and trade it as if it were live.</T></p>
         </div>

@@ -11,13 +11,14 @@ import {
   YAxis,
 } from "recharts";
 import type { EquityPoint } from "@/lib/stats";
+import { T } from "./prefs";
 
 const money = (v: number) =>
   v.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 
 export function EquityCurveChart({ points }: { points: EquityPoint[] }) {
   if (points.length === 0) {
-    return <p className="text-sm text-zinc-500">Close a trade to start your equity curve.</p>;
+    return <p className="text-sm text-zinc-500"><T>{"Close a trade to start your equity curve."}</T></p>;
   }
   // Start the line at zero so the first trade shows as a move.
   const data = [{ n: 0, equity: 0, date: "", pnl: 0 }, ...points.map((p, i) => ({ ...p, n: i + 1 }))];

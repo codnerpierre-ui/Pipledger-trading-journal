@@ -17,17 +17,17 @@ export default function TradesPage({ searchParams }: PageProps<"/trades">) {
     <main className="mx-auto w-full max-w-6xl px-6 py-12">
       <div className="mb-8 flex items-center justify-between gap-4">
         <div>
-          <Link href="/" className="text-sm text-zinc-500 hover:underline">PipLedger</Link>
+          <Link href="/" className="text-sm text-zinc-500 hover:underline"><T>{"PipLedger"}</T></Link>
           <h1 className="text-2xl font-semibold tracking-tight"><T>Trades</T></h1>
         </div>
         <div className="flex items-center gap-4">
-        <Link href="/stats" className="text-sm text-zinc-600 hover:underline dark:text-zinc-400">Stats</Link>
+        <Link href="/stats" className="text-sm text-zinc-600 hover:underline dark:text-zinc-400"><T>{"Stats"}</T></Link>
         <Link href="/trades/new" className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">
-          Log a trade
+          <T>{"Log a trade"}</T>
         </Link>
         </div>
       </div>
-      <Suspense fallback={<p className="text-sm text-zinc-500">Loading trades…</p>}>
+      <Suspense fallback={<p className="text-sm text-zinc-500"><T>{"Loading trades…"}</T></p>}>
         <TradeTable searchParams={searchParams} />
       </Suspense>
     </main>
@@ -61,7 +61,7 @@ async function TradeTable({ searchParams }: { searchParams: Promise<Record<strin
   if (trades.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-zinc-300 p-10 text-center text-sm text-zinc-500 dark:border-zinc-700">
-        No trades yet. <Link href="/trades/new" className="text-emerald-700 hover:underline dark:text-emerald-400">Log your first trade</Link>.
+        <T>{"No trades yet."}</T>{" "}<Link href="/trades/new" className="text-emerald-700 hover:underline dark:text-emerald-400"><T>{"Log your first trade"}</T></Link>.
       </div>
     );
   }
@@ -88,7 +88,7 @@ async function TradeTable({ searchParams }: { searchParams: Promise<Record<strin
                 </th>
               );
             })}
-            <th className="px-3 py-2"><span className="sr-only">Edit</span></th>
+            <th className="px-3 py-2"><span className="sr-only"><T>{"Edit"}</T></span></th>
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -97,13 +97,13 @@ async function TradeTable({ searchParams }: { searchParams: Promise<Record<strin
               <td className="whitespace-nowrap px-3 py-2"><LocalDate iso={t.openedAt.toISOString()} /></td>
               <td className="px-3 py-2 font-medium">{t.pair}</td>
               <td className={`px-3 py-2 ${t.direction === "LONG" ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}`}>
-                {t.direction === "LONG" ? "Long" : "Short"}
+                {t.direction === "LONG" ? <T>{"Long"}</T> : <T>{"Short"}</T>}
               </td>
               <td className="px-3 py-2 text-right tabular-nums">{fmt(t.lotSize)}</td>
               <td className="px-3 py-2 text-right tabular-nums">{fmt(t.entryPrice)}</td>
               <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-zinc-500">{fmt(t.stopLoss)} / {fmt(t.takeProfit)}</td>
               <td className="px-3 py-2 text-right tabular-nums">
-                {t.status === "OPEN" ? <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800 dark:bg-sky-950 dark:text-sky-300">Open</span> : (
+                {t.status === "OPEN" ? <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800 dark:bg-sky-950 dark:text-sky-300"><T>{"Open"}</T></span> : (
                   <span className="inline-flex items-center justify-end gap-1.5">
                     {isExitReason(t.exitReason) && <ExitBadge reason={t.exitReason} />}
                     {fmt(t.exitPrice)}
@@ -113,16 +113,16 @@ async function TradeTable({ searchParams }: { searchParams: Promise<Record<strin
               <td className={`px-3 py-2 text-right tabular-nums ${tone(t.pnlPips)}`}>{fmt(t.pnlPips, 1)}</td>
               <td className={`px-3 py-2 text-right tabular-nums font-medium ${tone(t.pnl)}`}>{fmt(t.pnl, 2)}</td>
               <td className="px-3 py-2 text-xs">
-                {t.followedPlan === true && <span className="text-emerald-700 dark:text-emerald-400">Followed</span>}
+                {t.followedPlan === true && <span className="text-emerald-700 dark:text-emerald-400"><T>{"Followed"}</T></span>}
                 {t.followedPlan === false && (
-                  <span className="text-red-700 dark:text-red-400" title={t.ruleBreaks.map(reasonLabel).join(", ") || undefined}>Broken</span>
+                  <span className="text-red-700 dark:text-red-400" title={t.ruleBreaks.map(reasonLabel).join(", ") || undefined}><T>{"Broken"}</T></span>
                 )}
                 {t.followedPlan == null && <span className="text-zinc-400">—</span>}
               </td>
               <td className="px-3 py-2">
                 <div className="flex flex-wrap gap-1">
                   {t.tags.map((tag) => (
-                    <span key={tag} className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">{tag}</span>
+                    <span key={tag} className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">{<T>{tag}</T>}</span>
                   ))}
                 </div>
               </td>
@@ -130,7 +130,7 @@ async function TradeTable({ searchParams }: { searchParams: Promise<Record<strin
                 {t.screenshots.length > 0 ? <ScreenshotStrip shots={t.screenshots} /> : <span className="text-xs text-zinc-400">—</span>}
               </td>
               <td className="px-3 py-2 text-right">
-                <Link href={`/trades/${t.id}/edit`} className="text-emerald-700 hover:underline dark:text-emerald-400">Edit</Link>
+                <Link href={`/trades/${t.id}/edit`} className="text-emerald-700 hover:underline dark:text-emerald-400"><T>{"Edit"}</T></Link>
               </td>
             </tr>
           ))}

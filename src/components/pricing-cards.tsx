@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { FREE_FEATURES, PREMIUM_FEATURES } from "@/lib/plan";
 import type { PriceInfo } from "@/lib/stripe";
+import { T } from "./prefs";
 
 export function formatPrice(price: PriceInfo | null) {
   if (!price) return { amount: "Premium", per: "" };
@@ -30,30 +31,30 @@ export function PricingCards({ price, freeCta, premiumCta, current }: {
     <div className="pl-pricing">
       <div className="pl-plan">
         <div className="pl-plan-head">
-          <span className="pl-plan-name">Free</span>
-          {current === "free" && <span className="pl-plan-current">Current plan</span>}
+          <span className="pl-plan-name"><T>{"Free"}</T></span>
+          {current === "free" && <span className="pl-plan-current"><T>{"Current plan"}</T></span>}
         </div>
-        <div className="pl-plan-price">$0<span>forever</span></div>
-        <p className="pl-plan-sub">Everything you need to journal every trade.</p>
+        <div className="pl-plan-price">$0<span><T>{"forever"}</T></span></div>
+        <p className="pl-plan-sub"><T>{"Everything you need to journal every trade."}</T></p>
         <ul>
           {FREE_FEATURES.map((f) => (
-            <li key={f}><Check />{f}</li>
+            <li key={f}><Check /><T>{f}</T></li>
           ))}
         </ul>
         <div className="pl-plan-cta">{freeCta}</div>
       </div>
       <div className="pl-plan is-premium">
         <div className="pl-plan-head">
-          <span className="pl-plan-name">Premium</span>
-          {current === "premium" ? <span className="pl-plan-current">Current plan</span> : <span className="pl-gate-badge">MOST POPULAR</span>}
+          <span className="pl-plan-name"><T>{"Premium"}</T></span>
+          {current === "premium" ? <span className="pl-plan-current"><T>{"Current plan"}</T></span> : <span className="pl-gate-badge"><T>{"MOST POPULAR"}</T></span>}
         </div>
         <div className="pl-plan-price">{p.amount}<span>{p.per}</span></div>
-        <p className="pl-plan-sub">Everything in Free, plus the tools that prove and protect your edge.</p>
+        <p className="pl-plan-sub"><T>{"Everything in Free, plus the tools that prove and protect your edge."}</T></p>
         <ul>
           {PREMIUM_FEATURES.map((f) => (
-            <li key={f}><Check />{f}</li>
+            <li key={f}><Check /><T>{f}</T></li>
           ))}
-          <li><Check />Unlimited trading accounts</li>
+          <li><Check /><T>{"Unlimited trading accounts"}</T></li>
         </ul>
         <div className="pl-plan-cta">{premiumCta}</div>
       </div>

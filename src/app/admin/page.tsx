@@ -18,7 +18,7 @@ export default function AdminPage({ searchParams }: PageProps<"/admin">) {
     <main className="pl-dash pl-page">
       <header className="pl-dash-head">
         <div>
-          <div className="pl-eyebrow">PipLedger · Owner</div>
+          <div className="pl-eyebrow"><T>{"PipLedger · Owner"}</T></div>
           <h1><T>Admin</T></h1>
           <p className="pl-dash-date"><T>Give Premium to people you trust, see who has it, and take it back.</T></p>
         </div>
@@ -68,7 +68,7 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Record<str
     <div className="pl-admin">
       <section className="pl-admin-tiles">
         <div className="pl-card"><em><T>Users</T></em><b>{totalUsers}</b><span>+{newUsers} <T>this week</T></span></div>
-        <div className="pl-card"><em><T>Paying</T></em><b className="pl-up">{paying}</b><span>Stripe</span></div>
+        <div className="pl-card"><em><T>Paying</T></em><b className="pl-up">{paying}</b><span><T>{"Stripe"}</T></span></div>
         <div className="pl-card"><em><T>Gifted Premium</T></em><b className="pl-admin-gift">{active.length}</b><span>{expired.length} <T>expired</T></span></div>
       </section>
 

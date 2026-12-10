@@ -5,6 +5,7 @@ import { daysUntil, meetingOdds, moveLabel, rangeLabel, type Forecast, type Meet
 import { niceTicks } from "./dashboard/charts";
 import { Card, Empty, useSize } from "./dashboard/ui";
 import "./dashboard/dashboard.css";
+import { T, useT } from "./prefs";
 
 export interface FedWatchViewData {
   target: Target | null;
@@ -38,10 +39,11 @@ function Split({ o, big = false }: { o: MeetingOdds; big?: boolean }) {
 }
 
 export function FedWatchView({ data, now }: { data: FedWatchViewData; now: string }) {
+  const __t = useT();
   const nowDate = useMemo(() => new Date(now), [now]);
   const odds = useMemo(() => data.forecasts.map((f) => meetingOdds(f, data.target)), [data]);
   const [sel, setSel] = useState(0);
-  if (odds.length === 0) return <Empty>No FedWatch forecasts are available right now.</Empty>;
+  if (odds.length === 0) return <Empty><T>{"No FedWatch forecasts are available right now."}</T></Empty>;
   const next = odds[0];
   const chosen = odds[Math.min(sel, odds.length - 1)];
   const days = daysUntil(next.meetingDt, nowDate);
@@ -57,34 +59,34 @@ export function FedWatchView({ data, now }: { data: FedWatchViewData; now: strin
         <Card className="pl-fw-hero" glow={lead.label === "cut" ? "up" : lead.label === "hike" ? "down" : "blue"}>
           <div className="pl-fw-hero-head">
             <div>
-              <span className="pl-fw-label">NEXT FOMC MEETING</span>
+              <span className="pl-fw-label"><T>{"NEXT FOMC MEETING"}</T></span>
               <h2>{fmtDate(next.meetingDt, { weekday: "short", month: "long", day: "numeric", year: "numeric" })}</h2>
-              <em>{days === 0 ? "Decision today · 2:00 PM ET" : days === 1 ? "Tomorrow" : `In ${days} days`}</em>
+              <em>{days === 0 ? <T>{"Decision today · 2:00 PM ET"}</T> : days === 1 ? <T>{"Tomorrow"}</T> : <T>{`In ${days} days`}</T>}</em>
             </div>
             <div className="pl-fw-target">
-              <span className="pl-fw-label">CURRENT TARGET</span>
+              <span className="pl-fw-label"><T>{"CURRENT TARGET"}</T></span>
               <b>{data.target ? rangeLabel(data.target) : "–"}</b>
-              {data.lastMeeting && <em>Set {fmtDate(data.lastMeeting)}</em>}
+              {data.lastMeeting && <em><T>{"Set"}</T>{" "}{fmtDate(data.lastMeeting)}</em>}
             </div>
           </div>
           <Split o={next} big />
           <div className="pl-mini-grid pl-fw-stats">
-            <div><span>CUT</span><b className="pl-up">{pct(next.cut)}</b></div>
-            <div><span>HOLD</span><b className="pl-blue">{pct(next.hold)}</b></div>
-            <div><span>HIKE</span><b className="pl-down">{pct(next.hike)}</b></div>
-            <div><span>IMPLIED RATE</span><b>{next.impliedRate != null ? `${next.impliedRate.toFixed(2)}%` : "–"}</b></div>
+            <div><span><T>{"CUT"}</T></span><b className="pl-up">{pct(next.cut)}</b></div>
+            <div><span><T>{"HOLD"}</T></span><b className="pl-blue">{pct(next.hold)}</b></div>
+            <div><span><T>{"HIKE"}</T></span><b className="pl-down">{pct(next.hike)}</b></div>
+            <div><span><T>{"IMPLIED RATE"}</T></span><b>{next.impliedRate != null ? `${next.impliedRate.toFixed(2)}%` : "–"}</b></div>
           </div>
           <div className="pl-fw-read">
-            Markets price a <b className={`is-${lead.label}`}>{pct(lead.v)}</b> chance the Fed will <b>{lead.label}</b>
-            {next.mostLikely && <> · most likely range <b>{rangeLabel(next.mostLikely)}</b></>}
-            {next.impliedMoveBps != null && <> · implied move <b>{next.impliedMoveBps > 0 ? "+" : ""}{next.impliedMoveBps.toFixed(1)}bp</b></>}
+            <T>{"Markets price a"}</T>{" "}<b className={`is-${lead.label}`}>{pct(lead.v)}</b> <T>{"chance the Fed will"}</T>{" "}<b>{<T>{lead.label}</T>}</b>
+            {next.mostLikely && <> <T>{"· most likely range"}</T>{" "}<b>{rangeLabel(next.mostLikely)}</b></>}
+            {next.impliedMoveBps != null && <> <T>{"· implied move"}</T>{" "}<b>{next.impliedMoveBps > 0 ? "+" : ""}{next.impliedMoveBps.toFixed(1)}<T>{"bp"}</T></b></>}
           </div>
         </Card>
         <TrendCard history={data.history} target={data.target} />
       </div>
 
       <div className="pl-grid pl-grid-main">
-        <Card title="Target rate probabilities" info="Probability of each federal funds target range at the selected meeting, implied by 30-Day Fed Funds futures.">
+        <Card title={__t("Target rate probabilities")} info={__t("Probability of each federal funds target range at the selected meeting, implied by 30-Day Fed Funds futures.")}>
           <div className="pl-chips pl-fw-meetings">
             {odds.map((o, i) => (
               <button key={o.meetingDt} type="button" className={`pl-chip-toggle ${i === sel ? "is-on" : ""}`} onClick={() => setSel(i)}>
@@ -103,7 +105,7 @@ export function FedWatchView({ data, now }: { data: FedWatchViewData; now: strin
             ))}
           </ul>
         </Card>
-        <Card title="Meeting path" info="Most likely outcome and implied rate at each upcoming FOMC meeting.">
+        <Card title={__t("Meeting path")} info={__t("Most likely outcome and implied rate at each upcoming FOMC meeting.")}>
           <ul className="pl-fw-path">
             {odds.map((o) => (
               <li key={o.meetingDt}>
@@ -116,23 +118,23 @@ export function FedWatchView({ data, now }: { data: FedWatchViewData; now: strin
               </li>
             ))}
           </ul>
-          <div className="pl-fw-legend"><i className="is-cut" /> Cut <i className="is-hold" /> Hold <i className="is-hike" /> Hike</div>
+          <div className="pl-fw-legend"><i className="is-cut" /> <T>{"Cut"}</T>{" "}<i className="is-hold" /> <T>{"Hold"}</T>{" "}<i className="is-hike" /> <T>{"Hike"}</T></div>
         </Card>
       </div>
 
       <p className="pl-fw-source">
         {data.source === "futures" ? (
           <>
-            Source: computed by PipLedger from CBOT 30-Day Fed Funds futures (Yahoo Finance, delayed ~10 min) with CME&apos;s FedWatch method; target range from the{" "}
-            <a href="https://www.newyorkfed.org/markets/reference-rates/effr" target="_blank" rel="noopener noreferrer">New York Fed</a>. Updated {new Date(data.fetchedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}. Can differ slightly from CME&apos;s own numbers. Not a forecast or investment advice. Compare:{" "}
-            <a href="https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html" target="_blank" rel="noopener noreferrer">CME FedWatch</a>
+            <T>{"Source: computed by PipLedger from CBOT 30-Day Fed Funds futures (Yahoo Finance, delayed ~10 min) with CME's FedWatch method; target range from the"}</T>{" "}
+            <a href="https://www.newyorkfed.org/markets/reference-rates/effr" target="_blank" rel="noopener noreferrer"><T>{"New York Fed"}</T></a><T>{". Updated"}</T>{" "}{new Date(data.fetchedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}<T>{". Can differ slightly from CME's own numbers. Not a forecast or investment advice. Compare:"}</T>{" "}
+            <a href="https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html" target="_blank" rel="noopener noreferrer"><T>{"CME FedWatch"}</T></a>
             {" · "}
-            <a href="https://rateprobability.com/fed" target="_blank" rel="noopener noreferrer">RateProbability</a>
+            <a href="https://rateprobability.com/fed" target="_blank" rel="noopener noreferrer"><T>{"RateProbability"}</T></a>
           </>
         ) : (
           <>
-            Source: CME FedWatch (CME Group), end-of-day data as of {fmtDate(next.reportingDt)}. Probabilities are implied by 30-Day Fed Funds futures and are not a forecast or investment advice.{" "}
-            <a href="https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html" target="_blank" rel="noopener noreferrer">Open the CME FedWatch Tool</a>
+            <T>{"Source: CME FedWatch (CME Group), end-of-day data as of"}</T>{" "}{fmtDate(next.reportingDt)}<T>{". Probabilities are implied by 30-Day Fed Funds futures and are not a forecast or investment advice."}</T>{" "}
+            <a href="https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html" target="_blank" rel="noopener noreferrer"><T>{"Open the CME FedWatch Tool"}</T></a>
           </>
         )}
       </p>
@@ -141,13 +143,14 @@ export function FedWatchView({ data, now }: { data: FedWatchViewData; now: strin
 }
 
 function TrendCard({ history, target }: { history: Forecast[]; target: Target | null }) {
+  const __t = useT();
   const [ref, size] = useSize<HTMLDivElement>();
   const series = useMemo(() => history.map((f) => meetingOdds(f, target)), [history, target]);
   const [hover, setHover] = useState<number | null>(null);
   if (series.length < 2 || !target) {
     return (
-      <Card title="How odds have moved">
-        <Empty>History appears after a few days of data for the next meeting.</Empty>
+      <Card title={__t("How odds have moved")}>
+        <Empty><T>{"History appears after a few days of data for the next meeting."}</T></Empty>
       </Card>
     );
   }
@@ -169,7 +172,7 @@ function TrendCard({ history, target }: { history: Forecast[]; target: Target | 
   const ticks = niceTicks(0, 1, 4).filter((t) => t <= 1);
   const h0 = hover ?? n - 1;
   return (
-    <Card title="How odds have moved" info="Cut, hold and hike probabilities for the next meeting on each of the last trading days.">
+    <Card title={__t("How odds have moved")} info={__t("Cut, hold and hike probabilities for the next meeting on each of the last trading days.")}>
       <div className="pl-fw-trend-read">
         {fmtDate(series[h0].reportingDt, { month: "short", day: "numeric" })}:{" "}
         {lines.map((l) => (
@@ -178,7 +181,7 @@ function TrendCard({ history, target }: { history: Forecast[]; target: Target | 
       </div>
       <div ref={ref} className="pl-chart" style={{ height }}>
         {size.width > 0 && (
-          <svg width={size.width} height={height} role="img" aria-label="Probability trend">
+          <svg width={size.width} height={height} role="img" aria-label={__t("Probability trend")}>
             {ticks.map((t) => (
               <g key={t}>
                 <line x1={padL} x2={padL + w} y1={y(t)} y2={y(t)} className="pl-gridline" />

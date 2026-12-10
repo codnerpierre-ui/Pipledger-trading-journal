@@ -19,7 +19,7 @@ export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
     <main className="pl-dash pl-page">
       <header className="pl-dash-head">
         <div>
-          <div className="pl-eyebrow">PipLedger · Settings</div>
+          <div className="pl-eyebrow"><T>{"PipLedger · Settings"}</T></div>
           <h1><T>Profile & settings</T></h1>
           <p className="pl-dash-date"><T>Your profile, preferences and plan.</T></p>
         </div>
@@ -57,7 +57,7 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
   return (
     <>
       {params.checkout === "success" && (
-        <div className="pl-banner is-cta">{premium ? "Welcome to Premium! Every panel is unlocked." : "Payment received. Premium will switch on in a moment. Refresh if it doesn't."}</div>
+        <div className="pl-banner is-cta">{premium ? <T>{"Welcome to Premium! Every panel is unlocked."}</T> : <T>{"Payment received. Premium will switch on in a moment. Refresh if it doesn't."}</T>}</div>
       )}
 
       <div className="pl-grid pl-settings-grid">
@@ -70,51 +70,51 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
               <span className="pl-avatar" style={{ width: 64, height: 64, fontSize: 20 }}>{(user.name ?? user.email).slice(0, 1).toUpperCase()}</span>
             )}
             <div>
-              <b>{user.displayName ?? user.name ?? "Trader"}</b>
+              <b>{user.displayName ?? user.name ?? <T>{"Trader"}</T>}</b>
               <em>{user.email}</em>
-              <span className={`pl-pill ${premium ? "pl-up" : "pl-flat"}`}>{premium ? "Premium" : "Free plan"}</span>
+              <span className={`pl-pill ${premium ? "pl-up" : "pl-flat"}`}>{premium ? <T>{"Premium"}</T> : <T>{"Free plan"}</T>}</span>
             </div>
           </div>
           <dl className="pl-kv">
-            <div><dt>Member since</dt><dd>{date(user.createdAt)}</dd></div>
-            <div><dt>Trades logged</dt><dd>{trades}</dd></div>
-            <div><dt>Accounts</dt><dd>{accounts}</dd></div>
+            <div><dt><T>{"Member since"}</T></dt><dd>{date(user.createdAt)}</dd></div>
+            <div><dt><T>{"Trades logged"}</T></dt><dd>{trades}</dd></div>
+            <div><dt><T>{"Accounts"}</T></dt><dd>{accounts}</dd></div>
           </dl>
           <form action="/api/auth/logout" method="post" className="pl-form-foot">
-            <button type="submit" className="pl-btn">Sign out</button>
+            <button type="submit" className="pl-btn"><T>{"Sign out"}</T></button>
           </form>
         </section>
 
         <section className="pl-card">
-          <div className="pl-card-head"><div className="pl-card-title">Plan & billing</div></div>
+          <div className="pl-card-head"><div className="pl-card-title"><T>{"Plan & billing"}</T></div></div>
           {premium ? (
             <>
-              <p className="pl-plan-status"><b className="pl-up">Premium</b>{isAdmin(user.email) && !user.stripeSubscriptionId ? " · included for the owner" : gifted ? " · gifted by PipLedger" : ""}</p>
+              <p className="pl-plan-status"><b className="pl-up"><T>{"Premium"}</T></b>{isAdmin(user.email) && !user.stripeSubscriptionId ? <T>{" · included for the owner"}</T> : gifted ? <T>{" · gifted by PipLedger"}</T> : ""}</p>
               {gifted ? (
                 <dl className="pl-kv">
-                  <div><dt>Status</dt><dd>Gift</dd></div>
-                  <div><dt>Ends on</dt><dd>{user.grant?.expiresAt ? date(user.grant.expiresAt) : "No end date"}</dd></div>
+                  <div><dt><T>{"Status"}</T></dt><dd><T>{"Gift"}</T></dd></div>
+                  <div><dt><T>{"Ends on"}</T></dt><dd>{user.grant?.expiresAt ? date(user.grant.expiresAt) : <T>{"No end date"}</T>}</dd></div>
                 </dl>
               ) : (
                 <dl className="pl-kv">
-                  <div><dt>Status</dt><dd>{user.subscriptionStatus ?? "active"}</dd></div>
-                  <div><dt>{user.cancelAtPeriodEnd ? "Ends on" : "Renews on"}</dt><dd>{date(user.currentPeriodEnd)}</dd></div>
+                  <div><dt><T>{"Status"}</T></dt><dd>{user.subscriptionStatus ?? <T>{"active"}</T>}</dd></div>
+                  <div><dt>{user.cancelAtPeriodEnd ? <T>{"Ends on"}</T> : <T>{"Renews on"}</T>}</dt><dd>{date(user.currentPeriodEnd)}</dd></div>
                 </dl>
               )}
               {user.stripeCustomerId && (
                 <form action={openBillingPortal} className="pl-form-foot">
-                  <button type="submit" className="pl-btn">Manage billing</button>
-                  <span className="pl-field-hint">Change card, download invoices or cancel.</span>
+                  <button type="submit" className="pl-btn"><T>{"Manage billing"}</T></button>
+                  <span className="pl-field-hint"><T>{"Change card, download invoices or cancel."}</T></span>
                 </form>
               )}
             </>
           ) : (
             <>
-              <p className="pl-plan-status">You're on the <b>Free</b> plan.</p>
-              <p className="pl-field-hint">Premium unlocks edge proof, tilt control, behavior scores, account lens and the currency strength & correlation tools.</p>
+              <p className="pl-plan-status"><T>{"You're on the"}</T>{" "}<b><T>{"Free"}</T></b> <T>{"plan."}</T></p>
+              <p className="pl-field-hint"><T>{"Premium unlocks edge proof, tilt control, behavior scores, account lens and the currency strength & correlation tools."}</T></p>
               <div className="pl-form-foot">
-                <form action={startCheckout}><button type="submit" className="pl-btn pl-btn-primary">Upgrade to Premium</button></form>
-                <Link href="/pricing" className="pl-btn">Compare plans</Link>
+                <form action={startCheckout}><button type="submit" className="pl-btn pl-btn-primary"><T>{"Upgrade to Premium"}</T></button></form>
+                <Link href="/pricing" className="pl-btn"><T>{"Compare plans"}</T></Link>
               </div>
             </>
           )}
@@ -128,7 +128,7 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
       </section>
 
       <section className="pl-card pl-settings-wide">
-        <div className="pl-card-head"><div className="pl-card-title">Trading preferences</div></div>
+        <div className="pl-card-head"><div className="pl-card-title"><T>{"Trading preferences"}</T></div></div>
         <ProfileForm
           initial={{
             displayName: user.displayName ?? "",
@@ -139,7 +139,7 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
       </section>
 
       <section className="pl-card pl-settings-wide pl-danger">
-        <div className="pl-card-head"><div className="pl-card-title">Danger zone</div></div>
+        <div className="pl-card-head"><div className="pl-card-title"><T>{"Danger zone"}</T></div></div>
         <DeleteAccount />
       </section>
     </>

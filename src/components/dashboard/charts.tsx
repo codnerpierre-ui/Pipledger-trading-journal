@@ -3,6 +3,7 @@
 import { useId, useState, type PointerEvent, type ReactNode } from "react";
 import type { DayPnl } from "@/lib/dashboard";
 import { compact, signed, useSize } from "./ui";
+import { useT, T } from "../prefs";
 
 const shortDate = (day: string) =>
   new Date(`${day}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -33,6 +34,7 @@ export function niceTicks(min: number, max: number, count = 4): number[] {
  * pixel width so text stays crisp. Hover any day for details.
  */
 export function PnlChart({ days, mode, height: fixedHeight }: { days: DayPnl[]; mode: "Daily" | "Equity"; height?: number }) {
+  const __t = useT();
   const [ref, size] = useSize<HTMLDivElement>();
   const width = size.width;
   const height = fixedHeight ?? Math.max(240, size.height);
@@ -84,7 +86,7 @@ export function PnlChart({ days, mode, height: fixedHeight }: { days: DayPnl[]; 
   return (
     <div ref={ref} className={`pl-chart ${fixedHeight ? "" : "pl-chart-fill"}`} style={fixedHeight ? { height: fixedHeight } : undefined}>
       {width > 0 && (
-        <svg width={width} height={height} role="img" aria-label={mode === "Daily" ? "Daily profit and loss" : "Equity curve"}>
+        <svg width={width} height={height} role="img" aria-label={mode === "Daily" ? __t("Daily profit and loss") : __t("Equity curve")}>
           <defs>
             <linearGradient id={`up-${uid}`} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#5ef0a0" />
@@ -181,8 +183,8 @@ export function PnlChart({ days, mode, height: fixedHeight }: { days: DayPnl[]; 
           <div className={`pl-tooltip-val ${hoverVal >= 0 ? "pl-up" : "pl-down"}`}>{signed(hoverVal)}</div>
           <div className="pl-tooltip-sub">
             {mode === "Daily"
-              ? `${hoverDay.trades} trade${hoverDay.trades === 1 ? "" : "s"} · ${hoverDay.wins}W ${hoverDay.trades - hoverDay.wins}L`
-              : `Day ${signed(hoverDay.pnl)} · ${hoverDay.trades} trade${hoverDay.trades === 1 ? "" : "s"}`}
+              ? <T>{`${hoverDay.trades} trade${hoverDay.trades === 1 ? "" : "s"} · ${hoverDay.wins}W ${hoverDay.trades - hoverDay.wins}L`}</T>
+              : <T>{`Day ${signed(hoverDay.pnl)} · ${hoverDay.trades} trade${hoverDay.trades === 1 ? "" : "s"}`}</T>}
           </div>
         </div>
       )}
@@ -237,6 +239,7 @@ export function Ring({ value, size = 132, stroke = 10, children, color = "green"
 
 /** Half-circle meter from calm (green) to tilt (red). level 0..100. */
 export function TiltGauge({ level, label }: { level: number; label: string }) {
+  const __t = useT();
   const uid = useId().replace(/:/g, "");
   const W = 220;
   const H = 122;
@@ -250,7 +253,7 @@ export function TiltGauge({ level, label }: { level: number; label: string }) {
   const [nx, ny] = pt(v, r - 2);
   const segs = 24;
   return (
-    <svg className="pl-tilt" viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`Tilt level ${Math.round(level)} of 100`}>
+    <svg className="pl-tilt" viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={__t(`Tilt level ${Math.round(level)} of 100`)}>
       <defs>
         <linearGradient id={`tilt-${uid}`} x1="0" x2="1" y1="0" y2="0">
           <stop offset="0%" stopColor="#22c55e" />
@@ -270,7 +273,7 @@ export function TiltGauge({ level, label }: { level: number; label: string }) {
       })}
       <circle cx={nx} cy={ny} r="9" fill={v < 0.3 ? "#22c55e" : v < 0.6 ? "#f59e0b" : "#f43f5e"} filter={`url(#tglow-${uid})`} />
       <circle cx={nx} cy={ny} r="6" fill="#0b0c0f" stroke="#fff" strokeWidth="2.5" />
-      <text x={cx} y={cy - 22} textAnchor="middle" className="pl-tilt-label">{label}</text>
+      <text x={cx} y={cy - 22} textAnchor="middle" className="pl-tilt-label">{<T>{label}</T>}</text>
       <text x={cx} y={cy - 4} textAnchor="middle" className="pl-tilt-sub">{Math.round(level)} / 100</text>
     </svg>
   );

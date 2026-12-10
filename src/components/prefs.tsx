@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { LANGS, isLang, translate, type Lang } from "@/lib/i18n";
+import { LANGS, isLang, loadDict, translate, type Dict, type Lang } from "@/lib/i18n";
+import type { ReactNode } from "react";
 import { POPULAR_ZONES, deviceTimeZone, isTimeZone, offsetLabel, zoneCity } from "@/lib/timezone";
 
 /**
@@ -119,18 +120,41 @@ export const useTheme = () => useSyncExternalStore(subscribe, readTheme, () => "
 export const useLang = () => useSyncExternalStore(subscribe, readLang, () => "en" as Lang);
 
 /** t("English text") → the text in the chosen language (English when not translated yet). */
+// Dictionaries are fetched once per language and shared by every component.
+const dicts: Partial<Record<Lang, Dict>> = {};
+const loading: Partial<Record<Lang, Promise<void>>> = {};
+function ensureDict(lang: Lang) {
+  if (lang === "en" || dicts[lang] || loading[lang]) return;
+  loading[lang] = loadDict(lang)
+    .then((d) => {
+      dicts[lang] = d;
+      window.dispatchEvent(new Event(EVENT));
+    })
+    .catch(() => {
+      delete loading[lang];
+    });
+}
+
+/** Translator for the current language (English until its dictionary has loaded). */
 export function useT() {
   const lang = useLang();
-  return (text: string) => translate(lang, text);
+  const dict = useSyncExternalStore(subscribe, () => (lang === "en" ? null : dicts[lang] ?? null), () => null);
+  useEffect(() => ensureDict(lang), [lang]);
+  return (text: string) => translate(dict, text);
 }
 
-/** For server components: <T>Dashboard</T>. */
-export function T({ children }: { children: string }) {
+/** Locale for dates and numbers in the chosen language (undefined = the device's). */
+export function useLocale(): string | undefined {
+  const lang = useLang();
+  return lang === "fr" ? "fr-FR" : lang === "es" ? "es-ES" : undefined;
+}
+
+/** Translated text. Anything that isn't a string (numbers, elements) is shown as is. */
+export function T({ children }: { children?: ReactNode }) {
   const t = useT();
-  return <>{t(children)}</>;
+  return <>{typeof children === "string" ? t(children) : children}</>;
 }
 
-/** Runs before the page paints: applies the saved theme and language. */
 export const PREFS_SCRIPT = `try{var d=document.documentElement,t=localStorage.getItem("${THEME_KEY}");if(t==="light"){d.classList.remove("dark");d.classList.add("light")}var l=localStorage.getItem("${LANG_KEY}");if(l)d.lang=l}catch(e){}`;
 
 function ThemeSwitch() {

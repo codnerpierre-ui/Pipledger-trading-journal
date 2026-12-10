@@ -24,6 +24,7 @@ import {
 import { niceTicks } from "./dashboard/charts";
 import { Card, Empty, Segmented, useSize } from "./dashboard/ui";
 import "./dashboard/dashboard.css";
+import { T, useT } from "./prefs";
 
 const LOOKBACKS = { "5Y": 5, "10Y": 10, "15Y": 15, "20Y": 20, All: 99 } as const;
 type Lookback = keyof typeof LOOKBACKS;
@@ -83,6 +84,7 @@ const PRESETS = {
 type Preset = keyof typeof PRESETS;
 
 export function SeasonalityView({ initialPair = "EURUSD", now }: { initialPair?: string; now: string }) {
+  const __t = useT();
   const isClient = useSyncExternalStore(noop, () => true, () => false);
   const today = useMemo(() => dayIndex(now.slice(0, 10)), [now]);
   const thisYear = Number(now.slice(0, 4));
@@ -135,65 +137,65 @@ export function SeasonalityView({ initialPair = "EURUSD", now }: { initialPair?:
     <>
       <div className="pl-season-tools">
         <label className="pl-field pl-season-pair">
-          <span className="pl-field-label">Market</span>
+          <span className="pl-field-label"><T>{"Market"}</T></span>
           <select className="pl-input" value={pair} onChange={(e) => setPair(e.target.value)}>
             {SEASONAL_PAIRS.map((p) => <option key={p} value={p}>{fmtPair(p)}</option>)}
           </select>
         </label>
         <div className="pl-field">
-          <span className="pl-field-label">Years</span>
-          <Segmented label="Lookback" options={Object.keys(LOOKBACKS) as Lookback[]} value={lookback} onChange={setLookback} />
+          <span className="pl-field-label"><T>{"Years"}</T></span>
+          <Segmented label={__t("Lookback")} options={Object.keys(LOOKBACKS) as Lookback[]} value={lookback} onChange={setLookback} />
         </div>
-        {model && <div className="pl-season-meta">{model.years.length} years · {model.years[0]}–{model.years[model.years.length - 1]}</div>}
+        {model && <div className="pl-season-meta">{model.years.length} <T>{"years ·"}</T>{" "}{model.years[0]}–{model.years[model.years.length - 1]}</div>}
       </div>
-      <div className="pl-season-bar" role="toolbar" aria-label="Seasonality tools">
+      <div className="pl-season-bar" role="toolbar" aria-label={__t("Seasonality tools")}>
         <div className="pl-season-group">
-          <button type="button" className="pl-season-step" onClick={() => shift(-1)} aria-label="Previous window">‹</button>
-          <button type="button" className="pl-season-step" onClick={() => shift(1)} aria-label="Next window">›</button>
+          <button type="button" className="pl-season-step" onClick={() => shift(-1)} aria-label={__t("Previous window")}>‹</button>
+          <button type="button" className="pl-season-step" onClick={() => shift(1)} aria-label={__t("Next window")}>›</button>
         </div>
-        <div className="pl-season-group" role="group" aria-label="Period">
+        <div className="pl-season-group" role="group" aria-label={__t("Period")}>
           {(Object.keys(PRESETS) as Preset[]).map((k) => (
             <button key={k} type="button" className={`pl-season-preset ${preset === k ? "is-on" : ""}`} onClick={() => setSel({ ...PRESETS[k] })}>{k}</button>
           ))}
-          <button type="button" className={`pl-season-preset ${!preset && sel.start === today ? "is-on" : ""}`} onClick={() => setSel({ start: today, end: Math.min(364, today + 20) })}>Next 3W</button>
+          <button type="button" className={`pl-season-preset ${!preset && sel.start === today ? "is-on" : ""}`} onClick={() => setSel({ start: today, end: Math.min(364, today + 20) })}><T>{"Next 3W"}</T></button>
         </div>
         <label className={`pl-season-compare ${compare ? "is-on" : ""}`}>
-          <span>Compare</span>
-          <select value={compare} onChange={(e) => setCompare(e.target.value)} aria-label="Compare with">
-            <option value="">None</option>
+          <span><T>{"Compare"}</T></span>
+          <select value={compare} onChange={(e) => setCompare(e.target.value)} aria-label={__t("Compare with")}>
+            <option value="">{__t("None")}</option>
             {SEASONAL_PAIRS.filter((p) => p !== pair).map((p) => <option key={p} value={p}>{fmtPair(p)}</option>)}
           </select>
         </label>
         <div className="pl-season-group">
-          <button type="button" className={`pl-season-toggle ${showCurrent ? "is-on" : ""}`} aria-pressed={showCurrent} onClick={() => setShowCurrent((v) => !v)}>{thisYear} actual</button>
-          <button type="button" className={`pl-season-toggle ${indexMode ? "is-on" : ""}`} aria-pressed={indexMode} onClick={() => setIndexMode((v) => !v)}>Index (100)</button>
+          <button type="button" className={`pl-season-toggle ${showCurrent ? "is-on" : ""}`} aria-pressed={showCurrent} onClick={() => setShowCurrent((v) => !v)}>{thisYear} <T>{"actual"}</T></button>
+          <button type="button" className={`pl-season-toggle ${indexMode ? "is-on" : ""}`} aria-pressed={indexMode} onClick={() => setIndexMode((v) => !v)}><T>{"Index (100)"}</T></button>
         </div>
       </div>
 
       {load.state === "error" ? (
-        <div className="pl-tip is-warn">{load.message}</div>
+        <div className="pl-tip is-warn">{<T>{load.message}</T>}</div>
       ) : !model || !isClient ? (
         <div className="pl-card pl-shimmer" style={{ height: 420 }} />
       ) : (
         <>
           <div className="pl-grid pl-season-hero">
-            <Card className="pl-season-trend" title={`Seasonal trend · ${fmtPair(pair)} · ${model.years.length}Y`} info="Average path of the market through the calendar year across the selected years (green above the year's start, red below). Drag across the chart to pick a window.">
+            <Card className="pl-season-trend" title={__t(`Seasonal trend · ${fmtPair(pair)} · ${model.years.length}Y`)} info={__t("Average path of the market through the calendar year across the selected years (green above the year's start, red below). Drag across the chart to pick a window.")}>
               <WindowChip stats={stats} compare={cmp ? { pair: cmp.pair, stats: cmp.stats } : null} />
               <SeasonChart curve={model.curve} current={showCurrent ? model.currentPath : null} compare={cmp?.curve ?? null} base={indexMode ? 100 : 0}
                 today={today} sel={sel} onSelect={setSel} label={fmtPair(pair)} compareLabel={cmp ? fmtPair(cmp.pair) : ""} />
               <div className="pl-season-legend">
-                <span><i className="is-avg" /> {fmtPair(pair)} seasonal average</span>
-                {cmp && <span><i className="is-cmp" /> {fmtPair(cmp.pair)} seasonal average</span>}
-                {compare && cmpLoad.state === "loading" && <span>Loading {fmtPair(compare)}…</span>}
+                <span><i className="is-avg" /> {fmtPair(pair)} <T>{"seasonal average"}</T></span>
+                {cmp && <span><i className="is-cmp" /> {fmtPair(cmp.pair)} <T>{"seasonal average"}</T></span>}
+                {compare && cmpLoad.state === "loading" && <span><T>{"Loading"}</T>{" "}{fmtPair(compare)}…</span>}
                 {showCurrent && model.currentPath && <span><i className="is-cur" /> {thisYear}</span>}
-                <span><i className="is-sel" /> Selected window</span>
+                <span><i className="is-sel" /> <T>{"Selected window"}</T></span>
               </div>
             </Card>
             <VerdictCard stats={stats} volRatio={deep?.volRatio ?? null} path={windowPath(model.curve, sel.start, sel.end)} compare={cmp ? { pair: cmp.pair, stats: cmp.stats } : null} />
           </div>
           {stats && deep && (
             <>
-              <div className="pl-season-section"><span>Deep dive</span><em>{indexLabel(stats.start)} → {indexLabel(stats.end)} · {stats.years.length} years</em></div>
+              <div className="pl-season-section"><span><T>{"Deep dive"}</T></span><em>{indexLabel(stats.start)} → {indexLabel(stats.end)} · {stats.years.length} <T>{"years"}</T></em></div>
               <div className="pl-grid pl-grid-3 pl-season-deep">
                 <WeekdayCard rows={deep.weekdays} />
                 <MonthRhythmCard months={model.months} years={model.years} active={deep.months} />
@@ -207,7 +209,7 @@ export function SeasonalityView({ initialPair = "EURUSD", now }: { initialPair?:
             <UpcomingCard list={model.upcoming} onPick={(p) => setSel({ start: p.start, end: p.end })} pair={pair} />
           </div>
           <p className="pl-fw-source">
-            Daily closes from {load.state === "ready" ? load.source : ""}. Past seasonality doesn&apos;t guarantee future moves; use it with your own analysis.
+            <T>{"Daily closes from"}</T>{" "}{load.state === "ready" ? load.source : ""}<T>{". Past seasonality doesn't guarantee future moves; use it with your own analysis."}</T>
           </p>
         </>
       )}
@@ -228,6 +230,7 @@ function SeasonChart({ curve, current, compare, base, label, compareLabel, today
   sel: { start: number; end: number };
   onSelect: (s: { start: number; end: number }) => void;
 }) {
+  const __t = useT();
   const [ref, size] = useSize<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const drag = useRef<number | null>(null);
@@ -256,7 +259,7 @@ function SeasonChart({ curve, current, compare, base, label, compareLabel, today
   return (
     <div ref={ref} className="pl-chart" style={{ height }}>
       {size.width > 0 && (
-        <svg width={size.width} height={height} role="img" aria-label="Seasonal chart">
+        <svg width={size.width} height={height} role="img" aria-label={__t("Seasonal chart")}>
           <defs>
             <linearGradient id="season-up" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#2dd4bf" stopOpacity="0.45" />
@@ -299,7 +302,7 @@ function SeasonChart({ curve, current, compare, base, label, compareLabel, today
           <line x1={x(today)} x2={x(today)} y1={padT} y2={padT + h} className="pl-season-today" />
           <g transform={`translate(${Math.min(x(today) - 20, padL + w - 42)},${padT + 2})`}>
             <rect width="40" height="16" rx="8" className="pl-season-today-pill" />
-            <text x="20" y="11.5" textAnchor="middle" className="pl-season-today-label">today</text>
+            <text x="20" y="11.5" textAnchor="middle" className="pl-season-today-label"><T>{"today"}</T></text>
           </g>
           {hover != null && (
             <>
@@ -325,7 +328,7 @@ function SeasonChart({ curve, current, compare, base, label, compareLabel, today
         <div className="pl-tooltip" style={{ left: Math.min(x(hover) + 14, size.width - 170), top: 10 }}>
           <div className="pl-tooltip-date">{indexLabel(hover)}</div>
           <div className={`pl-tooltip-val ${curve[hover] >= 0 ? "pl-up" : "pl-down"}`}>{fmtV(curve[hover])}</div>
-          <div className="pl-tooltip-sub">{label} avg {base ? "index" : "since Jan 1"}{current?.[hover] != null ? ` · this year ${fmtV(current[hover]!)}` : ""}</div>
+          <div className="pl-tooltip-sub">{<T>{label}</T>} <T>{"avg"}</T>{" "}{base ? <T>{"index"}</T> : <T>{"since Jan 1"}</T>}{current?.[hover] != null ? <T>{` · this year ${fmtV(current[hover]!)}`}</T> : ""}</div>
           {compare && <div className="pl-tooltip-sub pl-tooltip-cmp">{compareLabel} {fmtV(compare[hover])}</div>}
         </div>
       )}
@@ -334,6 +337,7 @@ function SeasonChart({ curve, current, compare, base, label, compareLabel, today
 }
 
 function MonthlyCard({ months, years }: { months: ReturnType<typeof monthlyReturns>; years: number[] }) {
+  const __t = useT();
   const set = new Set(years);
   const rows = [...months.years].filter((y) => set.has(y)).reverse();
   const maxAbs = Math.max(0.5, ...months.cells.filter((c) => set.has(c.year) && c.ret != null).map((c) => Math.abs(c.ret!)));
@@ -345,7 +349,7 @@ function MonthlyCard({ months, years }: { months: ReturnType<typeof monthlyRetur
     return xs.length ? { avg: xs.reduce((a, b) => a + b, 0) / xs.length, win: xs.filter((x) => x > 0).length / xs.length } : null;
   });
   return (
-    <Card title="Monthly returns" info="% change of each calendar month, by year. The bottom rows show the average and the share of up months.">
+    <Card title={__t("Monthly returns")} info={__t("% change of each calendar month, by year. The bottom rows show the average and the share of up months.")}>
       <div className="pl-table-wrap">
         <table className="pl-season-table">
           <thead>
@@ -353,11 +357,11 @@ function MonthlyCard({ months, years }: { months: ReturnType<typeof monthlyRetur
           </thead>
           <tbody>
             <tr className="is-sum">
-              <th>Avg</th>
+              <th><T>{"Avg"}</T></th>
               {avg.map((a, m) => <td key={m} style={color(a?.avg ?? null)}>{a ? a.avg.toFixed(1) : "–"}</td>)}
             </tr>
             <tr className="is-sum">
-              <th>Up %</th>
+              <th><T>{"Up %"}</T></th>
               {avg.map((a, m) => <td key={m} className={a && a.win >= 0.65 ? "pl-up" : a && a.win <= 0.35 ? "pl-down" : ""}>{a ? Math.round(a.win * 100) : "–"}</td>)}
             </tr>
             {rows.map((y) => (
@@ -377,19 +381,20 @@ function MonthlyCard({ months, years }: { months: ReturnType<typeof monthlyRetur
 }
 
 function UpcomingCard({ list, onPick, pair }: { list: PatternStats[]; onPick: (p: PatternStats) => void; pair: string }) {
+  const __t = useT();
   return (
-    <Card title="Upcoming seasonal patterns" info="The most reliable windows starting in the next 30 days, by hit rate (70%+). Tap one to load it into the chart.">
+    <Card title={__t("Upcoming seasonal patterns")} info={__t("The most reliable windows starting in the next 30 days, by hit rate (70%+). Tap one to load it into the chart.")}>
       {list.length === 0 ? (
-        <Empty>No strong patterns start in the next 30 days for {fmtPair(pair)}.</Empty>
+        <Empty><T>{"No strong patterns start in the next 30 days for"}</T>{" "}{fmtPair(pair)}.</Empty>
       ) : (
         <ul className="pl-season-up">
           {list.map((p) => (
             <li key={`${p.start}-${p.end}`}>
               <button type="button" onClick={() => onPick(p)}>
-                <span className={`pl-pill ${p.direction === "bullish" ? "pl-up" : "pl-down"}`}>{p.direction === "bullish" ? "Long" : "Short"}</span>
+                <span className={`pl-pill ${p.direction === "bullish" ? "pl-up" : "pl-down"}`}>{p.direction === "bullish" ? <T>{"Long"}</T> : <T>{"Short"}</T>}</span>
                 <span className="pl-season-up-body">
                   <b>{indexLabel(p.start)} → {indexLabel(p.end)}</b>
-                  <em>{p.end - p.start} days · avg {pctS(p.avg)}</em>
+                  <em>{p.end - p.start} <T>{"days · avg"}</T>{" "}{pctS(p.avg)}</em>
                 </span>
                 <strong className={p.direction === "bullish" ? "pl-up" : "pl-down"}>{Math.round(p.hitRate * 100)}%</strong>
               </button>
@@ -403,13 +408,13 @@ function UpcomingCard({ list, onPick, pair }: { list: PatternStats[]; onPick: (p
 
 /** Floating summary of the selected window over the chart. */
 function WindowChip({ stats, compare }: { stats: PatternStats | null; compare: { pair: string; stats: PatternStats | null } | null }) {
-  if (!stats) return <div className="pl-season-chip is-empty">Drag across the chart to pick a window</div>;
+  if (!stats) return <div className="pl-season-chip is-empty"><T>{"Drag across the chart to pick a window"}</T></div>;
   const bull = stats.direction === "bullish";
   return (
     <div className={`pl-season-chip ${bull ? "is-up" : "is-down"}`}>
       <span>{indexLabel(stats.start)} → {indexLabel(stats.end)}</span>
       <b>{pctS(stats.avg)}</b>
-      <em>{Math.round(stats.hitRate * 100)}% {bull ? "up" : "down"}</em>
+      <em>{Math.round(stats.hitRate * 100)}% {bull ? <T>{"up"}</T> : <T>{"down"}</T>}</em>
       {compare?.stats && <i className="pl-season-chip-cmp">{fmtPair(compare.pair)} {pctS(compare.stats.avg)}</i>}
     </div>
   );
@@ -458,7 +463,8 @@ function VerdictCard({ stats, volRatio, path, compare }: {
   path: number[];
   compare: { pair: string; stats: PatternStats | null } | null;
 }) {
-  if (!stats) return <Card title="Window verdict"><Empty>Drag across the chart to pick a window.</Empty></Card>;
+  const __t = useT();
+  if (!stats) return <Card title={__t("Window verdict")}><Empty><T>{"Drag across the chart to pick a window."}</T></Empty></Card>;
   const bull = stats.direction === "bullish";
   const up = stats.years.filter((r) => r.ret > 0).length;
   const down = stats.years.length - up;
@@ -467,9 +473,9 @@ function VerdictCard({ stats, volRatio, path, compare }: {
   const frac = stats.hitRate;
   const color = bull ? "url(#verdict-up)" : "url(#verdict-down)";
   return (
-    <Card title="Window verdict" info="How often the window moved in its usual direction, and by how much. Volatility ratio compares daily swings inside the window with the rest of the year." glow={bull ? "up" : "down"} className="pl-verdict">
+    <Card title={__t("Window verdict")} info={__t("How often the window moved in its usual direction, and by how much. Volatility ratio compares daily swings inside the window with the rest of the year.")} glow={bull ? "up" : "down"} className="pl-verdict">
       <div className="pl-verdict-top">
-        <svg width="132" height="132" viewBox="0 0 132 132" className="pl-verdict-ring" role="img" aria-label={`${Math.round(frac * 100)}% hit rate`}>
+        <svg width="132" height="132" viewBox="0 0 132 132" className="pl-verdict-ring" role="img" aria-label={__t(`${Math.round(frac * 100)}% hit rate`)}>
           <defs>
             <linearGradient id="verdict-up" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5eead4" /><stop offset="1" stopColor="#22c55e" /></linearGradient>
             <linearGradient id="verdict-down" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fda4af" /><stop offset="1" stopColor="#e11d48" /></linearGradient>
@@ -478,40 +484,40 @@ function VerdictCard({ stats, volRatio, path, compare }: {
           <circle cx="66" cy="66" r={r} fill="none" stroke={color} strokeWidth="12" strokeLinecap="round"
             strokeDasharray={`${c * frac} ${c}`} transform="rotate(-90 66 66)" className="pl-verdict-arc" />
           <text x="66" y="64" textAnchor="middle" className="pl-verdict-pct">{Math.round(frac * 100)}%</text>
-          <text x="66" y="84" textAnchor="middle" className="pl-verdict-sub">hit rate</text>
+          <text x="66" y="84" textAnchor="middle" className="pl-verdict-sub"><T>{"hit rate"}</T></text>
         </svg>
         <div className="pl-verdict-side">
-          <span className={`pl-pill ${bull ? "pl-up" : "pl-down"}`}>{bull ? "Bullish window" : "Bearish window"}</span>
+          <span className={`pl-pill ${bull ? "pl-up" : "pl-down"}`}>{bull ? <T>{"Bullish window"}</T> : <T>{"Bearish window"}</T>}</span>
           <b className={bull ? "pl-up" : "pl-down"}>{pctS(stats.avg)}</b>
-          <em>average over {stats.end - stats.start} days</em>
-          <div className="pl-verdict-split" aria-label={`${up} up years, ${down} down years`}>
+          <em><T>{"average over"}</T>{" "}{stats.end - stats.start} <T>{"days"}</T></em>
+          <div className="pl-verdict-split" aria-label={__t(`${up} up years, ${down} down years`)}>
             <span className="is-up" style={{ flexGrow: up || 0.0001 }}>{up}</span>
             <span className="is-down" style={{ flexGrow: down || 0.0001 }}>{down}</span>
           </div>
-          <em>{up} up · {down} down years</em>
+          <em>{up} <T>{"up ·"}</T>{" "}{down} <T>{"down years"}</T></em>
         </div>
       </div>
       {compare?.stats && (
         <div className="pl-verdict-cmp">
-          <span>COMPARE · {fmtPair(compare.pair)}</span>
+          <span><T>{"COMPARE ·"}</T>{" "}{fmtPair(compare.pair)}</span>
           <div>
             <b className={compare.stats.avg >= 0 ? "pl-up" : "pl-down"}>{pctS(compare.stats.avg)}</b>
-            <em>{Math.round(compare.stats.hitRate * 100)}% {compare.stats.direction === "bullish" ? "up" : "down"} · {compare.stats.direction === stats.direction ? "same direction" : "opposite direction"}</em>
+            <em>{Math.round(compare.stats.hitRate * 100)}% {compare.stats.direction === "bullish" ? <T>{"up"}</T> : <T>{"down"}</T>} · {compare.stats.direction === stats.direction ? <T>{"same direction"}</T> : <T>{"opposite direction"}</T>}</em>
           </div>
         </div>
       )}
       <div className="pl-verdict-pathbox">
-        <span>AVERAGE PATH IN THE WINDOW</span>
+        <span><T>{"AVERAGE PATH IN THE WINDOW"}</T></span>
         <PathSpark values={path} up={bull} />
       </div>
       <div className="pl-mini-grid pl-verdict-grid">
-        <div><span>MEDIAN</span><b>{pctS(stats.median)}</b></div>
-        <div><span>BEST</span><b className={stats.best >= 0 ? "pl-up" : "pl-down"}>{pctS(stats.best)}</b></div>
-        <div><span>WORST</span><b className={stats.worst >= 0 ? "pl-up" : "pl-down"}>{pctS(stats.worst)}</b></div>
+        <div><span><T>{"MEDIAN"}</T></span><b>{pctS(stats.median)}</b></div>
+        <div><span><T>{"BEST"}</T></span><b className={stats.best >= 0 ? "pl-up" : "pl-down"}>{pctS(stats.best)}</b></div>
+        <div><span><T>{"WORST"}</T></span><b className={stats.worst >= 0 ? "pl-up" : "pl-down"}>{pctS(stats.worst)}</b></div>
         <div>
-          <span>VOLATILITY RATIO</span>
+          <span><T>{"VOLATILITY RATIO"}</T></span>
           <b>{volRatio == null ? "–" : `${volRatio.toFixed(2)}×`}</b>
-          {volRatio != null && <em>{volRatio < 0.9 ? "calmer than usual" : volRatio > 1.1 ? "busier than usual" : "normal swings"}</em>}
+          {volRatio != null && <em>{volRatio < 0.9 ? <T>{"calmer than usual"}</T> : volRatio > 1.1 ? <T>{"busier than usual"}</T> : <T>{"normal swings"}</T>}</em>}
         </div>
       </div>
     </Card>
@@ -520,10 +526,11 @@ function VerdictCard({ stats, volRatio, path, compare }: {
 
 /** Average daily move on each weekday inside the window, as diverging bars. */
 function WeekdayCard({ rows }: { rows: { day: string; avg: number; win: number; n: number }[] }) {
+  const __t = useT();
   const max = Math.max(0.005, ...rows.map((r) => Math.abs(r.avg)));
   const best = rows.reduce((a, b) => (Math.abs(b.avg) > Math.abs(a.avg) ? b : a), rows[0]);
   return (
-    <Card title="Weekday edge" info="Average daily % move on each weekday inside the window, across the selected years, and the share of up days.">
+    <Card title={__t("Weekday edge")} info={__t("Average daily % move on each weekday inside the window, across the selected years, and the share of up days.")}>
       <ul className="pl-wd">
         {rows.map((r) => (
           <li key={r.day} className={r === best ? "is-best" : ""}>
@@ -533,7 +540,7 @@ function WeekdayCard({ rows }: { rows: { day: string; avg: number; win: number; 
               <span className={`pl-wd-bar ${r.avg >= 0 ? "is-up" : "is-down"}`} style={r.avg >= 0 ? { left: "50%", width: `${(Math.abs(r.avg) / max) * 50}%` } : { right: "50%", width: `${(Math.abs(r.avg) / max) * 50}%` }} />
             </div>
             <b className={r.avg >= 0 ? "pl-up" : "pl-down"}>{pctS(r.avg, 3)}</b>
-            <em>{Math.round(r.win * 100)}% up</em>
+            <em>{Math.round(r.win * 100)}<T>{"% up"}</T></em>
           </li>
         ))}
       </ul>
@@ -543,6 +550,7 @@ function WeekdayCard({ rows }: { rows: { day: string; avg: number; win: number; 
 
 /** Average return of each calendar month, with the window's months lit up. */
 function MonthRhythmCard({ months, years, active }: { months: ReturnType<typeof monthlyReturns>; years: number[]; active: Set<number> }) {
+  const __t = useT();
   const set = new Set(years);
   const rows = MONTHS.map((m, i) => {
     const xs = months.cells.filter((c) => c.month === i && set.has(c.year) && c.ret != null).map((c) => c.ret!);
@@ -550,10 +558,10 @@ function MonthRhythmCard({ months, years, active }: { months: ReturnType<typeof 
   });
   const max = Math.max(0.2, ...rows.map((r) => Math.abs(r.avg)));
   return (
-    <Card title="Month rhythm" info="Average % return of each calendar month over the selected years. The window's months are highlighted; dots show how often the month closed up.">
+    <Card title={__t("Month rhythm")} info={__t("Average % return of each calendar month over the selected years. The window's months are highlighted; dots show how often the month closed up.")}>
       <div className="pl-rhythm">
         {rows.map((r) => (
-          <div key={r.m} className={`pl-rhythm-col ${active.has(r.i) ? "is-on" : ""}`} title={`${r.m}: ${pctS(r.avg)} · ${Math.round(r.win * 100)}% up`}>
+          <div key={r.m} className={`pl-rhythm-col ${active.has(r.i) ? "is-on" : ""}`} title={__t(`${r.m}: ${pctS(r.avg)} · ${Math.round(r.win * 100)}% up`)}>
             <div className="pl-rhythm-half is-top">{r.avg >= 0 && <span className="is-up" style={{ height: `${(r.avg / max) * 100}%` }} />}</div>
             <div className="pl-rhythm-half is-bottom">{r.avg < 0 && <span className="is-down" style={{ height: `${(-r.avg / max) * 100}%` }} />}</div>
             <i style={{ opacity: 0.25 + r.win * 0.75 }} className={r.win >= 0.5 ? "is-up" : "is-down"} />
@@ -567,18 +575,19 @@ function MonthRhythmCard({ months, years, active }: { months: ReturnType<typeof 
 
 /** Trading the window every year: compounded result, spread, return per unit of risk and worst drawdown. */
 function RiskCard({ stats }: { stats: PatternStats }) {
+  const __t = useT();
   const r = windowRisk(stats);
   const rr = r.returnRisk;
   return (
-    <Card title="Risk profile" info="If you had traded this window in its usual direction every year: the compounded result, how much the yearly results spread, average return per unit of that spread, and the deepest drawdown along the way.">
+    <Card title={__t("Risk profile")} info={__t("If you had traded this window in its usual direction every year: the compounded result, how much the yearly results spread, average return per unit of that spread, and the deepest drawdown along the way.")}>
       <div className="pl-risk">
-        <div className={r.compounded >= 0 ? "is-up" : "is-down"}><span>COMPOUNDED</span><b>{pctS(r.compounded, 1)}</b><em>{stats.years.length} trades</em></div>
-        <div><span>VOLATILITY</span><b>{r.volatility.toFixed(2)}%</b><em>spread of yearly results</em></div>
+        <div className={r.compounded >= 0 ? "is-up" : "is-down"}><span><T>{"COMPOUNDED"}</T></span><b>{pctS(r.compounded, 1)}</b><em>{stats.years.length} <T>{"trades"}</T></em></div>
+        <div><span><T>{"VOLATILITY"}</T></span><b>{r.volatility.toFixed(2)}%</b><em><T>{"spread of yearly results"}</T></em></div>
         <div className={rr != null && rr >= 0.5 ? "is-up" : ""}>
-          <span>RETURN / RISK</span><b>{rr == null ? "–" : rr.toFixed(2)}</b>
+          <span><T>{"RETURN / RISK"}</T></span><b>{rr == null ? "–" : rr.toFixed(2)}</b>
           <i className="pl-risk-meter"><span style={{ width: `${Math.max(0, Math.min(1, (rr ?? 0) / 1.5)) * 100}%` }} /></i>
         </div>
-        <div className="is-down"><span>MAX DRAWDOWN</span><b>{r.maxDrawdown.toFixed(1)}%</b><em>worst run of years</em></div>
+        <div className="is-down"><span><T>{"MAX DRAWDOWN"}</T></span><b>{r.maxDrawdown.toFixed(1)}%</b><em><T>{"worst run of years"}</T></em></div>
       </div>
     </Card>
   );
@@ -586,6 +595,7 @@ function RiskCard({ stats }: { stats: PatternStats }) {
 
 /** Each year's window return as a lollipop, with the average dashed. */
 function YearsCard({ stats }: { stats: PatternStats }) {
+  const __t = useT();
   const [ref, size] = useSize<HTMLDivElement>();
   const rows = [...stats.years].sort((a, b) => a.year - b.year);
   const height = 190;
@@ -602,10 +612,10 @@ function YearsCard({ stats }: { stats: PatternStats }) {
   const x = (i: number) => padL + step * (i + 0.5);
   const y = (v: number) => padT + h - ((v - lo) / (hi - lo || 1)) * h;
   return (
-    <Card title="Year by year" info="Return of the selected window in each year. The dashed line is the average.">
+    <Card title={__t("Year by year")} info={__t("Return of the selected window in each year. The dashed line is the average.")}>
       <div ref={ref} className="pl-chart" style={{ height }}>
         {size.width > 0 && (
-          <svg width={size.width} height={height} role="img" aria-label="Window return by year">
+          <svg width={size.width} height={height} role="img" aria-label={__t("Window return by year")}>
             {ticks.map((t) => (
               <g key={t}>
                 <line x1={padL} x2={padL + w} y1={y(t)} y2={y(t)} className={t === 0 ? "pl-axis-zero" : "pl-gridline"} />

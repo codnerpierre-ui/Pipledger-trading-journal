@@ -16,8 +16,8 @@ export const metadata: Metadata = { title: "PipLedger · Trading journal" };
 
 const actions = (
   <>
-    <Link href="/trades" className="pl-btn">Trade log</Link>
-    <Link href="/accounts" className="pl-btn">Accounts</Link>
+    <Link href="/trades" className="pl-btn"><T>{"Trade log"}</T></Link>
+    <Link href="/accounts" className="pl-btn"><T>{"Accounts"}</T></Link>
   </>
 );
 
@@ -65,7 +65,7 @@ function DashboardFallback() {
     <div className="pl-dash">
       <header className="pl-dash-head">
         <div>
-          <div className="pl-eyebrow">PipLedger · Trading journal</div>
+          <div className="pl-eyebrow"><T>{"PipLedger · Trading journal"}</T></div>
           <h1><T>Dashboard</T></h1>
           <p className="pl-dash-date"><T>Loading…</T></p>
         </div>

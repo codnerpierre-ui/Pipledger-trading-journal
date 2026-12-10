@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { useT } from "../prefs";
+import { useT, T } from "../prefs";
 
 // ---------------------------------------------------------------------------
 // Formatting
@@ -46,12 +46,12 @@ export function Section({ id, label, next, action, children }: {
       <div className="pl-section-head">
         <div className="pl-section-title">
           <span className="pl-section-dot" />
-          <h2>{label}</h2>
+          <h2><T>{label}</T></h2>
         </div>
         {next && (
           <div className="pl-next">
-            <span className="pl-next-tag">NEXT</span>
-            <span className="pl-next-text">{next}</span>
+            <span className="pl-next-tag"><T>{"NEXT"}</T></span>
+            <span className="pl-next-text"><T>{next}</T></span>
           </div>
         )}
         {action && <div className="pl-section-action">{action}</div>}
@@ -87,9 +87,10 @@ export function Card({ title, info, right, className = "", children, glow }: {
 }
 
 export function InfoDot({ text }: { text: string }) {
+  const t = useT();
   return (
-    <span className="pl-info" tabIndex={0} aria-label={text}>
-      i<span className="pl-info-pop" role="tooltip">{text}</span>
+    <span className="pl-info" tabIndex={0} aria-label={t(text)}>
+      i<span className="pl-info-pop" role="tooltip">{t(text)}</span>
     </span>
   );
 }
@@ -102,7 +103,7 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
 }) {
   const t = useT();
   return (
-    <div className="pl-seg" role="tablist" aria-label={label}>
+    <div className="pl-seg" role="tablist" aria-label={t(label)}>
       {options.map((o) => (
         <button key={o} type="button" role="tab" aria-selected={o === value} className={o === value ? "is-on" : ""} onClick={() => onChange(o)}>
           {t(o)}
@@ -113,7 +114,8 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="pl-empty">{children}</div>;
+  const t = useT();
+  return <div className="pl-empty">{typeof children === "string" ? t(children) : children}</div>;
 }
 
 /** Thin progress bar. value 0..1. */
@@ -136,7 +138,8 @@ export function GradeBadge({ grade, size = 34 }: { grade: string; size?: number 
 }
 
 export function Chip({ children, toneClass = "" }: { children: ReactNode; toneClass?: string }) {
-  return <span className={`pl-chip ${toneClass}`}>{children}</span>;
+  const t = useT();
+  return <span className={`pl-chip ${toneClass}`}>{typeof children === "string" ? t(children) : children}</span>;
 }
 
 /** Size of an element, kept in sync with resizes. 0 until measured. */

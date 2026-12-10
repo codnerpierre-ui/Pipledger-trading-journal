@@ -40,15 +40,15 @@ async function LoginCard({ searchParams }: { searchParams: Promise<Record<string
     <div className="pl-auth-card">
       <span className="pl-auth-logo" aria-hidden><LogoMark size={56} /></span>
       <h1><T>Welcome to PipLedger</T></h1>
-      <p>Sign in to keep your trading journal, stats and accounts in one place.</p>
-      {error && <div className="pl-tip is-warn">{error}</div>}
+      <p><T>{"Sign in to keep your trading journal, stats and accounts in one place."}</T></p>
+      {error && <div className="pl-tip is-warn">{<T>{error}</T>}</div>}
       {configured || !error ? (
         <a href={`/api/auth/google?next=${encodeURIComponent(next)}`} className="pl-btn pl-btn-google">
-          <GoogleIcon /> Continue with Google
+          <GoogleIcon /> <T>{"Continue with Google"}</T>
         </a>
       ) : null}
       <small>
-        By continuing you agree to the <Link href="/terms">Terms</Link> and <Link href="/privacy">Privacy policy</Link>. PipLedger is a journal, not financial advice.
+        <T>{"By continuing you agree to the"}</T>{" "}<Link href="/terms"><T>{"Terms"}</T></Link> <T>{"and"}</T>{" "}<Link href="/privacy"><T>{"Privacy policy"}</T></Link><T>{". PipLedger is a journal, not financial advice."}</T>
       </small>
     </div>
   );

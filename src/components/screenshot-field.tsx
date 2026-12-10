@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useT } from "./prefs";
+import { useT, T } from "./prefs";
 import { CAPTIONS, MAX_DIMENSION, MAX_SCREENSHOTS, MAX_UPLOAD_BYTES, captionLabel, type Caption } from "@/lib/screenshots";
 
 /** A screenshot in the trade form: already saved, uploading, or failed. */
@@ -72,6 +72,7 @@ export function ScreenshotField({ shots, setShots }: {
   shots: Shot[];
   setShots: React.Dispatch<React.SetStateAction<Shot[]>>;
 }) {
+  const __t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const t = useT();
   const [notice, setNotice] = useState<string | null>(null);
@@ -138,7 +139,7 @@ export function ScreenshotField({ shots, setShots }: {
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-medium">{t("Screenshots")}</h2>
-        <span className="text-xs text-zinc-500">{shots.length}/{MAX_SCREENSHOTS} · Chart before entry, at entry and after exit</span>
+        <span className="text-xs text-zinc-500">{shots.length}/{MAX_SCREENSHOTS} <T>{"· Chart before entry, at entry and after exit"}</T></span>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -148,7 +149,7 @@ export function ScreenshotField({ shots, setShots }: {
               type="button"
               onClick={() => s.status !== "error" && setOpen(viewable.indexOf(s))}
               className="relative block aspect-[16/10] w-full overflow-hidden bg-zinc-200 dark:bg-zinc-800"
-              aria-label="View screenshot"
+              aria-label={__t("View screenshot")}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={s.src} alt={captionLabel(s.caption)} className={`h-full w-full object-cover transition ${s.status === "uploading" ? "opacity-50 blur-[1px]" : "group-hover:scale-[1.02]"}`} />
@@ -158,13 +159,13 @@ export function ScreenshotField({ shots, setShots }: {
                 </span>
               )}
               {s.status === "error" && (
-                <span className="absolute inset-0 flex items-center justify-center bg-red-950/70 p-2 text-center text-xs text-red-100">{s.error}</span>
+                <span className="absolute inset-0 flex items-center justify-center bg-red-950/70 p-2 text-center text-xs text-red-100">{<T>{s.error}</T>}</span>
               )}
             </button>
             <button
               type="button"
               onClick={() => remove(s.key)}
-              aria-label="Remove screenshot"
+              aria-label={__t("Remove screenshot")}
               className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-sm text-white backdrop-blur hover:bg-red-600"
             >
               ×
@@ -173,16 +174,16 @@ export function ScreenshotField({ shots, setShots }: {
               <select
                 value={s.caption ?? ""}
                 onChange={(e) => setCaption(s.key, (e.target.value || null) as Caption | null)}
-                aria-label="Screenshot label"
+                aria-label={__t("Screenshot label")}
                 className="min-w-0 flex-1 rounded border border-zinc-300 bg-white px-1.5 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-950"
               >
-                <option value="">No label</option>
+                <option value="">{t("No label")}</option>
                 {CAPTIONS.map((c) => <option key={c.value} value={c.value}>{t(c.label)}</option>)}
               </select>
               {shots.length > 1 && (
                 <>
-                  <button type="button" onClick={() => move(s.key, -1)} disabled={i === 0} aria-label="Move left" className="hidden rounded px-1.5 sm:inline-block py-1 text-xs text-zinc-500 hover:bg-zinc-200 disabled:opacity-30 dark:hover:bg-zinc-800">◀</button>
-                  <button type="button" onClick={() => move(s.key, 1)} disabled={i === shots.length - 1} aria-label="Move right" className="hidden rounded px-1.5 sm:inline-block py-1 text-xs text-zinc-500 hover:bg-zinc-200 disabled:opacity-30 dark:hover:bg-zinc-800">▶</button>
+                  <button type="button" onClick={() => move(s.key, -1)} disabled={i === 0} aria-label={__t("Move left")} className="hidden rounded px-1.5 sm:inline-block py-1 text-xs text-zinc-500 hover:bg-zinc-200 disabled:opacity-30 dark:hover:bg-zinc-800">◀</button>
+                  <button type="button" onClick={() => move(s.key, 1)} disabled={i === shots.length - 1} aria-label={__t("Move right")} className="hidden rounded px-1.5 sm:inline-block py-1 text-xs text-zinc-500 hover:bg-zinc-200 disabled:opacity-30 dark:hover:bg-zinc-800">▶</button>
                 </>
               )}
             </figcaption>
@@ -204,7 +205,7 @@ export function ScreenshotField({ shots, setShots }: {
               <circle cx="16" cy="9" r="1.5" />
             </svg>
             <span className="text-sm font-medium">{t("Add screenshot")}</span>
-            <span className="text-xs">Photos, files or paste · {room} left</span>
+            <span className="text-xs"><T>{"Photos, files or paste ·"}</T>{" "}{room} <T>{"left"}</T></span>
           </button>
         )}
       </div>
@@ -233,6 +234,7 @@ export function Lightbox({ shots, index, onIndex, onClose }: {
   onIndex: (i: number) => void;
   onClose: () => void;
 }) {
+  const __t = useT();
   const touchX = useRef<number | null>(null);
   const n = shots.length;
   const go = useCallback((by: number) => onIndex((index + by + n) % n), [index, n, onIndex]);
@@ -254,7 +256,7 @@ export function Lightbox({ shots, index, onIndex, onClose }: {
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Screenshot viewer"
+      aria-label={__t("Screenshot viewer")}
       className="fixed inset-0 z-50 flex flex-col bg-black/90 backdrop-blur-sm"
       onClick={onClose}
       onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
@@ -268,8 +270,8 @@ export function Lightbox({ shots, index, onIndex, onClose }: {
       <div className="flex items-center justify-between px-4 py-3 text-sm text-zinc-200">
         <span>{captionLabel(shot.caption)} · {index + 1} / {n}</span>
         <div className="flex items-center gap-2">
-          <a href={shot.src} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="rounded px-2 py-1 text-zinc-300 hover:bg-white/10">Open full size</a>
-          <button type="button" onClick={onClose} aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-full text-xl hover:bg-white/10">×</button>
+          <a href={shot.src} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="rounded px-2 py-1 text-zinc-300 hover:bg-white/10"><T>{"Open full size"}</T></a>
+          <button type="button" onClick={onClose} aria-label={__t("Close")} className="flex h-9 w-9 items-center justify-center rounded-full text-xl hover:bg-white/10">×</button>
         </div>
       </div>
       <div className="relative flex min-h-0 flex-1 items-center justify-center px-2 pb-4 sm:px-14">
@@ -277,8 +279,8 @@ export function Lightbox({ shots, index, onIndex, onClose }: {
         <img src={shot.src} alt={captionLabel(shot.caption)} onClick={(e) => e.stopPropagation()} className="max-h-full max-w-full rounded-md object-contain shadow-2xl" />
         {n > 1 && (
           <>
-            <button type="button" aria-label="Previous" onClick={(e) => { e.stopPropagation(); go(-1); }} className="absolute left-2 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-xl text-white hover:bg-white/20 sm:flex">‹</button>
-            <button type="button" aria-label="Next" onClick={(e) => { e.stopPropagation(); go(1); }} className="absolute right-2 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-xl text-white hover:bg-white/20 sm:flex">›</button>
+            <button type="button" aria-label={__t("Previous")} onClick={(e) => { e.stopPropagation(); go(-1); }} className="absolute left-2 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-xl text-white hover:bg-white/20 sm:flex">‹</button>
+            <button type="button" aria-label={__t("Next")} onClick={(e) => { e.stopPropagation(); go(1); }} className="absolute right-2 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/10 text-xl text-white hover:bg-white/20 sm:flex">›</button>
           </>
         )}
       </div>
@@ -288,6 +290,7 @@ export function Lightbox({ shots, index, onIndex, onClose }: {
 
 /** Up to `max` thumbnails (plus a "+N" chip) that open the viewer, for a saved trade's screenshots. */
 export function ScreenshotStrip({ shots, max = 3 }: { shots: { id: string; caption: string | null }[]; max?: number }) {
+  const __t = useT();
   const [open, setOpen] = useState<number | null>(null);
   const items = shots.map((s) => ({ src: shotUrl(s.id), caption: s.caption }));
   if (items.length === 0) return null;
@@ -296,7 +299,7 @@ export function ScreenshotStrip({ shots, max = 3 }: { shots: { id: string; capti
     <>
       <div className="flex items-center gap-1">
         {items.slice(0, max).map((s, i) => (
-          <button key={s.src} type="button" onClick={() => setOpen(i)} title={captionLabel(s.caption)} aria-label={`View ${captionLabel(s.caption)}`} className="h-9 w-14 shrink-0 overflow-hidden rounded border border-zinc-200 bg-zinc-100 transition hover:ring-2 hover:ring-emerald-500 dark:border-zinc-700 dark:bg-zinc-800">
+          <button key={s.src} type="button" onClick={() => setOpen(i)} title={captionLabel(s.caption)} aria-label={__t(`View ${captionLabel(s.caption)}`)} className="h-9 w-14 shrink-0 overflow-hidden rounded border border-zinc-200 bg-zinc-100 transition hover:ring-2 hover:ring-emerald-500 dark:border-zinc-700 dark:bg-zinc-800">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={s.src} alt="" loading="lazy" className="h-full w-full object-cover" />
           </button>

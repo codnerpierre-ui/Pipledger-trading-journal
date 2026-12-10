@@ -13,7 +13,7 @@ export default function NewsPage() {
     <main className="pl-dash pl-page pl-wide">
       <header className="pl-dash-head">
         <div>
-          <div className="pl-eyebrow">PipLedger · Fundamentals</div>
+          <div className="pl-eyebrow"><T>{"PipLedger · Fundamentals"}</T></div>
           <h1><T>News & research</T></h1>
           <p className="pl-dash-date"><T>Breaking forex news, central bank releases and bank research in one feed.</T></p>
         </div>

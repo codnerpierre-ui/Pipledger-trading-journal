@@ -34,6 +34,7 @@ import { createPortal } from "react-dom";
 import { niceTicks } from "./dashboard/charts";
 import { Card, Empty, Segmented, useSize } from "./dashboard/ui";
 import "./dashboard/dashboard.css";
+import { T, useT } from "./prefs";
 
 export const CCY_COLORS: Record<Ccy, string> = {
   USD: "#60a5fa", EUR: "#a78bfa", GBP: "#f472b6", JPY: "#f87171", AUD: "#fbbf24", NZD: "#34d399", CAD: "#fb923c", CHF: "#22d3ee",
@@ -112,6 +113,7 @@ function useEcbDays(enabled: boolean): Load {
 }
 
 export function MarketTools({ favorites }: { favorites: string[] }) {
+  const __t = useT();
   const [tf, setTf] = useState<Timeframe>("H1");
   const fast = useFeed("5m");
   const hourly = useFeed("1h");
@@ -145,19 +147,19 @@ export function MarketTools({ favorites }: { favorites: string[] }) {
   return (
     <>
       <div className="pl-live-bar">
-        <Segmented label="Timeframe" options={TIMEFRAMES} value={tf} onChange={setTf} />
+        <Segmented label={__t("Timeframe")} options={TIMEFRAMES} value={tf} onChange={setTf} />
         <span className={`pl-live-dot ${isLive ? "is-on" : ""}`} aria-hidden />
         <span className="pl-live-text">
-          {isLive ? <>LIVE · updated {age == null ? "now" : age < 2 ? "just now" : `${age}s ago`}</> : fast.error ? "Live prices offline" : "Connecting…"}
+          {isLive ? <><T>{"LIVE · updated"}</T>{" "}{age == null ? <T>{"now"}</T> : age < 2 ? <T>{"just now"}</T> : <T>{`${age}s ago`}</T>}</> : fast.error ? <T>{"Live prices offline"}</T> : <T>{"Connecting…"}</T>}
         </span>
         <span className="pl-market-meta">
-          {usingEcb ? "Daily closes · Frankfurter (ECB reference rates)" : "Yahoo Finance · may lag by a few seconds"}
-          {bars && bars.length > 0 && ` · last bar ${fmtDate(bars[bars.length - 1].date)}`}
+          {usingEcb ? <T>{"Daily closes · Frankfurter (ECB reference rates)"}</T> : <T>{"Yahoo Finance · may lag by a few seconds"}</T>}
+          {bars && bars.length > 0 && <T>{` · last bar ${fmtDate(bars[bars.length - 1].date)}`}</T>}
         </span>
       </div>
 
       {failed ? (
-        <div className="pl-tip is-warn">Prices for {tf} are unavailable right now. Try another timeframe or check back in a minute.</div>
+        <div className="pl-tip is-warn"><T>{"Prices for"}</T>{" "}{tf} <T>{"are unavailable right now. Try another timeframe or check back in a minute."}</T></div>
       ) : !bars ? (
         <div className="pl-grid pl-grid-main">
           <div className="pl-card pl-shimmer" style={{ height: 420 }} />
@@ -185,6 +187,7 @@ export function MarketTools({ favorites }: { favorites: string[] }) {
 }
 
 function StrengthCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe; favorites: string[] }) {
+  const __t = useT();
   const periods = STRENGTH_LOOKBACK[tf];
   const [period, setPeriod] = useState<string>(keys(periods)[1] ?? keys(periods)[0]);
   const rows = useMemo(() => currencyStrength(days, periods[period]), [days, periods, period]);
@@ -193,8 +196,8 @@ function StrengthCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe;
   const weak = rows[rows.length - 1];
   const pair = strong && weak ? orderPair(strong.ccy, weak.ccy) : null;
   return (
-    <Card title={`Currency strength · ${tf}`} info="Average % move of each currency against the other seven majors over the period, on this timeframe's bars. Score 0–10, 5 is neutral. Updates live."
-      right={<Segmented label="Period" options={keys(periods)} value={period} onChange={setPeriod} />}>
+    <Card title={__t(`Currency strength · ${tf}`)} info={__t("Average % move of each currency against the other seven majors over the period, on this timeframe's bars. Score 0–10, 5 is neutral. Updates live.")}
+      right={<Segmented label={__t("Period")} options={keys(periods)} value={period} onChange={setPeriod} />}>
       <ul className="pl-strength">
         {rows.map((r) => {
           const w = (Math.abs(r.change) / maxAbs) * 50;
@@ -214,8 +217,8 @@ function StrengthCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe;
       </ul>
       {pair && (
         <div className="pl-tip">
-          Biggest divergence: <b>{strong.ccy}</b> strongest, <b>{weak.ccy}</b> weakest → watch <b>{pair.pair}</b>{" "}
-          ({pair.flip ? "bias down" : "bias up"} on strength). Not a signal on its own: confirm with your setup.
+          <T>{"Biggest divergence:"}</T>{" "}<b>{strong.ccy}</b> <T>{"strongest,"}</T>{" "}<b>{weak.ccy}</b> <T>{"weakest → watch"}</T>{" "}<b>{pair.pair}</b>{" "}
+          ({pair.flip ? <T>{"bias down"}</T> : <T>{"bias up"}</T>} <T>{"on strength). Not a signal on its own: confirm with your setup."}</T>
         </div>
       )}
     </Card>
@@ -229,6 +232,7 @@ function orderPair(a: Ccy, b: Ccy): { pair: string; flip: boolean } {
 }
 
 function PairsCard({ days, tf }: { days: RateDay[]; tf: Timeframe }) {
+  const __t = useT();
   const periods = STRENGTH_LOOKBACK[tf];
   const cols = keys(periods);
   const last = days[days.length - 1];
@@ -242,10 +246,10 @@ function PairsCard({ days, tf }: { days: RateDay[]; tf: Timeframe }) {
   }
   const tone = (v: number | null) => (v == null ? "" : v > 0 ? "pl-up" : v < 0 ? "pl-down" : "");
   return (
-    <Card title="Major pairs" info={`Live price and % change over ${cols.join(", ")} on ${tf} bars. Prices flash when they tick.`}>
+    <Card title={__t("Major pairs")} info={__t(`Live price and % change over ${cols.join(", ")} on ${tf} bars. Prices flash when they tick.`)}>
       <div className="pl-table-wrap">
         <table className="pl-table pl-pairs-live">
-          <thead><tr><th>Pair</th><th>Price</th>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+          <thead><tr><th><T>{"Pair"}</T></th><th><T>{"Price"}</T></th>{cols.map((c) => <th key={c}>{c}</th>)}</tr></thead>
           <tbody>
             {CORRELATION_PAIRS.map((p) => {
               const [b, q] = splitPair(p);
@@ -282,6 +286,7 @@ function MultiTimeframeCard({ all, favorites, onPick, active }: {
   onPick: (tf: Timeframe) => void;
   active: Timeframe;
 }) {
+  const __t = useT();
   const scores = useMemo(() => {
     const out = {} as Record<Timeframe, Partial<Record<Ccy, number>>>;
     for (const tf of TIMEFRAMES) {
@@ -306,22 +311,22 @@ function MultiTimeframeCard({ all, favorites, onPick, active }: {
   const aligned = top && bottom && /all|Mostly/.test(top.bias) && /all|Mostly/.test(bottom.bias);
 
   return (
-    <Card title="Multi-timeframe strength" info="Strength score (0–10) of each currency on every timeframe, from the higher timeframe (D1) down to the lower (M5). Green across the row means the trend lines up from higher to lower timeframe. Tap a timeframe to open it.">
+    <Card title={__t("Multi-timeframe strength")} info={__t("Strength score (0–10) of each currency on every timeframe, from the higher timeframe (D1) down to the lower (M5). Green across the row means the trend lines up from higher to lower timeframe. Tap a timeframe to open it.")}>
       {tfs.length === 0 ? (
-        <Empty>Loading timeframes…</Empty>
+        <Empty><T>{"Loading timeframes…"}</T></Empty>
       ) : (
         <>
           <div className="pl-table-wrap">
             <table className="pl-mtf">
               <thead>
                 <tr>
-                  <th>Currency</th>
+                  <th><T>{"Currency"}</T></th>
                   {tfs.map((tf) => (
                     <th key={tf}>
                       <button type="button" className={tf === active ? "is-on" : ""} onClick={() => onPick(tf)}>{tf}</button>
                     </th>
                   ))}
-                  <th>Higher → lower TF</th>
+                  <th><T>{"Higher → lower TF"}</T></th>
                 </tr>
               </thead>
               <tbody>
@@ -329,7 +334,7 @@ function MultiTimeframeCard({ all, favorites, onPick, active }: {
                   <tr key={r.ccy} className={favorites.includes(r.ccy) ? "is-fav" : ""}>
                     <th scope="row"><span aria-hidden>{CURRENCY_FLAGS[r.ccy]}</span> {r.ccy}</th>
                     {r.vals.map((v, i) => (
-                      <td key={tfs[i]} style={{ background: heat(v) }} title={`${r.ccy} on ${tfs[i]}: ${v.toFixed(1)} / 10`}>{v.toFixed(1)}</td>
+                      <td key={tfs[i]} style={{ background: heat(v) }} title={__t(`${r.ccy} on ${tfs[i]}: ${v.toFixed(1)} / 10`)}>{v.toFixed(1)}</td>
                     ))}
                     <td className={`pl-mtf-bias ${/strong/i.test(r.bias) ? "pl-up" : /weak/i.test(r.bias) ? "pl-down" : ""}`}>{r.bias}</td>
                   </tr>
@@ -340,11 +345,11 @@ function MultiTimeframeCard({ all, favorites, onPick, active }: {
           {pair && (
             <div className={`pl-tip ${aligned ? "" : "is-warn"}`}>
               {aligned ? (
-                <>Timeframes line up: <b>{top.ccy}</b> {top.bias.toLowerCase()}, <b>{bottom.ccy}</b> {bottom.bias.toLowerCase()} → <b>{pair.pair}</b> {pair.flip ? "bias down" : "bias up"} from {tfs[0]} to {tfs[tfs.length - 1]}.</>
+                <><T>{"Timeframes line up:"}</T>{" "}<b>{top.ccy}</b> {top.bias.toLowerCase()}, <b>{bottom.ccy}</b> {bottom.bias.toLowerCase()} → <b>{pair.pair}</b> {pair.flip ? <T>{"bias down"}</T> : <T>{"bias up"}</T>} <T>{"from"}</T>{" "}{tfs[0]} <T>{"to"}</T>{" "}{tfs[tfs.length - 1]}.</>
               ) : (
-                <>No clean alignment right now. Strongest overall: <b>{top.ccy}</b>, weakest: <b>{bottom.ccy}</b> ({pair.pair}), but lower timeframes disagree with the higher ones.</>
+                <><T>{"No clean alignment right now. Strongest overall:"}</T>{" "}<b>{top.ccy}</b><T>{", weakest:"}</T>{" "}<b>{bottom.ccy}</b> ({pair.pair}<T>{"), but lower timeframes disagree with the higher ones."}</T></>
               )}{" "}
-              Not a signal on its own: confirm with your setup.
+              <T>{"Not a signal on its own: confirm with your setup."}</T>
             </div>
           )}
         </>
@@ -354,6 +359,7 @@ function MultiTimeframeCard({ all, favorites, onPick, active }: {
 }
 
 function IndexCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe; favorites: string[] }) {
+  const __t = useT();
   const windows = INDEX_WINDOW[tf];
   const [win, setWin] = useState<string>(keys(windows)[1] ?? keys(windows)[0]);
   const favs = MAJORS.filter((c) => favorites.includes(c));
@@ -421,12 +427,12 @@ function IndexCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe; fa
   };
 
   const card = (
-    <Card className={big ? "pl-index-big" : ""} title={`Currency index · ${tf}`} info="Each currency against an equal-weight basket of the other seven majors, rebased to 100. Rising line = the currency is strengthening. Hover a line or a currency to highlight it, tap to pin it, tap a currency to show or hide it. The last point moves with live prices."
+    <Card className={big ? "pl-index-big" : ""} title={__t(`Currency index · ${tf}`)} info={__t("Each currency against an equal-weight basket of the other seven majors, rebased to 100. Rising line = the currency is strengthening. Hover a line or a currency to highlight it, tap to pin it, tap a currency to show or hide it. The last point moves with live prices.")}
       right={
         <span className="pl-chips">
-          <Segmented label="Window" options={keys(windows)} value={win} onChange={setWin} />
+          <Segmented label={__t("Window")} options={keys(windows)} value={win} onChange={setWin} />
           <button type="button" className="pl-chip-toggle" onClick={() => setBig(big ? null : Math.max(420, window.innerHeight - 260))} aria-pressed={big != null}>
-            {big ? "✕ Close" : "⤢ Expand"}
+            {big ? <T>{"✕ Close"}</T> : <T>{"⤢ Expand"}</T>}
           </button>
         </span>
       }>
@@ -437,20 +443,20 @@ function IndexCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe; fa
             <button key={c} type="button" onClick={() => toggle(c)} onDoubleClick={() => { setShown([c]); setPinned(c); }}
               onPointerEnter={(e) => e.pointerType === "mouse" && shown.includes(c) && setHoverCcy(c)}
               onPointerLeave={() => setHoverCcy(null)}
-              aria-pressed={shown.includes(c)} title="Tap to show or hide · double-tap to show only this one"
+              aria-pressed={shown.includes(c)} title={__t("Tap to show or hide · double-tap to show only this one")}
               className={`pl-chip-toggle ${shown.includes(c) ? "is-on" : ""} ${focus === c ? "is-focus" : ""}`} style={{ "--c": CCY_COLORS[c] } as CSSProperties}>
               <i className="pl-legend-dot" /> {c} <em className={last >= 100 ? "pl-up" : "pl-down"}>{(last - 100).toFixed(2)}%</em>
             </button>
           );
         })}
         {shown.length < MAJORS.length && (
-          <button type="button" className="pl-chip-toggle" onClick={() => { setShown([...MAJORS]); setPinned(null); }}>Show all</button>
+          <button type="button" className="pl-chip-toggle" onClick={() => { setShown([...MAJORS]); setPinned(null); }}><T>{"Show all"}</T></button>
         )}
-        {pinned && <button type="button" className="pl-chip-toggle" onClick={() => setPinned(null)}>Unpin {pinned}</button>}
+        {pinned && <button type="button" className="pl-chip-toggle" onClick={() => setPinned(null)}><T>{"Unpin"}</T>{" "}{pinned}</button>}
       </div>
       <div ref={ref} className="pl-chart" style={{ height }}>
         {size.width > 0 && (
-          <svg width={size.width} height={height} role="img" aria-label="Currency index chart">
+          <svg width={size.width} height={height} role="img" aria-label={__t("Currency index chart")}>
             {ticks.map((t) => (
               <g key={t}>
                 <line x1={padL} x2={padL + w} y1={y(t)} y2={y(t)} className={t === 100 ? "pl-axis-zero" : "pl-gridline"} />
@@ -524,6 +530,7 @@ function corrColor(r: number | null): string {
 }
 
 function CorrelationCard({ days, tf }: { days: RateDay[]; tf: Timeframe }) {
+  const __t = useT();
   const windows = CORR_WINDOW[tf];
   const [win, setWin] = useState<string>(keys(windows)[keys(windows).length > 2 ? 1 : 0]);
   const [focus, setFocus] = useState<string>("EURUSD");
@@ -534,10 +541,10 @@ function CorrelationCard({ days, tf }: { days: RateDay[]; tf: Timeframe }) {
     .map((p, j) => ({ pair: p, r: m[fi][j] }))
     .filter((x) => x.pair !== focus)
     .sort((a, b) => Math.abs(b.r ?? 0) - Math.abs(a.r ?? 0));
-  if (days.length < 25) return <Card title="Correlation"><Empty>Not enough history yet.</Empty></Card>;
+  if (days.length < 25) return <Card title={__t("Correlation")}><Empty><T>{"Not enough history yet."}</T></Empty></Card>;
   return (
-    <Card title={`Pair correlation · ${tf}`} info={`Correlation of ${tf} bar returns over the lookback. +1 = pairs move together, −1 = they move opposite. Short timeframes are noisier. Avoid stacking risk on highly correlated pairs.`}
-      right={<Segmented label="Lookback" options={keys(windows)} value={win} onChange={setWin} />}>
+    <Card title={__t(`Pair correlation · ${tf}`)} info={__t(`Correlation of ${tf} bar returns over the lookback. +1 = pairs move together, −1 = they move opposite. Short timeframes are noisier. Avoid stacking risk on highly correlated pairs.`)}
+      right={<Segmented label={__t("Lookback")} options={keys(windows)} value={win} onChange={setWin} />}>
       <div className="pl-corr-wrap">
         <div className="pl-table-wrap">
           <table className="pl-corr">
@@ -557,7 +564,7 @@ function CorrelationCard({ days, tf }: { days: RateDay[]; tf: Timeframe }) {
                     const r = m[i][j];
                     return (
                       <td key={q} style={{ background: corrColor(r) }} className={i === j ? "is-diag" : p === focus || q === focus ? "is-cross" : ""}
-                        title={`${p} vs ${q}: ${r == null ? "–" : r.toFixed(2)} (${correlationLabel(r)})`} onClick={() => setFocus(p)}>
+                        title={__t(`${p} vs ${q}: ${r == null ? "–" : r.toFixed(2)} (${correlationLabel(r)})`)} onClick={() => setFocus(p)}>
                         {r == null ? "–" : Math.round(r * 100)}
                       </td>
                     );
@@ -569,9 +576,9 @@ function CorrelationCard({ days, tf }: { days: RateDay[]; tf: Timeframe }) {
         </div>
         <div className="pl-corr-side">
           <div className="pl-corr-focus">
-            <span>FOCUS PAIR</span>
+            <span><T>{"FOCUS PAIR"}</T></span>
             <b>{focus.slice(0, 3)}/{focus.slice(3)}</b>
-            <em>Tap a row to change</em>
+            <em><T>{"Tap a row to change"}</T></em>
           </div>
           <ul className="pl-corr-list">
             {ranked.slice(0, 8).map((x) => (

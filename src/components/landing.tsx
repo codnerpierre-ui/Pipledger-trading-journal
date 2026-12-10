@@ -11,6 +11,7 @@ import { TiltCard } from "./dashboard/behavior";
 import { ConsistencyMapCard } from "./dashboard/rhythm";
 import { PricingCards } from "./pricing-cards";
 import "./dashboard/dashboard.css";
+import { T, useT } from "./prefs";
 
 const SIGN_IN = "/api/auth/google?next=/";
 
@@ -26,6 +27,7 @@ const FEATURES = [
 const noopSubscribe = () => () => {};
 
 export function Landing({ now, price }: { now: string; price: PriceInfo | null }) {
+  const __t = useT();
   // The sample charts bucket days in the visitor's time zone, so draw them in the browser only.
   const isClient = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const nowDate = useMemo(() => new Date(now), [now]);
@@ -42,24 +44,23 @@ export function Landing({ now, price }: { now: string; price: PriceInfo | null }
   return (
     <div className="pl-dash pl-landing">
       <section className="pl-hero">
-        <div className="pl-eyebrow">Forex trading journal</div>
-        <h1>Find your edge.<br /><span>Fix your leaks.</span></h1>
+        <div className="pl-eyebrow"><T>{"Forex trading journal"}</T></div>
+        <h1><T>{"Find your edge."}</T><br /><span><T>{"Fix your leaks."}</T></span></h1>
         <p>
-          PipLedger turns every trade into evidence: which setups pay, when you trade best, when tilt costs you,
-          and what the news and currency strength are doing to your pairs.
+          <T>{"PipLedger turns every trade into evidence: which setups pay, when you trade best, when tilt costs you, and what the news and currency strength are doing to your pairs."}</T>
         </p>
         <div className="pl-hero-cta">
           <a href={SIGN_IN} className="pl-btn pl-btn-primary pl-btn-lg">
-            <GoogleIcon /> Start free with Google
+            <GoogleIcon /> <T>{"Start free with Google"}</T>
           </a>
-          <a href="#pricing" className="pl-btn pl-btn-lg">See pricing</a>
+          <a href="#pricing" className="pl-btn pl-btn-lg"><T>{"See pricing"}</T></a>
         </div>
-        <div className="pl-hero-note">Free forever plan · No card needed</div>
+        <div className="pl-hero-note"><T>{"Free forever plan · No card needed"}</T></div>
       </section>
 
-      <section className="pl-showcase" aria-label="Dashboard preview">
+      <section className="pl-showcase" aria-label={__t("Dashboard preview")}>
         <div className="pl-window">
-          <div className="pl-window-bar"><i /><i /><i /><span>pipledger · dashboard</span></div>
+          <div className="pl-window-bar"><i /><i /><i /><span><T>{"pipledger · dashboard"}</T></span></div>
           <div className="pl-window-body">
             {isClient ? (
               <>
@@ -79,16 +80,16 @@ export function Landing({ now, price }: { now: string; price: PriceInfo | null }
             <span className="pl-feature-icon">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={f.icon} /></svg>
             </span>
-            <h3>{f.title}</h3>
-            <p>{f.body}</p>
+            <h3>{<T>{f.title}</T>}</h3>
+            <p>{<T>{f.body}</T>}</p>
           </div>
         ))}
       </section>
 
       <section className="pl-section">
         <div className="pl-landing-head">
-          <h2>Prove your edge with numbers, not feelings</h2>
-          <p>Premium grades every strategy and scores your whole system, so you know what to size up and what to stop trading.</p>
+          <h2><T>{"Prove your edge with numbers, not feelings"}</T></h2>
+          <p><T>{"Premium grades every strategy and scores your whole system, so you know what to size up and what to stop trading."}</T></p>
         </div>
         {isClient ? (
           <>
@@ -106,24 +107,24 @@ export function Landing({ now, price }: { now: string; price: PriceInfo | null }
 
       <section className="pl-section" id="pricing">
         <div className="pl-landing-head">
-          <h2>Simple pricing</h2>
-          <p>Start free. Upgrade when you want the full edge toolkit.</p>
+          <h2><T>{"Simple pricing"}</T></h2>
+          <p><T>{"Start free. Upgrade when you want the full edge toolkit."}</T></p>
         </div>
         <PricingCards
           price={price}
-          freeCta={<a href={SIGN_IN} className="pl-btn pl-btn-block">Start free</a>}
-          premiumCta={<a href="/api/auth/google?next=/pricing" className="pl-btn pl-btn-primary pl-btn-block">Get Premium</a>}
+          freeCta={<a href={SIGN_IN} className="pl-btn pl-btn-block"><T>{"Start free"}</T></a>}
+          premiumCta={<a href="/api/auth/google?next=/pricing" className="pl-btn pl-btn-primary pl-btn-block"><T>{"Get Premium"}</T></a>}
         />
       </section>
 
       <footer className="pl-landing-foot">
         <div className="pl-landing-links">
-          <Link href="/pricing">Pricing</Link>
-          <Link href="/login">Sign in</Link>
-          <Link href="/privacy">Privacy</Link>
-          <Link href="/terms">Terms</Link>
+          <Link href="/pricing"><T>{"Pricing"}</T></Link>
+          <Link href="/login"><T>{"Sign in"}</T></Link>
+          <Link href="/privacy"><T>{"Privacy"}</T></Link>
+          <Link href="/terms"><T>{"Terms"}</T></Link>
         </div>
-        <p>Trading forex and CFDs carries a high risk of losing money. PipLedger is a journal and analytics tool, not financial advice. Market data from the European Central Bank via Frankfurter; economic calendar by TradingView.</p>
+        <p><T>{"Trading forex and CFDs carries a high risk of losing money. PipLedger is a journal and analytics tool, not financial advice. Market data from the European Central Bank via Frankfurter; economic calendar by TradingView."}</T></p>
       </footer>
     </div>
   );
