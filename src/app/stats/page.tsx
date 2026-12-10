@@ -9,6 +9,7 @@ import { checklistBreakdown, disciplineBreakdown, equityCurve, isClosed, summari
 import { DisciplineTagger } from "@/components/discipline-tagger";
 import { reasonLabel } from "@/lib/discipline-form";
 import { EquityCurveChart } from "@/components/equity-curve-chart";
+import { EXIT_LABELS, exitBreakdown, type ExitReason } from "@/lib/exit-reason";
 
 export const metadata: Metadata = { title: "Stats · PipLedger" };
 
@@ -44,6 +45,7 @@ async function StatsContent() {
   const curve = equityCurve(trades);
   const discipline = disciplineBreakdown(trades);
   const checklist = checklistBreakdown(trades);
+  const exits = exitBreakdown(trades);
   const untagged = trades
     .filter((t) => isClosed(t) && t.followedPlan == null)
     .reverse()
@@ -66,6 +68,24 @@ async function StatsContent() {
         <h2 className="text-lg font-medium">Equity curve</h2>
         <EquityCurveChart points={curve.points} />
       </section>
+
+      {exits.total > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-medium"><T>How your trades closed</T></h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {exits.rows.map((row) => (
+              <div key={row.reason} className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+                <div className={`text-xs font-semibold uppercase tracking-wide ${EXIT_TONE[row.reason]}`}><T>{EXIT_LABELS[row.reason]}</T></div>
+                <div className="mt-1 text-2xl font-semibold tabular-nums">{pct(row.share)}</div>
+                <div className="mt-1 text-xs text-zinc-500">{row.count} · <span className={row.netPnl < 0 ? "text-red-600" : row.netPnl > 0 ? "text-green-600" : ""}>{money(row.netPnl)}</span></div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                  <div className={`h-full rounded-full ${EXIT_BAR[row.reason]}`} style={{ width: `${row.share * 100}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-medium">Discipline</h2>
@@ -156,6 +176,9 @@ async function StatsContent() {
     </>
   );
 }
+
+const EXIT_TONE: Record<ExitReason, string> = { TP: "text-emerald-600", SL: "text-red-600", BE: "text-amber-600", MANUAL: "text-violet-600" };
+const EXIT_BAR: Record<ExitReason, string> = { TP: "bg-emerald-500", SL: "bg-red-500", BE: "bg-amber-500", MANUAL: "bg-violet-500" };
 
 function TableHead() {
   return (

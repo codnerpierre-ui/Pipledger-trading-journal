@@ -1,3 +1,4 @@
+import { EXIT_LABELS, EXIT_SHORT, isExitReason, type ExitReason } from "@/lib/exit-reason";
 import type { Metadata } from "next";
 import { T } from "@/components/prefs";
 import Link from "next/link";
@@ -102,7 +103,12 @@ async function TradeTable({ searchParams }: { searchParams: Promise<Record<strin
               <td className="px-3 py-2 text-right tabular-nums">{fmt(t.entryPrice)}</td>
               <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-zinc-500">{fmt(t.stopLoss)} / {fmt(t.takeProfit)}</td>
               <td className="px-3 py-2 text-right tabular-nums">
-                {t.status === "OPEN" ? <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800 dark:bg-sky-950 dark:text-sky-300">Open</span> : fmt(t.exitPrice)}
+                {t.status === "OPEN" ? <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800 dark:bg-sky-950 dark:text-sky-300">Open</span> : (
+                  <span className="inline-flex items-center justify-end gap-1.5">
+                    {isExitReason(t.exitReason) && <ExitBadge reason={t.exitReason} />}
+                    {fmt(t.exitPrice)}
+                  </span>
+                )}
               </td>
               <td className={`px-3 py-2 text-right tabular-nums ${tone(t.pnlPips)}`}>{fmt(t.pnlPips, 1)}</td>
               <td className={`px-3 py-2 text-right tabular-nums font-medium ${tone(t.pnl)}`}>{fmt(t.pnl, 2)}</td>
@@ -132,4 +138,15 @@ async function TradeTable({ searchParams }: { searchParams: Promise<Record<strin
       </table>
     </div>
   );
+}
+
+const EXIT_BADGE: Record<ExitReason, string> = {
+  TP: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
+  SL: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
+  BE: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
+  MANUAL: "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300",
+};
+
+function ExitBadge({ reason }: { reason: ExitReason }) {
+  return <span title={EXIT_LABELS[reason]} className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${EXIT_BADGE[reason]}`}>{EXIT_SHORT[reason]}</span>;
 }

@@ -8,6 +8,7 @@ import { CHECKLIST_RECORDED } from "@/lib/discipline-form";
 import { ScreenshotField, shotUrl, type Shot } from "@/components/screenshot-field";
 import type { Caption } from "@/lib/screenshots";
 import { useT } from "@/components/prefs";
+import { EXIT_LABELS, EXIT_REASONS, type ExitReason } from "@/lib/exit-reason";
 import type { TradeFormState } from "./actions";
 
 export interface TradeFormValues {
@@ -15,6 +16,8 @@ export interface TradeFormValues {
   direction: "LONG" | "SHORT";
   entryPrice: string;
   exitPrice: string;
+  /** "TP", "SL", "BE", "MANUAL", or "" while open / not chosen. */
+  exitReason: ExitReason | "";
   stopLoss: string;
   takeProfit: string;
   lotSize: string;
@@ -33,7 +36,7 @@ export interface TradeFormValues {
 }
 
 export const emptyTrade: TradeFormValues = {
-  pair: "", direction: "LONG", entryPrice: "", exitPrice: "", stopLoss: "", takeProfit: "",
+  pair: "", direction: "LONG", entryPrice: "", exitPrice: "", exitReason: "", stopLoss: "", takeProfit: "",
   lotSize: "", openedAt: null, closedAt: null, fees: "", pnl: "", setup: "", tags: "", notes: "", account: "",
   checklist: {}, screenshots: [],
 };
@@ -66,6 +69,61 @@ function DateTimeField({ name, label, iso, error, defaultNow }: {
 
 const inputCls = (error?: string) =>
   `w-full rounded-md border bg-white px-3 py-2 text-sm dark:bg-zinc-900 ${error ? "border-red-500" : "border-zinc-300 dark:border-zinc-700"}`;
+
+const EXIT_STYLE: Record<ExitReason | "", string> = {
+  "": "peer-checked:border-sky-500 peer-checked:bg-sky-50 peer-checked:text-sky-800 dark:peer-checked:bg-sky-950 dark:peer-checked:text-sky-300",
+  TP: "peer-checked:border-emerald-500 peer-checked:bg-emerald-50 peer-checked:text-emerald-800 dark:peer-checked:bg-emerald-950 dark:peer-checked:text-emerald-300",
+  SL: "peer-checked:border-red-500 peer-checked:bg-red-50 peer-checked:text-red-800 dark:peer-checked:bg-red-950 dark:peer-checked:text-red-300",
+  BE: "peer-checked:border-amber-500 peer-checked:bg-amber-50 peer-checked:text-amber-800 dark:peer-checked:bg-amber-950 dark:peer-checked:text-amber-300",
+  MANUAL: "peer-checked:border-violet-500 peer-checked:bg-violet-50 peer-checked:text-violet-800 dark:peer-checked:bg-violet-950 dark:peer-checked:text-violet-300",
+};
+const EXIT_ICON: Record<ExitReason | "", string> = { "": "●", TP: "✓", SL: "✕", BE: "=", MANUAL: "✋" };
+
+/**
+ * How the trade ended. Picking TP, SL or break-even fills the exit price from
+ * the take profit, stop loss or entry when it's still empty.
+ */
+function ExitReasonField({ initial, error }: { initial: ExitReason | ""; error?: string }) {
+  const t = useT();
+  const [value, setValue] = useState<ExitReason | "">(initial);
+  const pick = (v: ExitReason | "", el: HTMLInputElement) => {
+    setValue(v);
+    const form = el.form;
+    if (!form) return;
+    const field = (n: string) => form.elements.namedItem(n) as HTMLInputElement | null;
+    const exit = field("exitPrice");
+    const from = v === "TP" ? field("takeProfit") : v === "SL" ? field("stopLoss") : v === "BE" ? field("entryPrice") : null;
+    // Only overwrite an exit price we filled in ourselves, never one the trader typed.
+    const ours = !!exit && (!exit.value || exit.value === exit.dataset.autovalue);
+    if (exit && from?.value && ours) {
+      exit.value = from.value;
+      exit.dataset.autovalue = from.value;
+    } else if (exit && ours && (v === "" || v === "MANUAL")) {
+      exit.value = "";
+      delete exit.dataset.autovalue;
+    }
+  };
+  const options: (ExitReason | "")[] = ["", ...EXIT_REASONS];
+  return (
+    <fieldset className="flex flex-col gap-2 text-sm">
+      <legend className="mb-2 font-medium">{t("How did the trade close?")}</legend>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        {options.map((o) => (
+          <label key={o || "open"} className="cursor-pointer">
+            <input type="radio" name="exitReason" value={o} checked={value === o} onChange={(ev) => pick(o, ev.currentTarget)} className="peer sr-only" />
+            <span className={`flex h-full items-center gap-2 rounded-lg border border-zinc-300 px-3 py-2.5 font-medium text-zinc-600 transition dark:border-zinc-700 dark:text-zinc-300 peer-focus-visible:ring-2 peer-focus-visible:ring-sky-400 ${EXIT_STYLE[o]}`}>
+              <span aria-hidden className="w-4 text-center">{EXIT_ICON[o]}</span>
+              {o ? t(EXIT_LABELS[o]) : t("Still open")}
+            </span>
+          </label>
+        ))}
+      </div>
+      {error ? <span className="text-xs text-red-600">{error}</span> : (
+        <span className="text-xs text-zinc-500">{t("Pick TP, SL or break-even and the exit price is filled in for you. Left on “Still open” with an exit price, we work it out from the prices.")}</span>
+      )}
+    </fieldset>
+  );
+}
 
 function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: React.ReactNode }) {
   const t = useT();
@@ -116,7 +174,7 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
     formAction(fd);
   }
 
-  const num = (name: Exclude<keyof TradeFormValues, "checklist" | "screenshots">, label: string, opts: { hint?: string; step?: string } = {}) => (
+  const num = (name: Exclude<keyof TradeFormValues, "checklist" | "screenshots" | "exitReason">, label: string, opts: { hint?: string; step?: string } = {}) => (
     <Field label={label} hint={opts.hint} error={e[name]}>
       <input name={name} inputMode="decimal" type="number" step={opts.step ?? "any"} defaultValue={initial[name] ?? ""} className={inputCls(e[name])} />
     </Field>
@@ -157,6 +215,8 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
         {num("takeProfit", "Take profit")}
         {num("exitPrice", "Exit", { hint: "Leave blank while open" })}
       </div>
+
+      <ExitReasonField initial={initial.exitReason ?? ""} error={e.exitReason} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <DateTimeField name="openedAt" label="Opened" iso={initial.openedAt} error={e.openedAt} defaultNow />
