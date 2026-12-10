@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyReleases, diff, isStale, nextPeriod, mom, parseCsv, parseEurostat, parseFredCsv, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
+import { applyReleases, diff, isStale, nextPeriod, parseSdmxJson, mom, parseCsv, parseEurostat, parseFredCsv, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
 
 describe("macro parsers", () => {
   it("parses quoted CSV fields", () => {
@@ -145,5 +145,25 @@ describe("macro: releases from the economic calendar", () => {
     expect(nextPeriod("2026-09")).toBe("2026-10");
     expect(nextPeriod("2026-Q4")).toBe("2027-Q1");
     expect(nextPeriod("2026-12-05")).toBeNull();
+  });
+});
+
+describe("macro: OECD SDMX-JSON", () => {
+  it("reads observations keyed by dimension positions", () => {
+    const json = {
+      meta: {}, errors: [],
+      data: {
+        dataSets: [{ observations: { "0:0:1": [4.6, null, 0], "1:0:1": [2.4, null], "1:0:0": [2.5, null], "1:0:2": [null, null] } }],
+        structure: { dimensions: { observation: [
+          { id: "REF_AREA", values: [{ id: "GBR" }, { id: "JPN" }] },
+          { id: "MEASURE", values: [{ id: "UNE_LF_M" }] },
+          { id: "TIME_PERIOD", values: [{ id: "2026-08" }, { id: "2026-09" }, { id: "2026-10" }] },
+        ] } },
+      },
+    };
+    const m = parseSdmxJson(json);
+    expect(m.get("JPN")).toEqual([{ period: "2026-08", value: 2.5 }, { period: "2026-09", value: 2.4 }]);
+    expect(m.get("GBR")).toEqual([{ period: "2026-09", value: 4.6 }]);
+    expect(parseSdmxJson({}).size).toBe(0);
   });
 });
