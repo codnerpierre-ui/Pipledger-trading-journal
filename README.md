@@ -148,9 +148,11 @@ accounts) to link it.
 - **Seasonality** (`/seasonality`, Premium): Seasonax-style seasonal chart for
   the 28 major crosses since 1999 (ECB rates), drag to test any window (hit rate,
   average, per-year returns), monthly returns heatmap and upcoming patterns.
-- **Retail sentiment** (`/sentiment`, Premium): Dukascopy's free SWFX
-  Sentiment Index widget (no key; embedded in a sandboxed frame), current and
-  history, traders vs banks. Myfxbook's Community Outlook shows underneath only
+- **Retail sentiment** (`/sentiment`, Premium): weekly positioning from the
+  CFTC Commitments of Traders public API (no key) for the currency futures and
+  gold: small traders (non-reportable, the retail stand-in) and speculators,
+  flipped to USD/JPY, USD/CAD, USD/CHF, with 12-week lines and contrarian
+  hints. Dukascopy blocks embedding its SWFX widget, so it's a link card. Myfxbook's Community Outlook shows underneath only
   if `MYFXBOOK_EMAIL`/`MYFXBOOK_PASSWORD` are set. Previously: Myfxbook Community Outlook
   (`MYFXBOOK_EMAIL` / `MYFXBOOK_PASSWORD`), long/short split per symbol with
   contrarian reads.

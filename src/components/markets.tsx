@@ -30,6 +30,7 @@ import {
   type FeedData,
   type Timeframe,
 } from "@/lib/live-market";
+import { createPortal } from "react-dom";
 import { niceTicks } from "./dashboard/charts";
 import { Card, Empty, Segmented, useSize } from "./dashboard/ui";
 import "./dashboard/dashboard.css";
@@ -360,8 +361,25 @@ function IndexCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe; fa
   const idx = useMemo(() => currencyIndex(days, windows[win]), [days, windows, win]);
   const [ref, size] = useSize<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
+  // Like mataf: hovering a line or its chip makes it stand out; a tap pins it (for touch screens).
+  const [hoverCcy, setHoverCcy] = useState<Ccy | null>(null);
+  const [pinned, setPinned] = useState<Ccy | null>(null);
+  const [big, setBig] = useState<number | null>(null); // expanded chart height, or null
+  const focus = hoverCcy ?? pinned;
 
-  const height = 320;
+  useEffect(() => {
+    if (big == null) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setBig(null);
+    document.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [big]);
+
+  const height = big ?? 320;
   const padL = 46;
   const padR = 56;
   const padT = 14;
@@ -369,28 +387,66 @@ function IndexCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe; fa
   const w = Math.max(0, size.width - padL - padR);
   const h = height - padT - padB;
   const vals = shown.flatMap((c) => idx.series[c]);
-  const ticks = niceTicks(Math.min(...vals, 100), Math.max(...vals, 100), 4);
+  const ticks = niceTicks(Math.min(...vals, 100), Math.max(...vals, 100), big ? 6 : 4);
   const lo = ticks[0];
   const hi = ticks[ticks.length - 1];
   const n = idx.dates.length;
   const x = (i: number) => padL + (n <= 1 ? 0 : (w * i) / (n - 1));
   const y = (v: number) => padT + h - ((v - lo) / (hi - lo || 1)) * h;
-  const toggle = (c: Ccy) => setShown((s) => (s.includes(c) ? (s.length > 1 ? s.filter((v) => v !== c) : s) : [...s, c]));
+  const toggle = (c: Ccy) => {
+    setShown((s) => (s.includes(c) ? (s.length > 1 ? s.filter((v) => v !== c) : s) : [...s, c]));
+    if (pinned === c) setPinned(null);
+  };
   const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(w / 90))));
+  // Draw the focused line last so it sits on top.
+  const order = focus && shown.includes(focus) ? [...shown.filter((c) => c !== focus), focus] : shown;
 
-  return (
-    <Card title={`Currency index · ${tf}`} info="Each currency against an equal-weight basket of the other seven majors, rebased to 100. Rising line = the currency is strengthening. The last point moves with live prices."
-      right={<Segmented label="Window" options={keys(windows)} value={win} onChange={setWin} />}>
+  /** The shown currency whose line is closest to the pointer, if within 18px. */
+  const nearest = (i: number, py: number): Ccy | null => {
+    let best: Ccy | null = null;
+    let dist = 18;
+    for (const c of shown) {
+      const d = Math.abs(y(idx.series[c][i]) - py);
+      if (d < dist) {
+        dist = d;
+        best = c;
+      }
+    }
+    return best;
+  };
+  const at = (e: { clientX: number; clientY: number; currentTarget: Element }) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / (w || 1)) * (n - 1))));
+    return { i, py: e.clientY - r.top + padT };
+  };
+
+  const card = (
+    <Card className={big ? "pl-index-big" : ""} title={`Currency index · ${tf}`} info="Each currency against an equal-weight basket of the other seven majors, rebased to 100. Rising line = the currency is strengthening. Hover a line or a currency to highlight it, tap to pin it, tap a currency to show or hide it. The last point moves with live prices."
+      right={
+        <span className="pl-chips">
+          <Segmented label="Window" options={keys(windows)} value={win} onChange={setWin} />
+          <button type="button" className="pl-chip-toggle" onClick={() => setBig(big ? null : Math.max(420, window.innerHeight - 260))} aria-pressed={big != null}>
+            {big ? "✕ Close" : "⤢ Expand"}
+          </button>
+        </span>
+      }>
       <div className="pl-chips pl-index-legend">
         {MAJORS.map((c) => {
           const last = idx.series[c][n - 1];
           return (
-            <button key={c} type="button" onClick={() => toggle(c)} aria-pressed={shown.includes(c)}
-              className={`pl-chip-toggle ${shown.includes(c) ? "is-on" : ""}`} style={{ "--c": CCY_COLORS[c] } as CSSProperties}>
+            <button key={c} type="button" onClick={() => toggle(c)} onDoubleClick={() => { setShown([c]); setPinned(c); }}
+              onPointerEnter={(e) => e.pointerType === "mouse" && shown.includes(c) && setHoverCcy(c)}
+              onPointerLeave={() => setHoverCcy(null)}
+              aria-pressed={shown.includes(c)} title="Tap to show or hide · double-tap to show only this one"
+              className={`pl-chip-toggle ${shown.includes(c) ? "is-on" : ""} ${focus === c ? "is-focus" : ""}`} style={{ "--c": CCY_COLORS[c] } as CSSProperties}>
               <i className="pl-legend-dot" /> {c} <em className={last >= 100 ? "pl-up" : "pl-down"}>{(last - 100).toFixed(2)}%</em>
             </button>
           );
         })}
+        {shown.length < MAJORS.length && (
+          <button type="button" className="pl-chip-toggle" onClick={() => { setShown([...MAJORS]); setPinned(null); }}>Show all</button>
+        )}
+        {pinned && <button type="button" className="pl-chip-toggle" onClick={() => setPinned(null)}>Unpin {pinned}</button>}
       </div>
       <div ref={ref} className="pl-chart" style={{ height }}>
         {size.width > 0 && (
@@ -406,32 +462,43 @@ function IndexCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe; fa
                 <text key={d} x={x(i)} y={height - 6} textAnchor="middle" className="pl-tick">{fmtTick(d, tf)}</text>
               ) : null,
             )}
-            {shown.map((c) => {
+            {order.map((c) => {
               const d = idx.series[c].map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
               const lastY = y(idx.series[c][n - 1]);
+              const on = focus === c;
+              const dim = focus != null && !on;
               return (
-                <g key={c}>
-                  <path d={d} fill="none" stroke={CCY_COLORS[c]} strokeWidth="4" opacity="0.18" />
-                  <path d={d} fill="none" stroke={CCY_COLORS[c]} strokeWidth="1.8" strokeLinejoin="round" />
-                  <circle cx={x(n - 1)} cy={lastY} r="3" fill={CCY_COLORS[c]} />
+                <g key={c} className={`pl-index-line ${on ? "is-on" : ""} ${dim ? "is-dim" : ""}`}>
+                  <path d={d} fill="none" stroke={CCY_COLORS[c]} strokeWidth={on ? 9 : 4} opacity={on ? 0.28 : 0.18} />
+                  <path d={d} fill="none" stroke={CCY_COLORS[c]} strokeWidth={on ? 3.2 : 1.8} strokeLinejoin="round" />
+                  <circle cx={x(n - 1)} cy={lastY} r={on ? 4.5 : 3} fill={CCY_COLORS[c]} />
                   <text x={x(n - 1) + 8} y={lastY} dy="0.32em" className="pl-index-end" fill={CCY_COLORS[c]}>{c}</text>
                 </g>
               );
             })}
             {hover != null && <line x1={x(hover)} x2={x(hover)} y1={padT} y2={padT + h} className="pl-crosshair" />}
-            <rect x={padL} y={padT} width={w} height={h} fill="transparent"
+            <rect x={padL} y={padT} width={w} height={h} fill="transparent" style={{ cursor: hoverCcy ? "pointer" : "crosshair" }}
               onPointerMove={(e) => {
-                const r = e.currentTarget.getBoundingClientRect();
-                setHover(Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / (w || 1)) * (n - 1)))));
+                const { i, py } = at(e);
+                setHover(i);
+                if (e.pointerType === "mouse") setHoverCcy(nearest(i, py));
               }}
-              onPointerLeave={() => setHover(null)} />
+              onPointerLeave={() => {
+                setHover(null);
+                setHoverCcy(null);
+              }}
+              onClick={(e) => {
+                const { i, py } = at(e);
+                const c = nearest(i, py);
+                setPinned((p) => (c == null || p === c ? null : c));
+              }} />
           </svg>
         )}
         {hover != null && (
           <div className="pl-tooltip" style={{ left: Math.min(x(hover) + 14, size.width - 180), top: 10 }}>
             <div className="pl-tooltip-date">{fmtDate(idx.dates[hover])}</div>
             {[...shown].sort((a, b) => idx.series[b][hover] - idx.series[a][hover]).map((c) => (
-              <div key={c} className="pl-tooltip-row">
+              <div key={c} className={`pl-tooltip-row ${focus === c ? "is-focus" : ""}`}>
                 <i style={{ background: CCY_COLORS[c] }} />{c}<b>{idx.series[c][hover].toFixed(2)}</b>
               </div>
             ))}
@@ -439,6 +506,14 @@ function IndexCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe; fa
         )}
       </div>
     </Card>
+  );
+  // Expanded: show it in a full-screen layer on top of the page (a portal, so no parent can clip or cover it).
+  if (big == null) return card;
+  return (
+    <>
+      <div className="pl-card" style={{ height: 120 }} aria-hidden />
+      {createPortal(<div className="pl-dash pl-index-overlay" onClick={(e) => e.target === e.currentTarget && setBig(null)}>{card}</div>, document.body)}
+    </>
   );
 }
 

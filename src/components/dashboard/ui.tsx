@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 // ---------------------------------------------------------------------------
 // Formatting
@@ -138,10 +138,10 @@ export function Chip({ children, toneClass = "" }: { children: ReactNode; toneCl
 
 /** Size of an element, kept in sync with resizes. 0 until measured. */
 export function useSize<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
+  // A callback ref, so a chart that moves to a new element (e.g. into a full-screen layer) is measured again.
+  const [el, ref] = useState<T | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
-    const el = ref.current;
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
       const r = entries[0].contentRect;
@@ -149,6 +149,6 @@ export function useSize<T extends HTMLElement>() {
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [el]);
   return [ref, size] as const;
 }
