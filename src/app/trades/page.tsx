@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
 import { nextSortHref, orderBy, parseSort, type SortKey } from "@/lib/trade-sort";
 import { LocalDate } from "./local-date";
 import { reasonLabel } from "@/lib/discipline-form";
@@ -45,8 +46,9 @@ const COLUMNS: { key: SortKey | null; label: string; align?: "right" }[] = [
 ];
 
 async function TradeTable({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const user = await requireUser("/trades");
   const current = parseSort(await searchParams);
-  const trades = await db.trade.findMany({ orderBy: orderBy(current.sort, current.dir) });
+  const trades = await db.trade.findMany({ where: { userId: user.id }, orderBy: orderBy(current.sort, current.dir) });
 
   if (trades.length === 0) {
     return (

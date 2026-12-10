@@ -3,10 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
 import { Prisma } from "@/generated/prisma/client";
 import { parseTradeForm, type FieldErrors, type TradeInput } from "@/lib/trade-form";
 
-// No auth yet: PipLedger is single-user for now. Add a session check here when accounts land.
+// Every action checks the signed-in user and only touches their own trades.
 
 export interface TradeFormState {
   errors?: FieldErrors;
@@ -28,9 +29,10 @@ function toDb(data: TradeInput) {
 }
 
 export async function createTrade(prev: TradeFormState, formData: FormData): Promise<TradeFormState> {
+  const user = await requireUser("/trades/new");
   const parsed = parseTradeForm(formData);
   if (!parsed.ok) return invalid(prev, formData, parsed.errors);
-  await db.trade.create({ data: toDb(parsed.data) });
+  await db.trade.create({ data: { ...toDb(parsed.data), userId: user.id } });
   revalidatePath("/trades");
   revalidatePath("/stats");
   revalidatePath("/");
@@ -38,16 +40,18 @@ export async function createTrade(prev: TradeFormState, formData: FormData): Pro
 }
 
 export async function updateTrade(id: string, prev: TradeFormState, formData: FormData): Promise<TradeFormState> {
+  const user = await requireUser(`/trades/${id}/edit`);
   const parsed = parseTradeForm(formData);
   if (!parsed.ok) return invalid(prev, formData, parsed.errors);
-  await db.trade.update({ where: { id }, data: toDb(parsed.data) });
+  await db.trade.updateMany({ where: { id, userId: user.id }, data: toDb(parsed.data) });
   revalidatePath("/trades");
   revalidatePath("/");
   redirect("/trades");
 }
 
 export async function deleteTrade(id: string): Promise<void> {
-  await db.trade.deleteMany({ where: { id } });
+  const user = await requireUser("/trades");
+  await db.trade.deleteMany({ where: { id, userId: user.id } });
   revalidatePath("/trades");
   revalidatePath("/");
   redirect("/trades");

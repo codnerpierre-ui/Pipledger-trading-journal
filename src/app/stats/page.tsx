@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { db } from "@/lib/db";
+import { requireUser } from "@/lib/auth";
 import { checklistBreakdown, disciplineBreakdown, equityCurve, isClosed, summarize, type Summary } from "@/lib/stats";
 import { DisciplineTagger } from "@/components/discipline-tagger";
 import { reasonLabel } from "@/lib/discipline-form";
@@ -36,7 +37,8 @@ const ratio = (v: number | null) => (v == null ? "–" : v.toFixed(2));
 
 async function StatsContent() {
   await io();
-  const trades = await db.trade.findMany({ orderBy: { closedAt: "asc" } });
+  const user = await requireUser("/stats");
+  const trades = await db.trade.findMany({ where: { userId: user.id }, orderBy: { closedAt: "asc" } });
   const summary = summarize(trades);
   const curve = equityCurve(trades);
   const discipline = disciplineBreakdown(trades);
