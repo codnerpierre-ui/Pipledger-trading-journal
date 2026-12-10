@@ -163,3 +163,38 @@ export function ranking(lines: Record<string, (number | null)[]>): { id: string;
     .map(([id, v]) => ({ id, last: [...v].reverse().find((x) => x != null) ?? 0 }))
     .sort((a, b) => b.last - a.last);
 }
+
+export interface Quote { price: number; time: number }
+
+/** Latest price and its time from a Yahoo chart response's meta block. */
+export function parseQuote(json: unknown): Quote | null {
+  const m = (json as { chart?: { result?: { meta?: { regularMarketPrice?: unknown; regularMarketTime?: unknown } }[] } } | null)?.chart?.result?.[0]?.meta;
+  const price = m?.regularMarketPrice;
+  const time = m?.regularMarketTime;
+  if (typeof price !== "number" || !(price > 0) || typeof time !== "number" || !Number.isFinite(time)) return null;
+  return { price, time };
+}
+
+/**
+ * Put live prices on the chart. A quote inside the last bar moves that bar's
+ * close; a quote past it adds a new point (other markets carry their last price).
+ * Quotes older than the last bar are ignored.
+ */
+export function applyQuotes(a: Aligned, quotes: Record<string, Quote>, step: number): Aligned {
+  const n = a.t.length;
+  if (n === 0) return a;
+  const last = a.t[n - 1];
+  const fresh = Object.entries(quotes).filter(([id, q]) => a.cols[id] && q.time >= last);
+  if (fresh.length === 0) return a;
+  const newest = Math.max(...fresh.map(([, q]) => q.time));
+  const append = newest >= last + step;
+  const t = append ? [...a.t, Math.floor(newest / step) * step] : a.t;
+  const cols: Aligned["cols"] = {};
+  for (const [id, col] of Object.entries(a.cols)) {
+    const q = quotes[id];
+    const next = append ? [...col, col[n - 1]] : [...col];
+    if (q && q.time >= last) next[next.length - 1] = q.price;
+    cols[id] = next;
+  }
+  return { t, cols };
+}

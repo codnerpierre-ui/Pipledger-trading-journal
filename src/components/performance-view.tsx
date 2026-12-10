@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { CURRENCY_FLAGS, MAJORS, type Ccy } from "@/lib/market";
-import { BY_ID, CATALOG, PRESETS, RANGES, currencyLines, performance, ranking, spread, type Aligned, type Range } from "@/lib/perf";
+import { BY_ID, CATALOG, PRESETS, RANGES, applyQuotes, currencyLines, performance, ranking, spread, type Aligned, type Quote, type Range } from "@/lib/perf";
 import { niceTicks } from "./dashboard/charts";
 import { useT } from "./prefs";
 import { Card, Empty, Segmented, useSize } from "./dashboard/ui";
@@ -15,6 +15,8 @@ const GROUPS = [...new Set(CATALOG.map((m) => m.group))];
 type Load = { state: "idle" | "loading" } | { state: "error"; message: string } | { state: "ready"; data: Aligned & { missing: string[] } };
 interface Line { id: string; label: string; short: string; color: string; values: (number | null)[] }
 
+const STEP: Record<string, number> = { "5m": 300, "15m": 900, "60m": 3600, "1d": 86_400, "1wk": 604_800 };
+const QUOTE_MS = 5_000;
 const fmtVal = (v: number, unit: string) => `${v > 0 ? "+" : ""}${v.toFixed(unit === "bp" ? 1 : 2)}${unit === "bp" ? " bp" : "%"}`;
 
 const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, Math.max(1, n - 1))}…`);
@@ -60,19 +62,66 @@ export function PerformanceView() {
       }
     };
     const first = setTimeout(go, 0);
-    // Intraday ranges keep moving.
-    const id = range === "1D" || range === "5D" ? setInterval(go, 60_000) : undefined;
+    // Fresh bars now and then; live quotes below fill the time in between.
+    const intraday = STEP[RANGES[range].interval] < 86_400;
+    const id = setInterval(go, intraday ? 60_000 : 300_000);
     return () => {
       alive = false;
       clearTimeout(first);
-      if (id) clearInterval(id);
+      clearInterval(id);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
+  // Live prices every few seconds while the page is visible.
+  const [quotes, setQuotes] = useState<{ key: string; q: Record<string, Quote> }>({ key: "", q: {} });
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
+  const quoteKey = symbols.join(",");
+  useEffect(() => {
+    let alive = true;
+    let busy = false;
+    const poll = async () => {
+      if (busy || !quoteKey || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const r = await fetch(`/api/market/quotes?symbols=${encodeURIComponent(quoteKey)}`);
+        if (r.ok) {
+          const json = (await r.json()) as { quotes: Record<string, Quote> };
+          if (alive) setQuotes((prev) => ({ key: quoteKey, q: prev.key === quoteKey ? { ...prev.q, ...json.quotes } : json.quotes }));
+        }
+      } catch {
+        // Keep the last prices; the next poll tries again.
+      } finally {
+        busy = false;
+      }
+    };
+    const first = setTimeout(poll, 400);
+    const id = setInterval(poll, QUOTE_MS);
+    const vis = () => document.visibilityState === "visible" && poll();
+    document.addEventListener("visibilitychange", vis);
+    return () => {
+      alive = false;
+      clearTimeout(first);
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", vis);
+    };
+  }, [quoteKey]);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const liveQuotes = quotes.key === quoteKey ? quotes.q : {};
+  const newestQuote = Math.max(0, ...Object.values(liveQuotes).map((q) => q.time));
+  const isLive = newestQuote > now - 120;
+  const data = useMemo(
+    () => (load.state === "ready" ? applyQuotes(load.data, liveQuotes, STEP[RANGES[range].interval]) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [load, quotes, range],
+  );
+
   const { lines, unit } = useMemo(() => {
-    if (load.state !== "ready") return { lines: [] as Line[], unit: "%" };
-    const d = load.data;
+    if (!data) return { lines: [] as Line[], unit: "%" };
+    const d = data;
     if (p?.currencies) {
       const c = currencyLines(d);
       return { unit: "%", lines: MAJORS.map((x) => ({ id: x, label: `${CURRENCY_FLAGS[x as Ccy]} ${x}`, short: x, color: CCY_COLORS[x as Ccy], values: c[x as Ccy] })) };
@@ -89,9 +138,9 @@ export function PerformanceView() {
       });
     }
     return { lines: out, unit: allYields ? "bp" : "%" };
-  }, [load, p, custom, spreads]);
+  }, [data, p, custom, spreads]);
 
-  const t = load.state === "ready" ? load.data.t : [];
+  const t = data?.t ?? [];
   const shown = lines.filter((l) => !hidden.has(l.id));
   const rank = ranking(Object.fromEntries(lines.map((l) => [l.id, l.values])));
   const active = pinned ?? focus;
@@ -118,7 +167,13 @@ export function PerformanceView() {
 
       <div className="pl-grid pl-perf-layout">
         <Card title={p ? p.label : "Custom comparison"} info={`Change since the first bar on screen${unit === "bp" ? ", in basis points" : ", in %"}. Hover a line or a market to highlight it, tap to pin it, tap the eye to hide it.${p?.currencies ? " Currency strength = each currency against the other seven majors." : ""}`}
-          right={load.state === "ready" ? <span className="pl-perf-meta">{t.length} bars · Yahoo Finance</span> : undefined}>
+          right={load.state === "ready" ? (
+            <span className={`pl-perf-live ${isLive ? "is-on" : ""}`}>
+              <span className="pl-live-dot is-on" aria-hidden={!isLive} hidden={!isLive} />
+              {isLive ? <>LIVE · {Math.max(0, now - newestQuote) < 3 ? tr("just now") : `${now - newestQuote}s`}</> : newestQuote ? <>{tr("Market closed")} · {new Date(newestQuote * 1000).toLocaleString("en-US", { weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</> : <>{t.length} bars</>}
+              <em>· Yahoo Finance</em>
+            </span>
+          ) : undefined}>
           {load.state === "error" ? (
             <Empty>{load.message}</Empty>
           ) : load.state !== "ready" ? (
@@ -126,7 +181,7 @@ export function PerformanceView() {
           ) : shown.length === 0 ? (
             <Empty>{tr("Nothing to show. Add a market or unhide one.")}</Empty>
           ) : (
-            <PerfChart t={t} lines={shown} unit={unit} range={range} active={active} onFocus={setFocus} onPin={(id) => setPinned((x) => (x === id ? null : id))} />
+            <PerfChart t={t} lines={shown} unit={unit} range={range} live={isLive} active={active} onFocus={setFocus} onPin={(id) => setPinned((x) => (x === id ? null : id))} />
           )}
           {load.state === "ready" && load.data.missing.length > 0 && (
             <p className="pl-news-foot">{tr("No data right now for")} {load.data.missing.map((s) => BY_ID.get(s)?.label ?? s).join(", ")}.</p>
@@ -208,11 +263,12 @@ function CustomBuilder({ custom, setCustom, spreads, setSpreads }: {
   );
 }
 
-function PerfChart({ t, lines, unit, range, active, onFocus, onPin }: {
+function PerfChart({ t, lines, unit, range, live, active, onFocus, onPin }: {
   t: number[];
   lines: Line[];
   unit: string;
   range: Range;
+  live: boolean;
   active: string | null;
   onFocus: (id: string | null) => void;
   onPin: (id: string) => void;
@@ -278,6 +334,17 @@ function PerfChart({ t, lines, unit, range, active, onFocus, onPin }: {
               <g key={l.id} className={`pl-index-line ${on ? "is-on" : ""} ${dim ? "is-dim" : ""}`}>
                 <path d={d} fill="none" stroke={l.color} strokeWidth={on ? 9 : 4} opacity={on ? 0.25 : 0.12} />
                 <path d={d} fill="none" stroke={l.color} strokeWidth={on ? 3 : 1.7} strokeLinejoin="round" />
+              </g>
+            );
+          })}
+          {live && lines.map((l) => {
+            const i = l.values.length - 1;
+            const v = l.values[i];
+            if (v == null) return null;
+            return (
+              <g key={l.id} className={active && active !== l.id ? "pl-perf-end is-dim" : "pl-perf-end"}>
+                <circle cx={x(i)} cy={y(v)} r={7} fill={l.color} className="pl-perf-ping" />
+                <circle cx={x(i)} cy={y(v)} r={3} fill={l.color} />
               </g>
             );
           })}
