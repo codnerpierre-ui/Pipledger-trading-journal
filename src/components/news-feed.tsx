@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { NewsItem } from "@/app/api/news/route";
+import type { SquawkItem } from "@/lib/squawk";
 import { CURRENCY_FLAGS, MAJORS, type Ccy } from "@/lib/market";
 import type { NewsGroup } from "@/lib/news-sources";
 import { Card, Empty, Segmented } from "./dashboard/ui";
@@ -77,6 +78,8 @@ export function NewsFeed({ favorites }: { favorites: string[] }) {
 
   return (
     <div className="pl-grid pl-news-layout">
+      <div className="pl-stack">
+      <LiveSquawk favorites={favorites} />
       <Card
         title="Market news"
         info="Headlines from InvestingLive, FXStreet, the Fed, ECB and Bank of England, and ING research. Tap a headline to read it on the source's site. Refreshes every 2 minutes."
@@ -139,6 +142,7 @@ export function NewsFeed({ favorites }: { favorites: string[] }) {
           </div>
         )}
       </Card>
+      </div>
 
       <div className="pl-stack">
         <SideList title="Central bank watch" info="Latest from the Fed, ECB, Bank of England and InvestingLive's central bank desk." items={cb} nowMin={nowMin} />
@@ -169,3 +173,156 @@ function SideList({ title, info, items, nowMin }: { title: string; info: string;
   );
 }
 
+
+type Wire = { state: "loading" } | { state: "error" } | { state: "ready"; items: SquawkItem[]; sources: { id: string; name: string; home: string; ok: boolean }[]; at: number };
+
+const subscribeSecond = (cb: () => void) => {
+  const id = setInterval(cb, 1000);
+  return () => clearInterval(id);
+};
+const nowSecond = () => Math.floor(Date.now() / 1000);
+const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : "");
+
+/** A short two-tone chime for new headlines (Web Audio, no file to download). */
+function chime(ctx: AudioContext) {
+  const t = ctx.currentTime;
+  [880, 1320].forEach((f, i) => {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t + i * 0.12);
+    g.gain.exponentialRampToValueAtTime(0.12, t + i * 0.12 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.12 + 0.25);
+    o.connect(g).connect(ctx.destination);
+    o.start(t + i * 0.12);
+    o.stop(t + i * 0.12 + 0.3);
+  });
+}
+
+/** FinancialJuice-style real-time wire, polled every 15 seconds while the tab is visible. */
+function LiveSquawk({ favorites }: { favorites: string[] }) {
+  const [wire, setWire] = useState<Wire>({ state: "loading" });
+  const [mine, setMine] = useState(false);
+  const [onlyKey, setOnlyKey] = useState(false);
+  const [audio, setAudio] = useState<AudioContext | null>(null);
+  const [seen, setSeen] = useState<{ ids: Set<string>; fresh: Set<string> }>({ ids: new Set(), fresh: new Set() });
+  const now = useSyncExternalStore(subscribeSecond, nowSecond, () => 0);
+
+  const refresh = useCallback(async () => {
+    if (document.visibilityState !== "visible") return;
+    try {
+      const r = await fetch("/api/news/live");
+      if (!r.ok) throw new Error(String(r.status));
+      const json = await r.json();
+      setWire({ state: "ready", items: json.items, sources: json.sources, at: Date.now() });
+    } catch {
+      setWire((w) => (w.state === "ready" ? w : { state: "error" }));
+    }
+  }, []);
+
+  useEffect(() => {
+    const first = setTimeout(refresh, 0);
+    const id = setInterval(refresh, 15_000);
+    const onShow = () => document.visibilityState === "visible" && refresh();
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onShow);
+    };
+  }, [refresh]);
+
+  // Work out which headlines arrived since the last refresh (none on the first load).
+  const items = useMemo(() => (wire.state === "ready" ? wire.items : []), [wire]);
+  if (wire.state === "ready" && items.some((it) => !seen.ids.has(it.id))) {
+    const first = seen.ids.size === 0;
+    const fresh = new Set(first ? [] : items.filter((it) => !seen.ids.has(it.id)).map((it) => it.id));
+    setSeen({ ids: new Set([...seen.ids, ...items.map((it) => it.id)]), fresh });
+  }
+
+  const shown = items.filter((it) => (!mine || favorites.length === 0 || it.currencies.some((c) => favorites.includes(c))) && (!onlyKey || it.important || it.release));
+  const freshCount = shown.filter((it) => seen.fresh.has(it.id)).length;
+
+  // Chime once per batch of new headlines.
+  useEffect(() => {
+    if (audio && freshCount > 0) chime(audio);
+  }, [audio, freshCount, seen]);
+
+  const age = wire.state === "ready" && now ? Math.max(0, now - Math.floor(wire.at / 1000)) : null;
+  const toggleSound = () => {
+    if (audio) {
+      audio.close();
+      setAudio(null);
+    } else {
+      const ctx = new AudioContext();
+      chime(ctx);
+      setAudio(ctx);
+    }
+  };
+
+  return (
+    <Card
+      title="Live squawk"
+      info="Real-time market headlines from FinancialJuice and InvestingLive, checked every 15 seconds. Data releases show the actual vs forecast and the usual reading for the currency. Tap a line to open it on the source's site."
+      right={
+        <span className="pl-squawk-status">
+          <span className={`pl-live-dot ${wire.state === "ready" ? "is-on" : ""}`} aria-hidden />
+          {wire.state === "ready" ? (age != null && age < 3 ? "LIVE" : `LIVE · ${age}s`) : wire.state === "error" ? "OFFLINE" : "…"}
+        </span>
+      }
+    >
+      <div className="pl-chips pl-squawk-tools">
+        {favorites.length > 0 && (
+          <button type="button" className={`pl-chip-toggle ${mine ? "is-on" : ""}`} onClick={() => setMine((v) => !v)} aria-pressed={mine}>★ My currencies</button>
+        )}
+        <button type="button" className={`pl-chip-toggle ${onlyKey ? "is-on" : ""}`} onClick={() => setOnlyKey((v) => !v)} aria-pressed={onlyKey}>Key only</button>
+        <button type="button" className={`pl-chip-toggle ${audio ? "is-on" : ""}`} onClick={toggleSound} aria-pressed={Boolean(audio)}>{audio ? "🔔 Sound on" : "🔕 Sound off"}</button>
+      </div>
+      {wire.state === "loading" ? (
+        <div className="pl-squawk">{Array.from({ length: 6 }, (_, i) => <div key={i} className="pl-news-skel pl-shimmer" style={{ height: 34 }} />)}</div>
+      ) : wire.state === "error" ? (
+        <Empty>The live wire is unavailable right now. Retrying every 15 seconds.</Empty>
+      ) : shown.length === 0 ? (
+        <Empty>No headlines match these filters.</Empty>
+      ) : (
+        <ol className="pl-squawk" aria-live="polite">
+          {shown.slice(0, 80).map((it) => {
+            const o = it.release?.outlook;
+            return (
+              <li key={it.id} className={`${it.important ? "is-key" : ""} ${seen.fresh.has(it.id) ? "is-fresh" : ""}`}>
+                <a href={it.link} target="_blank" rel="noopener noreferrer">
+                  <time dateTime={it.date ?? undefined}>{clock(it.date)}</time>
+                  <span className="pl-squawk-src" title={it.source}>{it.sourceShort}</span>
+                  <span className="pl-squawk-text">
+                    {it.release ? (
+                      <>
+                        <b>{it.release.event}</b>
+                        <span className="pl-squawk-nums">
+                          <em className={o ? `is-${o.bias}` : ""}>Actual {it.release.actual}{o?.dir === "higher" ? " ▲" : o?.dir === "lower" ? " ▼" : ""}</em>
+                          {it.release.forecast && <span>Fcst {it.release.forecast}</span>}
+                          {it.release.previous && <span>Prev {it.release.previous}</span>}
+                          {o && o.bias !== "neutral" && it.currencies[0] && <i className={`is-${o.bias}`}>{it.currencies[0]} {o.bias}</i>}
+                        </span>
+                      </>
+                    ) : (
+                      it.text
+                    )}
+                  </span>
+                  {it.currencies.length > 0 && !it.release && <span className="pl-squawk-ccy">{it.currencies.slice(0, 3).join(" ")}</span>}
+                </a>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {wire.state === "ready" && (
+        <div className="pl-news-foot">
+          {wire.sources.map((s, i) => (
+            <span key={s.id}>{i > 0 && " · "}<a href={s.home} target="_blank" rel="noopener noreferrer">{s.name}</a>{s.ok ? "" : " (offline)"}</span>
+          ))}
+          . Headlines belong to their publishers.
+        </div>
+      )}
+    </Card>
+  );
+}

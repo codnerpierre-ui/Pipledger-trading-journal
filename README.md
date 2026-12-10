@@ -146,6 +146,15 @@ accounts) to link it.
 - **Retail sentiment** (`/sentiment`, Premium): Myfxbook Community Outlook
   (`MYFXBOOK_EMAIL` / `MYFXBOOK_PASSWORD`), long/short split per symbol with
   contrarian reads.
+- **Live squawk** (top of `/news`): FinancialJuice and InvestingLive wire,
+  polled every 15 s (`/api/news/live`, CDN-cached 15 s). Data releases show
+  actual vs forecast and the usual reading for the currency; optional chime.
+- **Live markets** (`/markets`): strength, pairs, index and correlation on
+  D1, H4, H1, M15 and M5 from Yahoo Finance's chart API (`/api/market/live`,
+  unofficial: no key, may lag or change). M5 refreshes every 15 s and its
+  latest price is spliced into H1/H4/D1 so every timeframe ticks. A
+  multi-timeframe table shows strength from the higher to the lower timeframe.
+  D1 falls back to ECB closes if Yahoo is down.
 - **News** (`/news`): headlines from InvestingLive, FXStreet, the Fed, ECB and
   Bank of England, and ING THINK research (`/api/news`, RSS, cached 3 minutes).
   Filter by type and currency; headlines link to the source.
