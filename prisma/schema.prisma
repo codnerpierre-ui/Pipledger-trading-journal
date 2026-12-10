@@ -28,6 +28,7 @@ model Trade {
   status      TradeStatus @default(OPEN)
   entryPrice  Float
   exitPrice   Float?
+  exitReason  String? // how it closed: "TP", "SL", "BE" or "MANUAL"; null while open
   stopLoss    Float?
   takeProfit  Float?
   lotSize     Float

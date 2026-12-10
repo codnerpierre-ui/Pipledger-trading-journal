@@ -91,6 +91,14 @@ const fr: Dict = {
   Auto: "Auto",
   // Replay chart tools
   "Drawing tools": "Outils de dessin", "Move / pan": "Déplacer", "Trend line": "Ligne de tendance", "Ray": "Demi-droite", "Horizontal line": "Ligne horizontale", "Vertical line": "Ligne verticale", "Rectangle": "Rectangle", "Fibonacci retracement": "Retracement de Fibonacci", "Delete drawing": "Supprimer le dessin", "Clear all drawings": "Effacer tous les dessins", "Tap again to clear all drawings": "Touchez encore pour tout effacer", "Tap the second point": "Touchez le deuxième point", "Tap or drag on the chart to draw": "Touchez ou glissez sur le graphique pour dessiner", "Tap on the chart to place the line": "Touchez le graphique pour placer la ligne", "Zoom out": "Dézoomer", "Zoom in": "Zoomer", "Go to the latest candle": "Aller à la dernière bougie",
+  // Exit reason
+  "How did the trade close?": "Comment le trade s'est-il clôturé ?",
+  "Still open": "Encore ouvert",
+  "Take profit hit": "Take profit touché",
+  "Stop loss hit": "Stop loss touché",
+  "Closed manually": "Fermé manuellement",
+  "Pick TP, SL or break-even and the exit price is filled in for you. Left on “Still open” with an exit price, we work it out from the prices.": "Choisissez TP, SL ou seuil de rentabilité et le prix de sortie est rempli pour vous. Laissé sur « Encore ouvert » avec un prix de sortie, nous le déduisons des prix.",
+  "How your trades closed": "Comment vos trades se sont clôturés",
 };
 
 const es: Dict = {
@@ -164,6 +172,14 @@ const es: Dict = {
   Auto: "Auto",
   // Replay chart tools
   "Drawing tools": "Herramientas de dibujo", "Move / pan": "Mover", "Trend line": "Línea de tendencia", "Ray": "Rayo", "Horizontal line": "Línea horizontal", "Vertical line": "Línea vertical", "Rectangle": "Rectángulo", "Fibonacci retracement": "Retroceso de Fibonacci", "Delete drawing": "Eliminar dibujo", "Clear all drawings": "Borrar todos los dibujos", "Tap again to clear all drawings": "Toca otra vez para borrar todo", "Tap the second point": "Toca el segundo punto", "Tap or drag on the chart to draw": "Toca o arrastra en el gráfico para dibujar", "Tap on the chart to place the line": "Toca el gráfico para colocar la línea", "Zoom out": "Alejar", "Zoom in": "Acercar", "Go to the latest candle": "Ir a la última vela",
+  // Exit reason
+  "How did the trade close?": "¿Cómo se cerró la operación?",
+  "Still open": "Aún abierta",
+  "Take profit hit": "Take profit alcanzado",
+  "Stop loss hit": "Stop loss alcanzado",
+  "Closed manually": "Cerrada manualmente",
+  "Pick TP, SL or break-even and the exit price is filled in for you. Left on “Still open” with an exit price, we work it out from the prices.": "Elige TP, SL o punto de equilibrio y el precio de salida se rellena solo. Si dejas “Aún abierta” con un precio de salida, lo deducimos de los precios.",
+  "How your trades closed": "Cómo se cerraron tus operaciones",
 };
 
 const DICTS: Record<Lang, Dict> = { en: {}, fr, es };

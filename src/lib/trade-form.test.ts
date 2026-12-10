@@ -48,4 +48,30 @@ describe("parseTradeForm", () => {
 
 it("parseTags dedupes and slugs", () => {
   expect(parseTags(" News Trade , ,news trade,A+")).toEqual(["news-trade", "a+"]);
+
+  it("closes at the take profit or stop loss when that's how it ended", () => {
+    const tp = parseTradeForm(form({ ...base, stopLoss: "1.0980", takeProfit: "1.1040", exitReason: "TP" }));
+    expect(tp.ok && tp.data).toMatchObject({ status: "CLOSED", exitPrice: 1.104, exitReason: "TP", pnlPips: 40 });
+    const sl = parseTradeForm(form({ ...base, stopLoss: "1.0980", exitReason: "SL" }));
+    expect(sl.ok && sl.data).toMatchObject({ status: "CLOSED", exitPrice: 1.098, exitReason: "SL", pnlPips: -20 });
+    const be = parseTradeForm(form({ ...base, exitReason: "BE" }));
+    expect(be.ok && be.data).toMatchObject({ exitPrice: 1.1, exitReason: "BE", pnlPips: 0 });
+    const noTp = parseTradeForm(form({ ...base, exitReason: "TP" }));
+    expect(!noTp.ok && Object.keys(noTp.errors)).toEqual(["takeProfit"]);
+    const manual = parseTradeForm(form({ ...base, exitReason: "MANUAL" }));
+    expect(!manual.ok && Object.keys(manual.errors)).toEqual(["exitPrice"]);
+  });
+
+  it("guesses how a closed trade ended from the prices", () => {
+    const at = (exitPrice: string) => {
+      const r = parseTradeForm(form({ ...base, stopLoss: "1.0980", takeProfit: "1.1040", exitPrice }));
+      return r.ok ? r.data.exitReason : null;
+    };
+    expect(at("1.10405")).toBe("TP");
+    expect(at("1.0980")).toBe("SL");
+    expect(at("1.1000")).toBe("BE");
+    expect(at("1.1020")).toBe("MANUAL");
+    const open = parseTradeForm(form({ ...base }));
+    expect(open.ok && open.data.exitReason).toBe(null);
+  });
 });

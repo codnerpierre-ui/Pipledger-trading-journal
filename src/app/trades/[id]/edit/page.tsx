@@ -9,6 +9,7 @@ import { DeleteTradeButton } from "../../delete-button";
 import { DisciplineTagger } from "@/components/discipline-tagger";
 import type { ChecklistAnswers } from "@/lib/checklist";
 import { isCaption } from "@/lib/screenshots";
+import { isExitReason } from "@/lib/exit-reason";
 import { TradeForm, type TradeFormValues } from "../../trade-form";
 
 export const metadata: Metadata = { title: "Edit trade · PipLedger" };
@@ -43,6 +44,7 @@ async function EditTrade({ params }: { params: Promise<{ id: string }> }) {
     direction: t.direction,
     entryPrice: str(t.entryPrice),
     exitPrice: str(t.exitPrice),
+    exitReason: isExitReason(t.exitReason) ? t.exitReason : "",
     stopLoss: str(t.stopLoss),
     takeProfit: str(t.takeProfit),
     lotSize: str(t.lotSize),
