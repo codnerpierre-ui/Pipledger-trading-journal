@@ -231,6 +231,8 @@ model AppSetting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
 // A day's plan and review, or a week's review. `date` is the day (or the week's Monday) in the trader's time zone.
 model JournalEntry {
   id        String   @id @default(cuid())

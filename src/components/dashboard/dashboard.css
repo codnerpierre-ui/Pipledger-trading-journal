@@ -2138,6 +2138,8 @@ html:not(.light) .pl-imp-warn { color: #fcd34d; }
   .pl-wl-range { display: none; }
   .pl-wl-actions { grid-column: 1 / -1; justify-content: flex-end; }
   .pl-wl-spark { order: 0; }
+}
+
 /* ── Daily plan & weekly review ────────────────────────────────────── */
 .pl-rv { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 .pl-rv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
