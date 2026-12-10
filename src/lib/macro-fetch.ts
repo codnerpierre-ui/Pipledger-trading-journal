@@ -50,24 +50,33 @@ async function safe<T>(name: string, p: Promise<T>): Promise<T | null> {
  * `areaAt` is the position of the area code in the series key.
  */
 async function oecd(flow: string, dataset: string, keys: string[], areaAt: number, startPeriod: string): Promise<Map<string, Point[]>> {
-  try {
-    // One SDMX key for all series: each dimension lists its values joined with "+".
-    const parts = keys.map((k) => k.split("."));
-    const key = parts[0].map((_, i) => [...new Set(parts.map((p) => p[i]))].join("+")).join(".");
-    const res = await fetch(`https://sdmx.oecd.org/public/rest/data/${flow}/${key}?startPeriod=${startPeriod}`, {
-      headers: { ...HEADERS, Accept: "application/vnd.sdmx.data+csv; charset=utf-8" },
-      // The OECD API can take a while to answer.
-      signal: AbortSignal.timeout(25_000),
-      cache: "no-store",
-    });
-    if (!res.ok) throw new Error(`OECD ${res.status}`);
-    const map = parseSdmxCsv(await res.text());
-    if (map.size === 0) throw new Error("OECD empty");
-    return map;
-  } catch (e) {
-    console.error(`OECD ${dataset} failed, trying DBnomics`, e);
-    errors[`OECD ${dataset}`] = (e as Error).message.slice(0, 120);
+  // One SDMX key for all series: each dimension lists its values joined with "+".
+  const parts = keys.map((k) => k.split("."));
+  const key = parts[0].map((_, i) => [...new Set(parts.map((p) => p[i]))].join("+")).join(".");
+  // The OECD API answers some Accept headers with a 500, so try the format parameter
+  // first, then the SDMX-CSV media type. It can also take a while to answer.
+  const attempts: [string, Record<string, string>][] = [
+    [`format=csvfile`, { "User-Agent": HEADERS["User-Agent"], Accept: "*/*" }],
+    [``, { "User-Agent": HEADERS["User-Agent"], Accept: "application/vnd.sdmx.data+csv;version=1.0.0" }],
+  ];
+  const tried: string[] = [];
+  for (const [qs, headers] of attempts) {
+    try {
+      const res = await fetch(`https://sdmx.oecd.org/public/rest/data/${flow}/${key}?startPeriod=${startPeriod}${qs ? `&${qs}` : ""}`, {
+        headers,
+        signal: AbortSignal.timeout(25_000),
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`${res.status}`);
+      const map = parseSdmxCsv(await res.text());
+      if (map.size === 0) throw new Error("empty");
+      return map;
+    } catch (e) {
+      tried.push((e as Error).message.slice(0, 40));
+    }
   }
+  console.error(`OECD ${dataset} failed (${tried.join(", ")}), trying DBnomics`);
+  errors[`OECD ${dataset}`] = `OECD ${tried.join(" / ")}`;
   const ids = keys.map((k) => `OECD/${dataset}/${k}`).join(",");
   const res = await fetch(`https://api.db.nomics.world/v22/series?series_ids=${encodeURIComponent(ids)}&observations=1&format=json`, {
     headers: { ...HEADERS, Accept: "application/json" },
@@ -120,12 +129,13 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
     safe("BIS policy rates (daily)", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${bisAreas}/all?lastNObservations=1&format=csv`).then(parseSdmxCsv)),
     safe("BIS CPI", text(`https://stats.bis.org/api/v1/data/WS_LONG_CPI/M.${bisAreas}.771/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
     safe("OECD unemployment", oecd("OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0", "DSD_LFS@DF_IALFS_UNE_M",
-      (["EUR", "GBP", "JPY", "AUD", "CAD"] as const).map((c) => `${AREAS[c].oecd}.UNE_LF_M.PT_LF_SUB._Z.Y._T.Y_GE15._Z.M`), 0, start)),
+      (["GBP", "JPY", "AUD", "CAD"] as const).map((c) => `${AREAS[c].oecd}.UNE_LF_M.PT_LF_SUB._Z.Y._T.Y_GE15._Z.M`), 0, start)),
     // New Zealand and Switzerland publish unemployment quarterly.
     safe("OECD unemployment (quarterly)", oecd("OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,1.0", "DSD_LFS@DF_IALFS_UNE_M",
       (["NZD", "CHF"] as const).map((c) => `${AREAS[c].oecd}.UNE_LF_M.PT_LF_SUB._Z.Y._T.Y_GE15._Z.Q`), 0, `${Number(start.slice(0, 4)) - 1}`)),
     safe("OECD GDP", oecd("OECD.SDD.NAD,DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD,1.1", "DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD",
-      MACRO_CCYS.filter((c) => c !== "USD").map((c) => `Q.Y.${AREAS[c].oecd}.S1.S1.B1GQ._Z._Z._Z.PC.L.G1.T0102`), 2, `${Number(start.slice(0, 4)) - 1}`)),
+      // Euro area comes from Eurostat and the US from FRED.
+      MACRO_CCYS.filter((c) => c !== "USD" && c !== "EUR").map((c) => `Q.Y.${AREAS[c].oecd}.S1.S1.B1GQ._Z._Z._Z.PC.L.G1.T0102`), 2, `${Number(start.slice(0, 4)) - 1}`)),
     safe("FRED CPI", fred("CPIAUCSL", `${Number(start.slice(0, 4)) - 1}${start.slice(4)}-01`)),
     safe("FRED core CPI", fred("CPILFESL", `${Number(start.slice(0, 4)) - 1}${start.slice(4)}-01`)),
     safe("FRED core PCE", fred("PCEPILFE", `${Number(start.slice(0, 4)) - 1}${start.slice(4)}-01`)),
