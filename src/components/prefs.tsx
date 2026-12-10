@@ -171,14 +171,39 @@ function ThemeSwitch() {
   );
 }
 
+/** Small SVG flags (emoji flags don't show on every device). */
+export function Flag({ lang }: { lang: Lang }) {
+  if (lang === "fr")
+    return (
+      <svg className="pl-flag" viewBox="0 0 3 2" aria-hidden>
+        <rect width="1" height="2" fill="#002654" /><rect x="1" width="1" height="2" fill="#fff" /><rect x="2" width="1" height="2" fill="#CE1126" />
+      </svg>
+    );
+  if (lang === "es")
+    return (
+      <svg className="pl-flag" viewBox="0 0 3 2" aria-hidden>
+        <rect width="3" height="2" fill="#AA151B" /><rect y="0.5" width="3" height="1" fill="#F1BF00" />
+      </svg>
+    );
+  // English: United States
+  return (
+    <svg className="pl-flag" viewBox="0 0 19 10" preserveAspectRatio="none" aria-hidden>
+      <rect width="19" height="10" fill="#B22234" />
+      {[1, 3, 5, 7, 9].map((y) => <rect key={y} y={(y * 10) / 13} width="19" height={10 / 13} fill="#fff" />)}
+      <rect y={(11 * 10) / 13} width="19" height={10 / 13} fill="#fff" />
+      <rect width="7.6" height={(7 * 10) / 13} fill="#3C3B6E" />
+    </svg>
+  );
+}
+
 function LangSwitch() {
   const lang = useLang();
   const t = useT();
   return (
     <div className="pl-prefs-seg" role="radiogroup" aria-label={t("Language")}>
       {LANGS.map((l) => (
-        <button key={l.code} type="button" role="radio" aria-checked={lang === l.code} className={lang === l.code ? "is-on" : ""} onClick={() => setLang(l.code)}>
-          {l.label}
+        <button key={l.code} type="button" role="radio" aria-checked={lang === l.code} className={lang === l.code ? "is-on" : ""} onClick={() => setLang(l.code)} title={l.label}>
+          <Flag lang={l.code} /> <span>{l.label}</span>
         </button>
       ))}
     </div>
@@ -220,6 +245,7 @@ export function PrefsMenu() {
     <div className="pl-prefs" ref={ref}>
       <button type="button" className="pl-prefs-btn" aria-expanded={open} aria-haspopup="dialog" aria-label={t("Preferences")} onClick={() => setOpen((v) => !v)}>
         <span aria-hidden>{theme === "light" ? "☀️" : "🌙"}</span>
+        <Flag lang={lang} />
         <b>{lang.toUpperCase()}</b>
       </button>
       {open && (
