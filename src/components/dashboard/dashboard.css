@@ -1814,3 +1814,14 @@ html.light .pl-bt-tag { color: #0369a1; }
   .pl-bt-controls .pl-seg:last-child { display: none; }
 }
 .pl-bt-spark path:not([fill="none"]) { stroke: none; }
+
+/* Performance compare: live prices */
+.pl-perf-live { display: inline-flex; align-items: center; gap: 7px; font: 600 11.5px var(--pl-mono); color: var(--pl-muted); white-space: nowrap; }
+.pl-perf-live.is-on { color: var(--pl-green-2); }
+.pl-perf-live em { font-style: normal; font-weight: 500; color: var(--pl-muted); }
+.pl-perf-end { transition: opacity 0.2s ease; pointer-events: none; }
+.pl-perf-end.is-dim { opacity: 0.2; }
+.pl-perf-ping { transform-box: fill-box; transform-origin: center; animation: pl-perf-ping 1.8s ease-out infinite; }
+@keyframes pl-perf-ping { 0% { opacity: 0.55; transform: scale(0.4); } 100% { opacity: 0; transform: scale(1.8); } }
+@media (prefers-reduced-motion: reduce) { .pl-perf-ping { animation: none; opacity: 0.25; } }
+.pl-perf-tag-val { transition: opacity 0.2s ease; }

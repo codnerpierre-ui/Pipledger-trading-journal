@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignMany, currencyLines, performance, rangeStart, ranking, spread } from "./perf";
+import { alignMany, applyQuotes, parseQuote, currencyLines, performance, rangeStart, ranking, spread } from "./perf";
 
 describe("performance compare", () => {
   it("aligns series, null before the first price and carrying gaps", () => {
@@ -35,5 +35,17 @@ describe("performance compare", () => {
 
   it("starts YTD on January 1st", () => {
     expect(rangeStart("YTD", new Date("2026-12-10T00:00:00Z"))).toBe(Date.UTC(2026, 0, 1) / 1000);
+  });
+
+  it("reads live quotes and puts them on the chart", () => {
+    expect(parseQuote({ chart: { result: [{ meta: { regularMarketPrice: 1.1, regularMarketTime: 500 } }] } })).toEqual({ price: 1.1, time: 500 });
+    expect(parseQuote({ chart: { result: [{ meta: {} }] } })).toBeNull();
+    const a = { t: [0, 300], cols: { A: [1, 2], B: [10, 11] } };
+    // Inside the last bar: moves its close.
+    expect(applyQuotes(a, { A: { price: 2.5, time: 400 } }, 300)).toEqual({ t: [0, 300], cols: { A: [1, 2.5], B: [10, 11] } });
+    // Past it: a new point, B carries its last price.
+    expect(applyQuotes(a, { A: { price: 3, time: 620 } }, 300)).toEqual({ t: [0, 300, 600], cols: { A: [1, 2, 3], B: [10, 11, 11] } });
+    // Stale quote: unchanged.
+    expect(applyQuotes(a, { A: { price: 9, time: 100 } }, 300)).toBe(a);
   });
 });

@@ -87,6 +87,7 @@ const fr: Dict = {
   "Total R": "R total", "Win rate": "Taux de réussite", "Worst": "Pire", "Your sessions": "Vos sessions", "Zoom": "Zoom", "bar": "bougie",
   "day": "jour", "history from": "historique depuis", "of the replay": "du replay", "open": "ouvert", "optional": "facultatif", "pips": "pips",
   "Backtest": "Backtest", "Indices": "Indices", "Forex": "Forex",
+  "just now": "à l'instant", "Market closed": "Marché fermé",
 };
 
 const es: Dict = {
@@ -156,6 +157,7 @@ const es: Dict = {
   "Total R": "R total", "Win rate": "Tasa de acierto", "Worst": "Peor", "Your sessions": "Tus sesiones", "Zoom": "Zoom", "bar": "vela", "day": "día",
   "history from": "historial desde", "of the replay": "del replay", "open": "abierta", "optional": "opcional", "pips": "pips", "Backtest": "Backtest",
   "Indices": "Índices", "Forex": "Forex",
+  "just now": "ahora mismo", "Market closed": "Mercado cerrado",
 };
 
 const DICTS: Record<Lang, Dict> = { en: {}, fr, es };
