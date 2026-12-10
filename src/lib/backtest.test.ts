@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { aggregate, backtestStats, cleanTrades, hitInBar, parseYahooOhlc, pipsOf, pnlOf, rMultiple, type BtTrade } from "./backtest";
+
+const buy: BtTrade = { id: "a", side: "buy", entry: 1.1, sl: 1.095, sl0: 1.095, tp: 1.11, risk: 100, openT: 0 };
+const sell: BtTrade = { id: "b", side: "sell", entry: 1.1, sl: 1.105, sl0: 1.105, tp: 1.09, risk: 100, openT: 0 };
+
+describe("backtest", () => {
+  it("parses Yahoo OHLC and skips empty bars", () => {
+    const json = { chart: { result: [{ timestamp: [1, 2, 3, 3], indicators: { quote: [{ open: [1, null, 2, 2], high: [1.2, 1, 2.5, 2], low: [0.9, 1, 1.8, 2], close: [1.1, 1, 2.2, 2] }] } }] } };
+    expect(parseYahooOhlc(json)).toEqual([{ t: 1, o: 1, h: 1.2, l: 0.9, c: 1.1 }, { t: 3, o: 2, h: 2.5, l: 1.8, c: 2.2 }]);
+    expect(parseYahooOhlc(null)).toEqual([]);
+  });
+
+  it("aggregates H1 bars into H4", () => {
+    const h = 3600;
+    const bars = [0, 1, 2, 3, 4].map((i) => ({ t: i * h, o: i + 1, h: i + 2, l: i, c: i + 1.5 }));
+    const h4 = aggregate(bars, 4 * h);
+    expect(h4.length).toBe(2);
+    expect(h4[0]).toEqual({ t: 0, o: 1, h: 5, l: 0, c: 4.5 });
+    expect(h4[1].t).toBe(4 * h);
+  });
+
+  it("measures R and pips", () => {
+    expect(rMultiple(buy, 1.11)).toBeCloseTo(2);
+    expect(rMultiple(sell, 1.105)).toBeCloseTo(-1);
+    expect(pipsOf(buy, 1.101, 0.0001)).toBeCloseTo(10);
+    expect(pnlOf({ ...buy, exit: 1.11 })).toBe(200);
+  });
+
+  it("closes on stop first when a bar touches both levels, and fills gaps at the open", () => {
+    expect(hitInBar(buy, { t: 1, o: 1.1, h: 1.12, l: 1.09, c: 1.1 })).toEqual({ exit: 1.095, result: "sl" });
+    expect(hitInBar(buy, { t: 1, o: 1.1, h: 1.115, l: 1.099, c: 1.11 })).toEqual({ exit: 1.11, result: "tp" });
+    expect(hitInBar(buy, { t: 1, o: 1.09, h: 1.1, l: 1.08, c: 1.09 })).toEqual({ exit: 1.09, result: "sl" });
+    expect(hitInBar(sell, { t: 1, o: 1.1, h: 1.101, l: 1.085, c: 1.09 })).toEqual({ exit: 1.09, result: "tp" });
+    expect(hitInBar({ ...buy, sl: 1.1 }, { t: 1, o: 1.101, h: 1.102, l: 1.099, c: 1.1 })).toEqual({ exit: 1.1, result: "be" });
+    expect(hitInBar(buy, { t: 1, o: 1.1, h: 1.105, l: 1.097, c: 1.1 })).toBeNull();
+  });
+
+  it("builds stats from closed trades", () => {
+    const s = backtestStats([
+      { ...buy, id: "1", exit: 1.11, closeT: 10, result: "tp" },
+      { ...sell, id: "2", exit: 1.105, closeT: 20, result: "sl" },
+      { ...buy, id: "3" },
+    ], 10_000);
+    expect(s.trades).toBe(2);
+    expect(s.wins).toBe(1);
+    expect(s.net).toBe(100);
+    expect(s.profitFactor).toBeCloseTo(2);
+    expect(s.avgR).toBeCloseTo(0.5);
+    expect(s.maxDrawdown).toBeCloseTo(100 / 10_200);
+    expect(s.equity.map((e) => e.v)).toEqual([10_000, 10_200, 10_100]);
+  });
+
+  it("cleans saved trades", () => {
+    expect(cleanTrades([{ id: "x", side: "buy", entry: 1, sl: 0.9, tp: null, risk: 10, openT: 5 }])?.[0].sl0).toBe(0.9);
+    expect(cleanTrades([{ id: "x", side: "long", entry: 1, sl: 0.9, risk: 10, openT: 5 }])).toBeNull();
+    expect(cleanTrades("nope")).toBeNull();
+  });
+});

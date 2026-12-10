@@ -97,6 +97,7 @@ model User {
   trades      Trade[]
   accounts    Account[]
   screenshots Screenshot[]
+  backtests   BacktestSession[]
 }
 
 // A signed-in browser. The id is a SHA-256 hash of the cookie token.
@@ -142,4 +143,23 @@ model CalendarActual {
   createdAt  DateTime @default(now())
 
   @@index([releasedAt])
+}
+
+// A manual replay backtest: the user steps through past candles and places trades.
+model BacktestSession {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  symbol       String // instrument id, e.g. "EURUSD"
+  timeframe    String // "M15" | "H1" | "H4" | "D1"
+  startAt      DateTime // first bar of the replay
+  cursorT      Int // unix seconds of the last revealed bar
+  startBalance Float
+  riskPct      Float    @default(1)
+  trades       Json     @default("[]")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
 }
