@@ -178,3 +178,58 @@ export function isStale(points: Point[], now = new Date()): boolean {
   if (/^\d{4}-\d{2}/.test(last)) return months(Number(last.slice(0, 4)), Number(last.slice(5, 7))) > 4;
   return false;
 }
+
+const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+/** ONS time series JSON ({ months: [{ date: "2026 SEP", value: "4.6" }], quarters: [{ date: "2026 Q3", … }] }). */
+export function parseOns(json: unknown, freq: "months" | "quarters"): Point[] {
+  const list = (json as Record<string, { date?: string; value?: string }[]> | null)?.[freq];
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((e) => {
+      const [y, p] = String(e.date ?? "").trim().split(/\s+/);
+      const m = MONTHS.indexOf((p ?? "").toUpperCase());
+      const period = freq === "months" ? (m >= 0 ? `${y}-${String(m + 1).padStart(2, "0")}` : "") : /^Q[1-4]$/.test(p ?? "") ? `${y}-${p}` : "";
+      return { period, value: Number(e.value) };
+    })
+    .filter((x) => x.period && Number.isFinite(x.value) && String(x.value) !== "")
+    .sort((a, b) => a.period.localeCompare(b.period));
+}
+
+/** Statistics Canada WDS: [{ object: { vectorId, vectorDataPoint: [{ refPer, value }] } }] → points per vector. */
+export function parseStatcan(json: unknown): Map<number, Point[]> {
+  const out = new Map<number, Point[]>();
+  if (!Array.isArray(json)) return out;
+  for (const item of json as { status?: string; object?: { vectorId?: number; vectorDataPoint?: { refPer?: string; value?: number | string }[] } }[]) {
+    const o = item?.object;
+    if (item?.status !== "SUCCESS" || !o?.vectorId || !Array.isArray(o.vectorDataPoint)) continue;
+    out.set(
+      o.vectorId,
+      o.vectorDataPoint
+        .map((d) => ({ period: String(d.refPer ?? "").slice(0, 10), value: Number(d.value) }))
+        .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.period) && Number.isFinite(d.value))
+        .sort((a, b) => a.period.localeCompare(b.period)),
+    );
+  }
+  return out;
+}
+
+/** Quarterly levels (dates like "2026-07-01") → % change on the previous quarter, labelled "2026-Q3". */
+export function qoq(points: Point[]): Point[] {
+  const q = (p: string) => `${p.slice(0, 4)}-Q${Math.floor((Number(p.slice(5, 7)) - 1) / 3) + 1}`;
+  return points.slice(1).map((p, i) => ({ period: q(p.period), value: Math.round((p.value / points[i].value - 1) * 1000) / 10 }));
+}
+
+/** A single-series SDMX CSV (e.g. ABS) with only TIME_PERIOD and OBS_VALUE needed. */
+export function parseSingleSdmxCsv(text: string): Point[] {
+  const [head, ...rows] = parseCsv(text);
+  if (!head) return [];
+  const col = (name: string) => head.findIndex((h) => h.trim().replace(/^\uFEFF/, "").split(":")[0] === name);
+  const t = col("TIME_PERIOD");
+  const v = col("OBS_VALUE");
+  if (t < 0 || v < 0) return [];
+  return rows
+    .map((r) => ({ period: (r[t] ?? "").trim(), value: Number(r[v]) }))
+    .filter((p) => p.period && Number.isFinite(p.value) && (rows.length > 0))
+    .sort((a, b) => a.period.localeCompare(b.period));
+}
