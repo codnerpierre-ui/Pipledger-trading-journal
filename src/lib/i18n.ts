@@ -59,6 +59,8 @@ const fr: Dict = {
   "Take profit": "Take profit", Exit: "Sortie", Opened: "Ouvert", Closed: "Fermé", "Fees ($)": "Frais ($)", Setup: "Setup", Tags: "Étiquettes", Account: "Compte", Notes: "Notes",
   "Save trade": "Enregistrer le trade", "Save changes": "Enregistrer les modifications", "Saving…": "Enregistrement…", "Add screenshot": "Ajouter une capture",
   "Before entry": "Avant l'entrée", "After exit": "Après la sortie", "Higher timeframe": "Unité de temps supérieure", Other: "Autre", Charts: "Graphiques", Rules: "Règles", Side: "Sens", Lots: "Lots",
+  "Seasonal trend": "Tendance saisonnière", "Window verdict": "Verdict de la période", "Weekday edge": "Avantage par jour", "Month rhythm": "Rythme mensuel",
+  "Risk profile": "Profil de risque", "Year by year": "Année par année",
 };
 
 const es: Dict = {
@@ -100,6 +102,8 @@ const es: Dict = {
   "Take profit": "Take profit", Exit: "Salida", Opened: "Abierta", Closed: "Cerrada", "Fees ($)": "Comisiones ($)", Setup: "Setup", Tags: "Etiquetas", Account: "Cuenta", Notes: "Notas",
   "Save trade": "Guardar operación", "Save changes": "Guardar cambios", "Saving…": "Guardando…", "Add screenshot": "Añadir captura",
   "Before entry": "Antes de la entrada", "After exit": "Después de la salida", "Higher timeframe": "Temporalidad mayor", Other: "Otro", Charts: "Gráficos", Rules: "Reglas", Side: "Lado", Lots: "Lotes",
+  "Seasonal trend": "Tendencia estacional", "Window verdict": "Veredicto del período", "Weekday edge": "Ventaja por día", "Month rhythm": "Ritmo mensual",
+  "Risk profile": "Perfil de riesgo", "Year by year": "Año por año",
 };
 
 const DICTS: Record<Lang, Dict> = { en: {}, fr, es };
