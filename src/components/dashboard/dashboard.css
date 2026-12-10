@@ -1825,3 +1825,4 @@ html.light .pl-bt-tag { color: #0369a1; }
 @keyframes pl-perf-ping { 0% { opacity: 0.55; transform: scale(0.4); } 100% { opacity: 0; transform: scale(1.8); } }
 @media (prefers-reduced-motion: reduce) { .pl-perf-ping { animation: none; opacity: 0.25; } }
 .pl-perf-tag-val { transition: opacity 0.2s ease; }
+.pl-perf-time { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

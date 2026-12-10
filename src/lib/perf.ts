@@ -77,6 +77,59 @@ export const RANGES = {
 } as const;
 export type Range = keyof typeof RANGES;
 
+/**
+ * Chart timeframes. `maxDays` is how far back Yahoo keeps that interval; 4H is
+ * built from hourly bars.
+ */
+export const TIMEFRAMES = {
+  "1m": { interval: "1m", step: 60, maxDays: 7 },
+  "5m": { interval: "5m", step: 300, maxDays: 59 },
+  "15m": { interval: "15m", step: 900, maxDays: 59 },
+  "30m": { interval: "30m", step: 1800, maxDays: 59 },
+  "1H": { interval: "60m", step: 3600, maxDays: 729 },
+  "4H": { interval: "60m", step: 14_400, maxDays: 729 },
+  "1D": { interval: "1d", step: 86_400, maxDays: 100_000 },
+  "1W": { interval: "1wk", step: 604_800, maxDays: 100_000 },
+} as const;
+export type Tf = keyof typeof TIMEFRAMES;
+export const isTf = (v: unknown): v is Tf => typeof v === "string" && v in TIMEFRAMES;
+
+const MIN_BARS = 12;
+const MAX_BARS = 9_000;
+
+/** Length of a range in days (YTD counts from January 1st). */
+export function rangeDays(range: Range, now: Date): number {
+  return range === "YTD" ? Math.max(1, (now.getTime() / 1000 - rangeStart(range, now)) / 86_400) : RANGES[range].days;
+}
+
+/** Timeframes that make sense for a range: Yahoo has the history, and the chart gets 12 to 9,000 bars. */
+export function timeframesFor(range: Range, now: Date): Tf[] {
+  const days = rangeDays(range, now);
+  return (Object.keys(TIMEFRAMES) as Tf[]).filter((tf) => {
+    const { step, maxDays } = TIMEFRAMES[tf];
+    const bars = (days * 86_400) / step;
+    return days <= maxDays && bars >= MIN_BARS && bars <= MAX_BARS;
+  });
+}
+
+/** The timeframe a range uses when none is picked. */
+export function defaultTf(range: Range): Tf {
+  const i = RANGES[range].interval;
+  return i === "5m" ? "5m" : i === "15m" ? "15m" : i === "60m" ? "1H" : i === "1d" ? "1D" : "1W";
+}
+
+/** Keep the last close of each bucket (e.g. hourly closes into 4-hour bars, aligned to UTC midnight). */
+export function bucketCloses(s: { t: number[]; c: number[] }, seconds: number): { t: number[]; c: number[] } {
+  const t: number[] = [];
+  const c: number[] = [];
+  for (let i = 0; i < s.t.length; i++) {
+    const b = Math.floor(s.t[i] / seconds) * seconds;
+    if (t.length && t[t.length - 1] === b) c[c.length - 1] = s.c[i];
+    else { t.push(b); c.push(s.c[i]); }
+  }
+  return { t, c };
+}
+
 /** Start of the range in unix seconds. YTD starts on January 1st (UTC). */
 export function rangeStart(range: Range, now: Date): number {
   if (range === "YTD") return Date.UTC(now.getUTCFullYear(), 0, 1) / 1000;

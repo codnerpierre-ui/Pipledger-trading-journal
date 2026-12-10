@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignMany, applyQuotes, parseQuote, currencyLines, performance, rangeStart, ranking, spread } from "./perf";
+import { alignMany, applyQuotes, bucketCloses, defaultTf, parseQuote, timeframesFor, currencyLines, performance, rangeStart, ranking, spread } from "./perf";
 
 describe("performance compare", () => {
   it("aligns series, null before the first price and carrying gaps", () => {
@@ -47,5 +47,20 @@ describe("performance compare", () => {
     expect(applyQuotes(a, { A: { price: 3, time: 620 } }, 300)).toEqual({ t: [0, 300, 600], cols: { A: [1, 2, 3], B: [10, 11, 11] } });
     // Stale quote: unchanged.
     expect(applyQuotes(a, { A: { price: 9, time: 100 } }, 300)).toBe(a);
+  });
+
+  it("offers timeframes that fit the range", () => {
+    const now = new Date("2026-12-10T12:00:00Z");
+    expect(timeframesFor("1D", now)).toEqual(["1m", "5m", "15m", "30m", "1H"]);
+    expect(timeframesFor("5D", now)).toEqual(["1m", "5m", "15m", "30m", "1H", "4H"]);
+    expect(timeframesFor("1M", now)).toEqual(["5m", "15m", "30m", "1H", "4H", "1D"]);
+    expect(timeframesFor("1Y", now)).toEqual(["1H", "4H", "1D", "1W"]);
+    expect(timeframesFor("5Y", now)).toEqual(["1D", "1W"]);
+    expect(defaultTf("1M")).toBe("1H");
+  });
+
+  it("buckets closes into bigger bars", () => {
+    const h = 3600;
+    expect(bucketCloses({ t: [0, h, 4 * h, 5 * h], c: [1, 2, 3, 4] }, 4 * h)).toEqual({ t: [0, 4 * h], c: [2, 4] });
   });
 });
