@@ -156,3 +156,46 @@ export function nextEvent(events: CalEvent[], now: Date, impacts: Impact[] = ["h
   const t = now.getTime();
   return events.find((e) => !e.allDay && impacts.includes(e.impact) && Date.parse(e.time) >= t) ?? null;
 }
+
+/** Releases where a higher number is bad for the currency (more people out of work). */
+const INVERTED = /unemployment|jobless|claimant count|\bclaims\b/i;
+/** Releases with no usual currency reading: commodity stocks, auctions, speeches, minutes… */
+const NO_BIAS = /crude oil|natural gas|inventor|auction|speaks|testif|minutes|press conference|statement|holiday|cftc|rig count|treasury currency report/i;
+
+/** +1 when a higher figure usually lifts the currency, -1 when it usually weighs on it, 0 when there's no usual reading. */
+export function higherIsBullish(title: string): 1 | -1 | 0 {
+  if (NO_BIAS.test(title)) return 0;
+  return INVERTED.test(title) ? -1 : 1;
+}
+
+export type Bias = "bullish" | "bearish" | "neutral";
+
+export interface Outlook {
+  /** "expected": forecast vs previous, before the release. "result": actual vs forecast (or previous). */
+  kind: "expected" | "result";
+  dir: "higher" | "lower" | "unchanged";
+  /** The usual reading for the event's currency. */
+  bias: Bias;
+}
+
+function compare(a: number | null, b: number | null): Outlook["dir"] | null {
+  if (a == null || b == null) return null;
+  if (Math.abs(a - b) < 1e-9) return "unchanged";
+  return a > b ? "higher" : "lower";
+}
+
+/**
+ * What the market expects from a release, and once it's out, how it came in.
+ * Before the release: is the forecast above or below the previous figure, and
+ * is that usually bullish or bearish for the currency? After: did the actual
+ * beat or miss the forecast? Null when the numbers aren't comparable.
+ */
+export function outlook(e: Pick<CalEvent, "title" | "actual" | "forecast" | "previous">): Outlook | null {
+  const actual = numeric(e.actual);
+  const ref = numeric(e.forecast) ?? numeric(e.previous);
+  const kind: Outlook["kind"] = actual != null ? "result" : "expected";
+  const dir = actual != null ? compare(actual, ref) : compare(numeric(e.forecast), numeric(e.previous));
+  if (!dir) return null;
+  const sign = higherIsBullish(e.title) * (dir === "higher" ? 1 : dir === "lower" ? -1 : 0);
+  return { kind, dir, bias: sign > 0 ? "bullish" : sign < 0 ? "bearish" : "neutral" };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dedupeSort, fromFinanceCalendar, fromForexFactory, nextEvent, numeric, surprise } from "./econ-calendar";
+import { dedupeSort, fromFinanceCalendar, fromForexFactory, higherIsBullish, nextEvent, numeric, outlook, surprise } from "./econ-calendar";
 
 const ff = [
   { title: "Federal Funds Rate", country: "USD", date: "2026-12-09T14:00:00-05:00", impact: "High", forecast: "4.25%", previous: "4.00%" },
@@ -68,5 +68,38 @@ describe("values", () => {
     expect(surprise({ actual: "3.1", forecast: null, previous: "3.4" })).toBe("below");
     expect(surprise({ actual: "3.4", forecast: "3.4", previous: null })).toBe("inline");
     expect(surprise({ actual: null, forecast: "3.4", previous: null })).toBeNull();
+  });
+});
+
+describe("outlook", () => {
+  const ev = (title: string, forecast: string | null, previous: string | null, actual: string | null = null) => ({ title, forecast, previous, actual });
+
+  it("reads the forecast against the previous figure before the release", () => {
+    expect(outlook(ev("CPI m/m", "0.4%", "0.2%"))).toEqual({ kind: "expected", dir: "higher", bias: "bullish" });
+    expect(outlook(ev("Federal Funds Rate", "3.50%", "3.75%"))).toEqual({ kind: "expected", dir: "lower", bias: "bearish" });
+    expect(outlook(ev("Retail Sales m/m", "0.3%", "0.3%"))).toEqual({ kind: "expected", dir: "unchanged", bias: "neutral" });
+  });
+
+  it("treats a higher unemployment number as bearish", () => {
+    expect(outlook(ev("Unemployment Rate", "4.3%", "4.4%"))).toEqual({ kind: "expected", dir: "lower", bias: "bullish" });
+    expect(outlook(ev("Unemployment Claims", "231K", "224K"))).toEqual({ kind: "expected", dir: "higher", bias: "bearish" });
+    expect(outlook(ev("Claimant Count Change", "25.1K", "20.3K", "18.0K"))).toEqual({ kind: "result", dir: "lower", bias: "bullish" });
+  });
+
+  it("compares the actual with the forecast once it's out", () => {
+    expect(outlook(ev("Non-Farm Employment Change", "180K", "150K", "120K"))).toEqual({ kind: "result", dir: "lower", bias: "bearish" });
+    expect(outlook(ev("GDP q/q", null, "0.5%", "0.7%"))).toEqual({ kind: "result", dir: "higher", bias: "bullish" });
+  });
+
+  it("gives no currency reading for oil stocks, auctions and speeches", () => {
+    expect(higherIsBullish("Crude Oil Inventories")).toBe(0);
+    expect(higherIsBullish("10-y Bond Auction")).toBe(0);
+    expect(outlook(ev("Crude Oil Inventories", "-1.2M", "2.1M"))).toEqual({ kind: "expected", dir: "lower", bias: "neutral" });
+  });
+
+  it("returns null when there is nothing to compare", () => {
+    expect(outlook(ev("FOMC Statement", null, null))).toBeNull();
+    expect(outlook(ev("ECB President Lagarde Speaks", null, null))).toBeNull();
+    expect(outlook(ev("CPI y/y", "2.9%", null))).toBeNull();
   });
 });
