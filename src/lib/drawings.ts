@@ -1,0 +1,68 @@
+// Chart drawings for the backtest replay: lines, boxes and Fibonacci levels,
+// anchored to (time, price) so they stay put while the chart scrolls and zooms.
+
+export type DrawingType = "trend" | "ray" | "hline" | "vline" | "rect" | "fib";
+export interface Pt { t: number; p: number }
+export interface Drawing { id: string; type: DrawingType; a: Pt; b?: Pt; color: string }
+
+export const DRAWING_TYPES: DrawingType[] = ["trend", "ray", "hline", "vline", "rect", "fib"];
+export const DRAW_COLORS = ["#38bdf8", "#facc15", "#f472b6", "#4ade80", "#f87171", "#a78bfa", "#e2e8f0"];
+export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+export const MAX_DRAWINGS = 300;
+
+/** Lines, rays, boxes and Fibonacci need two points; horizontal and vertical lines one. */
+export const twoPoint = (t: DrawingType) => t !== "hline" && t !== "vline";
+
+/** Price of a Fibonacci level: 0 at the end point (b), 1 at the start point (a). */
+export const fibPrice = (a: Pt, b: Pt, level: number) => b.p - (b.p - a.p) * level;
+
+/**
+ * Fractional bar position of a time on the chart. Between bars it interpolates;
+ * before the first or after the last bar it steps by the timeframe.
+ */
+export function barPos(times: number[], t: number, step: number): number {
+  const n = times.length;
+  if (n === 0) return 0;
+  if (t <= times[0]) return (t - times[0]) / step;
+  if (t >= times[n - 1]) return n - 1 + (t - times[n - 1]) / step;
+  let lo = 0;
+  let hi = n - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (times[mid] <= t) lo = mid;
+    else hi = mid;
+  }
+  return lo + (t - times[lo]) / (times[hi] - times[lo]);
+}
+
+/** Time of the bar at a position (rounded to the nearest bar; past the ends it steps by the timeframe). */
+export function barTime(times: number[], pos: number, step: number): number {
+  const n = times.length;
+  const i = Math.round(pos);
+  if (n === 0) return i * step;
+  if (i < 0) return times[0] + i * step;
+  if (i >= n) return times[n - 1] + (i - (n - 1)) * step;
+  return times[i];
+}
+
+/** Keep only well-formed drawings from a saved session (it comes back from the client). */
+export function cleanDrawings(raw: unknown): Drawing[] | null {
+  if (!Array.isArray(raw) || raw.length > MAX_DRAWINGS) return null;
+  const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  const pt = (v: unknown): Pt | null => {
+    const o = v as Record<string, unknown> | null;
+    return o && num(o.t) && num(o.p) ? { t: o.t, p: o.p } : null;
+  };
+  const out: Drawing[] = [];
+  for (const r of raw as Record<string, unknown>[]) {
+    if (!r || typeof r !== "object" || typeof r.id !== "string" || r.id.length > 40) return null;
+    if (!DRAWING_TYPES.includes(r.type as DrawingType)) return null;
+    const type = r.type as DrawingType;
+    const a = pt(r.a);
+    const b = pt(r.b);
+    if (!a || (twoPoint(type) && !b)) return null;
+    const color = typeof r.color === "string" && /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : DRAW_COLORS[0];
+    out.push(twoPoint(type) ? { id: r.id, type, a, b: b!, color } : { id: r.id, type, a, color });
+  }
+  return out;
+}

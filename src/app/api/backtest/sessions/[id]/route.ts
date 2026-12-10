@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { cleanTrades } from "@/lib/backtest";
+import { cleanDrawings } from "@/lib/drawings";
 import { SESSION_SELECT, backtestUser, fail } from "@/lib/backtest-api";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -20,7 +21,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   return error ?? Response.json({ session });
 }
 
-/** Save progress: any of { name, cursorT, riskPct, trades }. */
+/** Save progress: any of { name, cursorT, riskPct, trades, drawings }. */
 export async function PATCH(req: Request, ctx: Ctx) {
   await connection();
   const { session, error } = await own(ctx);
@@ -31,7 +32,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   } catch {
     return fail(400, "Invalid request.");
   }
-  const data: { name?: string; cursorT?: number; riskPct?: number; trades?: object[] } = {};
+  const data: { name?: string; cursorT?: number; riskPct?: number; trades?: object[]; drawings?: object[] } = {};
   if (typeof body.name === "string" && body.name.trim()) data.name = body.name.trim().slice(0, 60);
   if (body.cursorT != null) {
     const c = Number(body.cursorT);
@@ -47,6 +48,11 @@ export async function PATCH(req: Request, ctx: Ctx) {
     const trades = cleanTrades(body.trades);
     if (!trades) return fail(400, "Invalid trades.");
     data.trades = trades as unknown as object[];
+  }
+  if (body.drawings !== undefined) {
+    const drawings = cleanDrawings(body.drawings);
+    if (!drawings) return fail(400, "Invalid drawings.");
+    data.drawings = drawings as unknown as object[];
   }
   const saved = await db.backtestSession.update({ where: { id: session.id }, data, select: { updatedAt: true } });
   return Response.json(saved);
