@@ -24,6 +24,8 @@ export const BT_BY_ID = new Map(BT_INSTRUMENTS.map((i) => [i.id, i]));
  * interval, `spanDays` how much is loaded at once after the start.
  */
 export const BT_TIMEFRAMES = {
+  M1: { interval: "1m", seconds: 60, maxAgeDays: 28, spanDays: 3 },
+  M5: { interval: "5m", seconds: 300, maxAgeDays: 59, spanDays: 6 },
   M15: { interval: "15m", seconds: 900, maxAgeDays: 59, spanDays: 12 },
   H1: { interval: "60m", seconds: 3600, maxAgeDays: 729, spanDays: 60 },
   H4: { interval: "60m", seconds: 14400, maxAgeDays: 729, spanDays: 200 },

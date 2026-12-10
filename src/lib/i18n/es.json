@@ -1380,5 +1380,20 @@
  "Import MT4/MT5": "Importar MT4/MT5",
  "or": "o",
  "import them from MT4/MT5": "impórtalas desde MT4/MT5",
- "Nothing new to import": "Nada nuevo que importar"
+ "Nothing new to import": "Nada nuevo que importar",
+ "Live chart": "Gráfico en vivo",
+ "Live candles, drawing tools and your trades": "Velas en vivo, herramientas de dibujo y tus operaciones",
+ "Prices from Yahoo Finance; they can differ slightly from your broker's feed.": "Precios de Yahoo Finance; pueden diferir un poco de los de tu bróker.",
+ "From your journal": "De tu diario",
+ "My trades": "Mis operaciones",
+ "last candle": "última vela",
+ "Live": "En vivo",
+ "Drawings not saved": "Dibujos no guardados",
+ "PipLedger · Live chart": "PipLedger · Gráfico en vivo",
+ "Your {sym} trades": "Tus operaciones de {sym}",
+ "No trades on this market yet. Trades you log or import show up on the chart with their entry, exit, stop and target.": "Aún no hay operaciones en este mercado. Las operaciones que registres o importes aparecen en el gráfico con su entrada, salida, stop y objetivo.",
+ "Show on chart": "Ver en el gráfico",
+ "Chart": "Gráfico",
+ "Prices are unavailable right now. Try again in a minute.": "Los precios no están disponibles ahora. Inténtalo de nuevo en un minuto.",
+ "Unknown market or timeframe.": "Mercado o temporalidad desconocidos."
 }
