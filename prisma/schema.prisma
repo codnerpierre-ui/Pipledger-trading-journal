@@ -46,6 +46,7 @@ model Trade {
   checklist    Json? // pre-trade checklist answers, { [itemId]: boolean }
   ruleBreaks   String[] @default([]) // which rules were broken, e.g. "moved-stop"
   account      String? // account name, matches Account.name when that account has settings
+  screenshots  Screenshot[]
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
@@ -92,9 +93,10 @@ model User {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
-  sessions Session[]
-  trades   Trade[]
-  accounts Account[]
+  sessions    Session[]
+  trades      Trade[]
+  accounts    Account[]
+  screenshots Screenshot[]
 }
 
 // A signed-in browser. The id is a SHA-256 hash of the cookie token.
@@ -105,5 +107,27 @@ model Session {
   expiresAt DateTime
   createdAt DateTime @default(now())
 
+  @@index([userId])
+}
+
+// A chart screenshot attached to a trade. Images are compressed in the browser
+// (max 1920px, WebP/JPEG) and stored in the database so they stay private.
+// tradeId is null between upload and saving the trade form; stale ones are cleaned up.
+model Screenshot {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tradeId   String?
+  trade     Trade?   @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  mime      String // image/webp, image/jpeg or image/png
+  data      Bytes
+  width     Int?
+  height    Int?
+  size      Int // bytes
+  caption   String? // "before", "entry", "after", "htf" or "other"
+  position  Int      @default(0) // order within the trade
+  createdAt DateTime @default(now())
+
+  @@index([tradeId])
   @@index([userId])
 }

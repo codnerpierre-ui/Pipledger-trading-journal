@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { Prisma } from "@/generated/prisma/client";
 import { parseTradeForm, type FieldErrors, type TradeInput } from "@/lib/trade-form";
+import { syncTradeScreenshots } from "@/lib/screenshot-store";
 
 // Every action checks the signed-in user and only touches their own trades.
 
@@ -19,7 +20,7 @@ export interface TradeFormState {
 
 function invalid(prev: TradeFormState, formData: FormData, errors: FieldErrors): TradeFormState {
   const values: Record<string, string> = {};
-  for (const [k, v] of formData.entries()) if (typeof v === "string" && !k.startsWith("$")) values[k] = v;
+  for (const [k, v] of formData.entries()) if (typeof v === "string" && !k.startsWith("$") && k !== "screenshots") values[k] = v;
   return { errors, values, message: "Please fix the highlighted fields.", attempt: (prev.attempt ?? 0) + 1 };
 }
 
@@ -32,7 +33,8 @@ export async function createTrade(prev: TradeFormState, formData: FormData): Pro
   const user = await requireUser("/trades/new");
   const parsed = parseTradeForm(formData);
   if (!parsed.ok) return invalid(prev, formData, parsed.errors);
-  await db.trade.create({ data: { ...toDb(parsed.data), userId: user.id } });
+  const trade = await db.trade.create({ data: { ...toDb(parsed.data), userId: user.id }, select: { id: true } });
+  await syncTradeScreenshots(user.id, trade.id, formData.get("screenshots"));
   revalidatePath("/trades");
   revalidatePath("/stats");
   revalidatePath("/");
@@ -43,7 +45,8 @@ export async function updateTrade(id: string, prev: TradeFormState, formData: Fo
   const user = await requireUser(`/trades/${id}/edit`);
   const parsed = parseTradeForm(formData);
   if (!parsed.ok) return invalid(prev, formData, parsed.errors);
-  await db.trade.updateMany({ where: { id, userId: user.id }, data: toDb(parsed.data) });
+  const { count } = await db.trade.updateMany({ where: { id, userId: user.id }, data: toDb(parsed.data) });
+  if (count > 0) await syncTradeScreenshots(user.id, id, formData.get("screenshots"));
   revalidatePath("/trades");
   revalidatePath("/");
   redirect("/trades");

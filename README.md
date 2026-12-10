@@ -106,6 +106,12 @@ accounts) to link it.
 - Stored `pnl` is net of fees. `initialRisk` is the USD risk from entry to
   stop loss, used for R-multiples.
 - Times are entered and shown in your browser's time zone, stored in UTC.
+- **Screenshots**: attach up to 6 chart screenshots per trade (photo library,
+  camera, drag and drop, or paste), each labelled Before entry / Entry / After
+  exit / Higher timeframe. The browser shrinks them to 1920px WebP (usually
+  100–300 KB) before upload; they're stored in Postgres (`Screenshot` table)
+  and served only to their owner from `/api/screenshots/[id]`. Thumbnails show
+  in the trade list and open a full-screen viewer. Each user can keep up to 600.
 
 ## Plan
 

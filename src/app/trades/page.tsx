@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { nextSortHref, orderBy, parseSort, type SortKey } from "@/lib/trade-sort";
 import { LocalDate } from "./local-date";
 import { reasonLabel } from "@/lib/discipline-form";
+import { ScreenshotStrip } from "@/components/screenshot-field";
 
 export const metadata: Metadata = { title: "Trades · PipLedger" };
 
@@ -43,12 +44,17 @@ const COLUMNS: { key: SortKey | null; label: string; align?: "right" }[] = [
   { key: "pnl", label: "P&L ($)", align: "right" },
   { key: null, label: "Rules" },
   { key: null, label: "Tags" },
+  { key: null, label: "Charts" },
 ];
 
 async function TradeTable({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser("/trades");
   const current = parseSort(await searchParams);
-  const trades = await db.trade.findMany({ where: { userId: user.id }, orderBy: orderBy(current.sort, current.dir) });
+  const trades = await db.trade.findMany({
+    where: { userId: user.id },
+    orderBy: orderBy(current.sort, current.dir),
+    include: { screenshots: { select: { id: true, caption: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+  });
 
   if (trades.length === 0) {
     return (
@@ -112,6 +118,9 @@ async function TradeTable({ searchParams }: { searchParams: Promise<Record<strin
                     <span key={tag} className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">{tag}</span>
                   ))}
                 </div>
+              </td>
+              <td className="px-3 py-2">
+                {t.screenshots.length > 0 ? <ScreenshotStrip shots={t.screenshots} /> : <span className="text-xs text-zinc-400">—</span>}
               </td>
               <td className="px-3 py-2 text-right">
                 <Link href={`/trades/${t.id}/edit`} className="text-emerald-700 hover:underline dark:text-emerald-400">Edit</Link>

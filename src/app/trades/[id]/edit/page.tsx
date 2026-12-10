@@ -7,6 +7,7 @@ import { updateTrade } from "../../actions";
 import { DeleteTradeButton } from "../../delete-button";
 import { DisciplineTagger } from "@/components/discipline-tagger";
 import type { ChecklistAnswers } from "@/lib/checklist";
+import { isCaption } from "@/lib/screenshots";
 import { TradeForm, type TradeFormValues } from "../../trade-form";
 
 export const metadata: Metadata = { title: "Edit trade · PipLedger" };
@@ -26,7 +27,10 @@ async function EditTrade({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser(`/trades/${id}/edit`);
   const [t, accounts] = await Promise.all([
-    db.trade.findFirst({ where: { id, userId: user.id } }),
+    db.trade.findFirst({
+      where: { id, userId: user.id },
+      include: { screenshots: { select: { id: true, caption: true, width: true, height: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+    }),
     db.account.findMany({ where: { userId: user.id }, select: { name: true }, orderBy: { name: "asc" } }),
   ]);
   if (!t) notFound();
@@ -51,6 +55,7 @@ async function EditTrade({ params }: { params: Promise<{ id: string }> }) {
     notes: t.notes ?? "",
     account: t.account ?? "",
     checklist: t.checklist && typeof t.checklist === "object" && !Array.isArray(t.checklist) ? (t.checklist as ChecklistAnswers) : null,
+    screenshots: t.screenshots.map((s) => ({ ...s, caption: isCaption(s.caption) ? s.caption : null })),
   };
 
   return (
