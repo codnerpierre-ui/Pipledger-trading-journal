@@ -279,7 +279,8 @@ export function MacroView({ favorites }: { favorites: string[] }) {
 
       <p className="pl-news-foot">
         Sources: <a href="https://data.bis.org" target="_blank" rel="noopener noreferrer">BIS</a> (policy rates, consumer prices),{" "}
-        <a href="https://data-explorer.oecd.org" target="_blank" rel="noopener noreferrer">OECD</a> and <a href="https://ec.europa.eu/eurostat" target="_blank" rel="noopener noreferrer">Eurostat</a> (unemployment, GDP),{" "}
+        <a href="https://ec.europa.eu/eurostat" target="_blank" rel="noopener noreferrer">Eurostat</a>, ONS, Statistics Canada, ABS and{" "}
+        <a href="https://data-explorer.oecd.org" target="_blank" rel="noopener noreferrer">OECD</a> (unemployment, GDP),{" "}
         <a href="https://fred.stlouisfed.org" target="_blank" rel="noopener noreferrer">FRED</a> (US series)
         {load.sources.some((s) => !s.ok) && ` · offline right now: ${load.sources.filter((s) => !s.ok).map((s) => s.name).join(", ")}`}. Official statistics are published with a lag of a few weeks. Not investment advice.
       </p>

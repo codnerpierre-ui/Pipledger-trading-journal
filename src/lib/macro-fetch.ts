@@ -1,6 +1,10 @@
 import {
   AREAS,
   parseEurostat,
+  parseOns,
+  parseSingleSdmxCsv,
+  parseStatcan,
+  qoq,
   MACRO_CCYS,
   diff,
   mom,
@@ -117,6 +121,39 @@ async function eurostat(dataset: string, params: Record<string, string>, since: 
   throw new Error(`Eurostat ${dataset} empty`);
 }
 
+/** UK Office for National Statistics time series (JSON, no key). */
+async function ons(path: string, freq: "months" | "quarters", since: string): Promise<Point[]> {
+  const res = await fetch(`https://www.ons.gov.uk/${path}/data`, { headers: { ...HEADERS, Accept: "application/json" }, signal: AbortSignal.timeout(15_000), cache: "no-store" });
+  if (!res.ok) throw new Error(`ONS ${res.status}`);
+  const pts = parseOns(await res.json(), freq).filter((p) => p.period >= since);
+  if (!pts.length) throw new Error("ONS empty");
+  return pts;
+}
+
+/** Statistics Canada web data service (JSON, no key). */
+async function statcan(vectors: number[], from: string) {
+  const ids = vectors.map((v) => `"${v}"`).join(",");
+  const to = new Date().toISOString().slice(0, 10);
+  const res = await fetch(`https://www150.statcan.gc.ca/t1/wds/rest/getDataFromVectorByReferencePeriodRange?vectorIds=${ids}&startRefPeriod=${from}&endReferencePeriod=${to}`, {
+    headers: { ...HEADERS, Accept: "application/json" },
+    signal: AbortSignal.timeout(15_000),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`StatCan ${res.status}`);
+  const map = parseStatcan(await res.json());
+  if (map.size === 0) throw new Error("StatCan empty");
+  return map;
+}
+
+/** Australian Bureau of Statistics data API (SDMX, no key). */
+async function abs(flowKey: string, since: string): Promise<Point[]> {
+  const res = await fetch(`https://data.api.abs.gov.au/rest/data/${flowKey}?startPeriod=${since}&format=csvfile`, { headers: { ...HEADERS, Accept: "*/*" }, signal: AbortSignal.timeout(15_000), cache: "no-store" });
+  if (!res.ok) throw new Error(`ABS ${res.status}`);
+  const pts = parseSingleSdmxCsv(await res.text());
+  if (!pts.length) throw new Error("ABS empty");
+  return pts;
+}
+
 async function fred(id: string, from: string): Promise<Point[]> {
   return parseFredCsv(await text(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${from}`));
 }
@@ -124,7 +161,7 @@ async function fred(id: string, from: string): Promise<Point[]> {
 /** Everything the Macro page shows, for all eight currencies. */
 export async function macroData(): Promise<{ data: MacroData; sources: { name: string; ok: boolean }[]; errors: Record<string, string> }> {
   const start = since(30);
-  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usUnemp, usGdp, usRate, euUnemp, euGdp] = await Promise.all([
+  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usUnemp, usGdp, usRate, euUnemp, euGdp, ukUnemp, ukGdp, ca, auUnemp] = await Promise.all([
     safe("BIS policy rates", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/M.${bisAreas}/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
     safe("BIS policy rates (daily)", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${bisAreas}/all?lastNObservations=1&format=csv`).then(parseSdmxCsv)),
     safe("BIS CPI", text(`https://stats.bis.org/api/v1/data/WS_LONG_CPI/M.${bisAreas}.771/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
@@ -147,6 +184,12 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
     safe("FRED fed funds target", fred("DFEDTARU", `${start}-01`)),
     safe("Eurostat unemployment", eurostat("une_rt_m", { s_adj: "SA", age: "TOTAL", sex: "T", unit: "PC_ACT" }, start)),
     safe("Eurostat GDP", eurostat("namq_10_gdp", { unit: "CLV_PCH_PRE", s_adj: "SCA", na_item: "B1GQ" }, `${Number(start.slice(0, 4)) - 1}-Q1`)),
+    safe("ONS unemployment", ons("employmentandlabourmarket/peoplenotinwork/unemployment/timeseries/mgsx/lms", "months", start)),
+    safe("ONS GDP", ons("economy/grossdomesticproductgdp/timeseries/ihyq/qna", "quarters", `${Number(start.slice(0, 4)) - 1}`)),
+    // 2062815: unemployment rate, 15+, SA. 62305752: real GDP, chained 2017 dollars, SAAR.
+    safe("StatCan", statcan([2062815, 62305752], `${Number(start.slice(0, 4)) - 1}-01-01`)),
+    // Unemployment rate, persons 15+, seasonally adjusted, Australia, monthly.
+    safe("ABS unemployment", abs("ABS,LF,1.0.0/M13.3.1599.20.AUS.M", start)),
   ]);
 
   const data = Object.fromEntries(MACRO_CCYS.map((c) => [c, {}])) as MacroData;
@@ -162,6 +205,12 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
     put(c, "unemployment", unemp?.get(oecd) ?? unempQ?.get(oecd), "OECD labour statistics");
     put(c, "gdp", gdp?.get(oecd)?.slice(-12), "OECD quarterly national accounts");
   }
+  // National statistics offices publish sooner than the OECD sets.
+  put("GBP", "unemployment", ukUnemp ?? undefined, "Office for National Statistics");
+  put("GBP", "gdp", ukGdp?.slice(-12), "Office for National Statistics");
+  put("CAD", "unemployment", ca?.get(2062815)?.map((p) => ({ period: p.period.slice(0, 7), value: p.value })), "Statistics Canada");
+  put("CAD", "gdp", ca?.get(62305752) ? qoq(ca.get(62305752)!).slice(-12) : undefined, "Statistics Canada");
+  put("AUD", "unemployment", auUnemp ?? undefined, "Australian Bureau of Statistics");
   // Euro area: Eurostat publishes sooner than the OECD sets.
   put("EUR", "unemployment", euUnemp ?? undefined, "Eurostat");
   put("EUR", "gdp", euGdp?.slice(-12), "Eurostat");
@@ -185,6 +234,9 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
     { name: "BIS", ok: Boolean(rateM || cpi) },
     { name: "OECD", ok: Boolean(unemp || unempQ || gdp) },
     { name: "Eurostat", ok: Boolean(euUnemp || euGdp) },
+    { name: "ONS", ok: Boolean(ukUnemp || ukGdp) },
+    { name: "StatCan", ok: Boolean(ca) },
+    { name: "ABS", ok: Boolean(auUnemp) },
     { name: "FRED", ok: Boolean(usCpi || usNfp) },
   ];
   const failed = { ...errors };

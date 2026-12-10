@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diff, isStale, mom, parseCsv, parseEurostat, parseFredCsv, parseSdmxCsv, periodLabel, snapshot, withLatest, yoy } from "./macro";
+import { diff, isStale, mom, parseCsv, parseEurostat, parseFredCsv, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy } from "./macro";
 
 describe("macro parsers", () => {
   it("parses quoted CSV fields", () => {
@@ -64,5 +64,27 @@ describe("eurostat and staleness", () => {
     expect(isStale([{ period: "2026-10", value: 4.9 }], now)).toBe(false);
     expect(isStale([{ period: "2026-Q1", value: 0.6 }], now)).toBe(true);
     expect(isStale([{ period: "2026-Q3", value: 0.6 }], now)).toBe(false);
+  });
+});
+
+describe("national statistics parsers", () => {
+  it("reads ONS months and quarters", () => {
+    const json = { months: [{ date: "2026 SEP", value: "4.6" }, { date: "2026 AUG", value: "4.7" }], quarters: [{ date: "2026 Q3", value: "0.1" }, { date: "2026 Q2", value: "0.3" }] };
+    expect(parseOns(json, "months")).toEqual([{ period: "2026-08", value: 4.7 }, { period: "2026-09", value: 4.6 }]);
+    expect(parseOns(json, "quarters")).toEqual([{ period: "2026-Q2", value: 0.3 }, { period: "2026-Q3", value: 0.1 }]);
+  });
+  it("reads StatCan vectors and computes q/q from GDP levels", () => {
+    const json = [
+      { status: "SUCCESS", object: { vectorId: 2062815, vectorDataPoint: [{ refPer: "2026-10-01", value: 6.7 }, { refPer: "2026-11-01", value: 6.4 }] } },
+      { status: "SUCCESS", object: { vectorId: 62305752, vectorDataPoint: [{ refPer: "2026-01-01", value: 2508609.0 }, { refPer: "2026-04-01", value: 2533841.0 }, { refPer: "2026-07-01", value: 2547648.0 }] } },
+    ];
+    const m = parseStatcan(json);
+    expect(m.get(2062815)?.at(-1)).toEqual({ period: "2026-11-01", value: 6.4 });
+    expect(qoq(m.get(62305752)!)).toEqual([{ period: "2026-Q2", value: 1 }, { period: "2026-Q3", value: 0.5 }]);
+  });
+  it("reads a single-series SDMX CSV", () => {
+    expect(parseSingleSdmxCsv("DATAFLOW,MEASURE,TIME_PERIOD,OBS_VALUE\nABS:LF,M13,2026-10,4.3\nABS:LF,M13,2026-09,4.2\n")).toEqual([
+      { period: "2026-09", value: 4.2 }, { period: "2026-10", value: 4.3 },
+    ]);
   });
 });
