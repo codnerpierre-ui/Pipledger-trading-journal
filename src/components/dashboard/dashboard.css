@@ -2089,3 +2089,4 @@ html:not(.light) .pl-imp-warn { color: #fcd34d; }
 .pl-tv-credit { padding-top: 6px; font-size: 11px; text-align: right; }
 .pl-tv-credit a { color: var(--pl-faint); text-decoration: none; }
 .pl-tv-credit a:hover { color: var(--pl-muted); text-decoration: underline; }
+.pl-rc-flat { color: #d97706; font-weight: 600; }

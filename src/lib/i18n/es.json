@@ -1408,5 +1408,6 @@
  "Stochastic (14, 3, 3)": "Estocástico (14, 3, 3)",
  "period": "periodo",
  "PipLedger chart": "Gráfico PipLedger",
- "TradingView's chart uses TradingView data and keeps its own drawings. Your journal trades show on the PipLedger chart.": "El gráfico de TradingView usa datos de TradingView y guarda sus propios dibujos. Tus operaciones del diario aparecen en el gráfico de PipLedger."
+ "TradingView's chart uses TradingView data and keeps its own drawings. Your journal trades show on the PipLedger chart.": "El gráfico de TradingView usa datos de TradingView y guarda sus propios dibujos. Tus operaciones del diario aparecen en el gráfico de PipLedger.",
+ "Line: this feed has one price per bar": "Línea: este feed tiene un solo precio por vela"
 }
