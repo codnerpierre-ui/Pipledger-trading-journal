@@ -155,7 +155,15 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
     if (studies.atr.on) out.atr = atr(shown, studies.atr.n);
     return out;
   }, [shown, studies]);
-  const display = useMemo(() => (studies.style === "heikin" ? heikinAshi(shown) : shown), [shown, studies.style]);
+  // Some feeds (Yahoo's 1-minute forex) give one price per bar; candles would be flat dashes, so draw a line.
+  const flatFeed = useMemo(() => {
+    const n = Math.min(shown.length, 200);
+    let flat = 0;
+    for (let i = shown.length - n; i < shown.length; i++) if (shown[i].h === shown[i].l) flat++;
+    return n >= 20 && flat / n > 0.6;
+  }, [shown]);
+  const style: ChartStyle = flatFeed ? "line" : studies.style;
+  const display = useMemo(() => (style === "heikin" ? heikinAshi(shown) : shown), [shown, style]);
   const view = first <= lastIdx ? display.slice(first, lastIdx + 1) : [];
   const live = candles[ci];
   const open = trades.filter((t) => t.exit == null);
@@ -738,6 +746,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
           <span className={chg >= 0 ? "pl-up" : "pl-down"}>{chg >= 0 ? "+" : ""}{((chg / prev.c) * 100).toFixed(2)}%</span>
           <em>{when(legendBar.t, tf, true, timeZone)}</em>
           <span>O <i>{fmt(legendBar.o)}</i></span><span>H <i>{fmt(legendBar.h)}</i></span><span>L <i>{fmt(legendBar.l)}</i></span><span>C <i>{fmt(legendBar.c)}</i></span>
+          {flatFeed && <span className="pl-rc-flat">{tr("Line: this feed has one price per bar")}</span>}
           {overlayLegend.map((o) => <span key={o.label} className="pl-rc-study-leg" style={{ color: o.color }}>{o.label} <i>{o.value == null ? "—" : fmt(o.value)}</i></span>)}
         </div>
         {tool !== "cursor" && (
@@ -807,12 +816,12 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
                   <path d={pathOf(ind.bbMid)} stroke={STUDY_COLORS.bb} strokeDasharray="4 3" />
                 </g>
               )}
-              {studies.style === "line" ? (
+              {style === "line" ? (
                 <path d={pathOf(display.map((k) => k.c))} className="pl-rc-line" />
               ) : view.map((k, j) => {
                 const i = j + first;
                 const up = k.c >= k.o;
-                if (studies.style === "bars") {
+                if (style === "bars") {
                   const tick = Math.max(2, bodyW / 2);
                   return (
                     <g key={k.t} className={`pl-rc-ohlc ${up ? "is-up" : "is-down"}`}>
