@@ -18,6 +18,8 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "PipLedger",
   description: "Forex trading journal: track trades, build discipline, grow your edge.",
+  appleWebApp: { capable: true, title: "PipLedger", statusBarStyle: "black-translucent" },
+  icons: { apple: "/apple-touch-icon.png" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

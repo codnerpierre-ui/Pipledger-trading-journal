@@ -5,6 +5,7 @@ import { isAdmin, isPremium } from "@/lib/plan";
 import { BrandLogo } from "./brand";
 import { NavLinks } from "./nav-links";
 import { AvatarButton, NavMenu } from "./nav-menu";
+import { AlertWatcher } from "./alert-watcher";
 import { PrefsMenu, T } from "./prefs";
 
 /** Top bar shared by every page. Signed in: app links and your avatar. Signed out: pricing and sign in. */
@@ -52,6 +53,7 @@ async function NavUserArea() {
       <PrefsMenu />
       <Link href="/trades/new" className="pl-nav-cta" aria-label="Log trade"><span aria-hidden>+</span><span className="pl-cta-label"><T>Log trade</T></span></Link>
       <AvatarButton image={user.image ?? null} initial={initial} />
+      <AlertWatcher />
     </>
   );
 }

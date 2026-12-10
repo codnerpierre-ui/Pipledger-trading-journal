@@ -1,0 +1,15 @@
+# Checks price alerts every 5 minutes, so notifications arrive even when nobody has PipLedger open.
+# The endpoint is public and does nothing if a check ran in the last 45 seconds.
+name: Price alerts
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: curl -fsS --max-time 60 "${APP_URL:-https://pipledger-trading-journal.vercel.app}/api/alerts/check"
+        env:
+          APP_URL: ${{ vars.APP_URL }}
