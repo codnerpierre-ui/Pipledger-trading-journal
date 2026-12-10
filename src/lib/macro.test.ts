@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diff, isStale, mom, parseCsv, parseEurostat, parseFredCsv, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy } from "./macro";
+import { applyReleases, diff, isStale, nextPeriod, mom, parseCsv, parseEurostat, parseFredCsv, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
 
 describe("macro parsers", () => {
   it("parses quoted CSV fields", () => {
@@ -86,5 +86,64 @@ describe("national statistics parsers", () => {
     expect(parseSingleSdmxCsv("DATAFLOW,MEASURE,TIME_PERIOD,OBS_VALUE\nABS:LF,M13,2026-10,4.3\nABS:LF,M13,2026-09,4.2\n")).toEqual([
       { period: "2026-09", value: 4.2 }, { period: "2026-10", value: 4.3 },
     ]);
+  });
+});
+
+
+describe("macro: releases from the economic calendar", () => {
+  const base = (): MacroData => ({
+    USD: { rate: { key: "rate", source: "FRED", points: [{ period: "2026-11", value: 4 }, { period: "2026-12", value: 4 }] }, cpi: { key: "cpi", source: "FRED", points: [{ period: "2026-10", value: 3.7 }] } },
+    EUR: { cpi: { key: "cpi", source: "BIS", points: [{ period: "2026-09", value: 2.1 }, { period: "2026-10", value: 2.028 }] }, gdp: { key: "gdp", source: "Eurostat", points: [{ period: "2026-Q2", value: 0.3 }] } },
+    GBP: {}, JPY: {}, AUD: {}, NZD: {}, CHF: { unemployment: { key: "unemployment", source: "OECD", points: [{ period: "2026-Q1", value: 5.07 }] } },
+    CAD: { rate: { key: "rate", source: "BIS", points: [{ period: "2026-10", value: 2.5 }] } },
+  });
+  const ev = (currency: string, title: string, time: string, previous: string, actual: string | null) => ({ currency, title, time, previous, actual });
+
+  it("adds a rate decision the series hasn't caught up with", () => {
+    const d = base();
+    const changed = applyReleases(d, [
+      ev("USD", "Federal Funds Rate", "2026-12-09T19:00:00.000Z", "4.00%", "4.25%"),
+      ev("CAD", "Overnight Rate", "2026-12-09T14:45:00.000Z", "2.50%", "2.75%"),
+    ], Date.parse("2026-12-10T20:00:00Z"));
+    expect(changed).toEqual(["CAD rate", "USD rate"]);
+    expect(d.USD.rate!.points.at(-1)).toEqual({ period: "2026-12", value: 4.25 });
+    expect(d.USD.rate!.points.length).toBe(2);
+    expect(d.CAD.rate!.points.at(-1)).toEqual({ period: "2026-12", value: 2.75 });
+    expect(d.USD.rate!.source).toContain("economic calendar");
+  });
+
+  it("leaves series alone when they're already up to date, the measure differs, or it's not out yet", () => {
+    const d = base();
+    const changed = applyReleases(d, [
+      ev("USD", "Federal Funds Rate", "2026-12-09T19:00:00.000Z", "3.75%", "4.00%"), // already in the series
+      ev("CHF", "Unemployment Rate", "2026-12-07T08:00:00.000Z", "3.1%", "3.1%"), // registered vs ILO rate
+      ev("USD", "CPI y/y", "2026-12-10T13:30:00.000Z", "3.7%", "3.7%"), // FRED covers US data
+      ev("EUR", "CPI Flash Estimate y/y", "2026-12-20T10:00:00.000Z", "2.0%", "2.2%"), // in the future
+      ev("NZD", "Official Cash Rate", "2026-12-09T01:00:00.000Z", "2.75%", null), // no actual yet
+    ], Date.parse("2026-12-10T20:00:00Z"));
+    expect(changed).toEqual([]);
+    expect(d.USD.rate!.points.at(-1)!.value).toBe(4);
+  });
+
+  it("adds the next month or quarter for data releases", () => {
+    const d = base();
+    const changed = applyReleases(d, [
+      ev("EUR", "CPI Flash Estimate y/y", "2026-12-02T10:00:00.000Z", "2.0%", "2.2%"),
+      ev("EUR", "Revised GDP q/q", "2026-12-07T10:00:00.000Z", "0.3%", "0.4%"),
+    ], Date.parse("2026-12-10T20:00:00Z"));
+    expect(changed).toEqual(["EUR cpi", "EUR gdp"]);
+    expect(d.EUR.cpi!.points.at(-1)).toEqual({ period: "2026-11", value: 2.2 });
+    expect(d.EUR.gdp!.points.at(-1)).toEqual({ period: "2026-Q3", value: 0.4 });
+    // a release describing the month it comes out in can't be right: skipped
+    const d2 = base();
+    d2.EUR.cpi!.points.push({ period: "2026-11", value: 2.0 });
+    expect(applyReleases(d2, [ev("EUR", "Final CPI y/y", "2026-12-17T10:00:00.000Z", "2.0%", "2.0%")], Date.parse("2026-12-18T00:00:00Z"))).toEqual([]);
+  });
+
+  it("steps periods", () => {
+    expect(nextPeriod("2026-12")).toBe("2027-01");
+    expect(nextPeriod("2026-09")).toBe("2026-10");
+    expect(nextPeriod("2026-Q4")).toBe("2027-Q1");
+    expect(nextPeriod("2026-12-05")).toBeNull();
   });
 });

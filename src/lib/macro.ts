@@ -233,3 +233,78 @@ export function parseSingleSdmxCsv(text: string): Point[] {
     .filter((p) => p.period && Number.isFinite(p.value) && (rows.length > 0))
     .sort((a, b) => a.period.localeCompare(b.period));
 }
+
+/* ── Fresher numbers from the economic calendar ─────────────────────── */
+
+/** Calendar events that bring a macro series up to date. */
+const RELEASES: { key: IndicatorKey; title: RegExp; usd: boolean }[] = [
+  { key: "rate", title: /^(federal funds rate|main refinancing rate|deposit facility rate|official bank rate|boj policy rate|overnight rate|cash rate|official cash rate|snb policy rate)$/i, usd: true },
+  { key: "cpi", title: /^(cpi|cpi flash estimate|final cpi) y\/y$/i, usd: false },
+  { key: "unemployment", title: /^unemployment rate$/i, usd: false },
+  { key: "gdp", title: /^(flash |prelim |preliminary |advance |final |revised |second estimate )?gdp q\/q$/i, usd: false },
+];
+
+export interface ReleaseEvent { title: string; currency: string; time: string; previous: string | null; actual: string | null }
+
+const num = (v: string | null) => {
+  if (v == null) return null;
+  const n = Number(v.replace(/[%\s]/g, "").replace(/^\+/, ""));
+  return Number.isFinite(n) ? n : null;
+};
+const monthIndex = (period: string) => {
+  const m = /^(\d{4})-(\d{2})$/.exec(period);
+  if (m) return Number(m[1]) * 12 + Number(m[2]) - 1;
+  const q = /^(\d{4})-Q([1-4])$/.exec(period);
+  return q ? Number(q[1]) * 12 + Number(q[2]) * 3 - 1 : null; // a quarter's last month
+};
+
+/** The period after this one: "2026-11" → "2026-12", "2026-Q3" → "2026-Q4". */
+export function nextPeriod(period: string): string | null {
+  const q = /^(\d{4})-Q([1-4])$/.exec(period);
+  if (q) return Number(q[2]) === 4 ? `${Number(q[1]) + 1}-Q1` : `${q[1]}-Q${Number(q[2]) + 1}`;
+  const m = /^(\d{4})-(\d{2})$/.exec(period);
+  if (!m) return null;
+  const n = Number(m[2]);
+  return n === 12 ? `${Number(m[1]) + 1}-01` : `${m[1]}-${String(n + 1).padStart(2, "0")}`;
+}
+
+/**
+ * Official sources (BIS, OECD, FRED…) can lag a release by days or weeks. When the
+ * calendar already has the actual figure, and its "previous" matches our latest
+ * point (same measure, not yet updated), add it. Rate decisions take effect in the
+ * month they're announced; data releases describe the period after our latest one,
+ * which must end 1–5 months before the release. Returns which series changed.
+ */
+export function applyReleases(data: MacroData, events: ReleaseEvent[], now = Date.now()): string[] {
+  const changed: string[] = [];
+  const done = events
+    .filter((e) => e.actual != null && Date.parse(e.time) <= now)
+    .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+  for (const e of done) {
+    const ccy = e.currency as MacroCcy;
+    if (!(MACRO_CCYS as readonly string[]).includes(ccy)) continue;
+    const rule = RELEASES.find((r) => r.title.test(e.title.trim()));
+    if (!rule || (ccy === "USD" && !rule.usd)) continue;
+    const ind = data[ccy][rule.key];
+    const last = ind?.points.at(-1);
+    const actual = num(e.actual);
+    const previous = num(e.previous);
+    if (!ind || !last || actual == null || previous == null) continue;
+    const month = e.time.slice(0, 7);
+    if (rule.key === "rate") {
+      if (Math.abs(previous - last.value) > 0.005 || Math.abs(actual - last.value) < 0.005) continue;
+      if (last.period > month) continue;
+      ind.points = [...ind.points.filter((p) => p.period < month), { period: month, value: actual }];
+    } else {
+      if (Math.abs(previous - last.value) > 0.051) continue;
+      const next = nextPeriod(last.period);
+      const ref = next ? monthIndex(next) : null;
+      const rel = monthIndex(month);
+      if (!next || ref == null || rel == null || rel - ref < 1 || rel - ref > 5) continue;
+      ind.points = [...ind.points, { period: next, value: actual }];
+    }
+    if (!ind.source.includes("economic calendar")) ind.source = `${ind.source} · latest from the economic calendar`;
+    changed.push(`${ccy} ${rule.key}`);
+  }
+  return changed;
+}

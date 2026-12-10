@@ -11,6 +11,7 @@ import {
   parseFredCsv,
   parseSdmxCsv,
   withLatest,
+  applyReleases,
   yoy,
   type Indicator,
   type IndicatorKey,
@@ -18,6 +19,7 @@ import {
   type MacroData,
   type Point,
 } from "./macro";
+import { loadCalendar } from "./calendar-feed";
 
 const HEADERS = { "User-Agent": "PipLedger/1.0 (+https://pipledger-trading-journal.vercel.app)", Accept: "text/csv, application/vnd.sdmx.data+csv, */*" };
 
@@ -159,8 +161,9 @@ async function fred(id: string, from: string): Promise<Point[]> {
 }
 
 /** Everything the Macro page shows, for all eight currencies. */
-export async function macroData(): Promise<{ data: MacroData; sources: { name: string; ok: boolean }[]; errors: Record<string, string> }> {
+export async function macroData(): Promise<{ data: MacroData; sources: { name: string; ok: boolean }[]; errors: Record<string, string>; fresh: string[] }> {
   const start = since(30);
+  const calendar = safe("Economic calendar", loadCalendar());
   const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usUnemp, usGdp, usRate, euUnemp, euGdp, ukUnemp, ukGdp, ca, auUnemp] = await Promise.all([
     safe("BIS policy rates", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/M.${bisAreas}/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
     safe("BIS policy rates (daily)", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${bisAreas}/all?lastNObservations=1&format=csv`).then(parseSdmxCsv)),
@@ -185,7 +188,9 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
     safe("Eurostat unemployment", eurostat("une_rt_m", { s_adj: "SA", age: "TOTAL", sex: "T", unit: "PC_ACT" }, start)),
     safe("Eurostat GDP", eurostat("namq_10_gdp", { unit: "CLV_PCH_PRE", s_adj: "SCA", na_item: "B1GQ" }, `${Number(start.slice(0, 4)) - 1}-Q1`)),
     safe("ONS unemployment", ons("employmentandlabourmarket/peoplenotinwork/unemployment/timeseries/mgsx/lms", "months", start)),
-    safe("ONS GDP", ons("economy/grossdomesticproductgdp/timeseries/ihyq/qna", "quarters", `${Number(start.slice(0, 4)) - 1}`)),
+    // The first-estimate release (pn2) comes out about six weeks before the full national accounts (qna).
+    safe("ONS GDP", ons("economy/grossdomesticproductgdp/timeseries/ihyq/pn2", "quarters", `${Number(start.slice(0, 4)) - 1}`)
+      .catch(() => ons("economy/grossdomesticproductgdp/timeseries/ihyq/qna", "quarters", `${Number(start.slice(0, 4)) - 1}`))),
     // 2062815: unemployment rate, 15+, SA. 62305752: real GDP, chained 2017 dollars, SAAR.
     safe("StatCan", statcan([2062815, 62305752], `${Number(start.slice(0, 4)) - 1}-01-01`)),
     // Unemployment rate, persons 15+, seasonally adjusted, Australia, monthly.
@@ -230,6 +235,10 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
   put("USD", "retail", usRetail ? mom(usRetail).slice(-25) : undefined, "Census Bureau via FRED");
   put("USD", "claims", usClaims ? usClaims.map((p) => ({ period: p.period, value: p.value / 1000 })) : undefined, "Department of Labor via FRED");
 
+  // Releases and rate decisions the official series haven't caught up with yet.
+  const feed = await calendar;
+  const fresh = feed ? applyReleases(data, feed.events) : [];
+
   const sources = [
     { name: "BIS", ok: Boolean(rateM || cpi) },
     { name: "OECD", ok: Boolean(unemp || unempQ || gdp) },
@@ -238,8 +247,9 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
     { name: "StatCan", ok: Boolean(ca) },
     { name: "ABS", ok: Boolean(auUnemp) },
     { name: "FRED", ok: Boolean(usCpi || usNfp) },
+    { name: "Economic calendar", ok: Boolean(feed) },
   ];
   const failed = { ...errors };
   for (const k of Object.keys(errors)) delete errors[k];
-  return { data, sources, errors: failed };
+  return { data, sources, errors: failed, fresh };
 }
