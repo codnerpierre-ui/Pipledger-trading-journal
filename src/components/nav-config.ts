@@ -4,7 +4,6 @@ export const NAV_LINKS = [
   { href: "/stats", label: "Stats" },
   { href: "/news", label: "News" },
   { href: "/calendar", label: "Calendar" },
-  { href: "/fedwatch", label: "Fed watch", premium: true },
-  { href: "/markets", label: "Markets", premium: true },
+  { href: "/markets", label: "Markets", premium: true, also: ["/seasonality", "/sentiment", "/fedwatch"] },
   { href: "/accounts", label: "Accounts" },
 ] as const;

@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import {
+  SEASONAL_PAIRS,
+  completeYears,
+  dayIndex,
+  indexLabel,
+  monthlyReturns,
+  patternStats,
+  seasonalCurve,
+  upcomingPatterns,
+  yearGrid,
+  type Series,
+} from "./seasonality";
+
+/** Synthetic daily series: price rises through March and falls in September, every year. */
+function synthetic(years: number[]): Series {
+  const dates: string[] = [];
+  const closes: number[] = [];
+  let p = 100;
+  for (const y of years) {
+    for (let d = new Date(Date.UTC(y, 0, 1)); d.getUTCFullYear() === y; d.setUTCDate(d.getUTCDate() + 1)) {
+      const wd = d.getUTCDay();
+      if (wd === 0 || wd === 6) continue;
+      const m = d.getUTCMonth();
+      p *= m === 2 ? 1.004 : m === 8 ? 0.996 : 1;
+      dates.push(d.toISOString().slice(0, 10));
+      closes.push(p);
+    }
+  }
+  return { dates, closes };
+}
+
+describe("calendar indexing", () => {
+  it("maps dates to fixed day slots", () => {
+    expect(dayIndex("2026-01-01")).toBe(0);
+    expect(dayIndex("2026-03-01")).toBe(59);
+    expect(dayIndex("2024-02-29")).toBe(58);
+    expect(dayIndex("2026-12-31")).toBe(364);
+    expect(indexLabel(59)).toBe("Mar 1");
+  });
+  it("lists the 28 major crosses in quoting order", () => {
+    expect(SEASONAL_PAIRS.length).toBe(28);
+    expect(SEASONAL_PAIRS.slice(0, 3)).toEqual(["EURGBP", "EURAUD", "EURNZD"]);
+    expect(SEASONAL_PAIRS).toContain("USDJPY");
+    expect(SEASONAL_PAIRS).not.toContain("JPYUSD");
+  });
+});
+
+describe("seasonal patterns", () => {
+  const s = synthetic([2019, 2020, 2021, 2022, 2023]);
+  const grid = yearGrid(s);
+  const years = completeYears(grid);
+  it("finds complete years", () => {
+    expect(years).toEqual([2019, 2020, 2021, 2022, 2023]);
+  });
+  it("builds a curve that rises in March and falls in September", () => {
+    const c = seasonalCurve(grid, years);
+    expect(c[0]).toBeCloseTo(0);
+    expect(c[dayIndex("2026-03-31")] - c[dayIndex("2026-03-01")]).toBeGreaterThan(5);
+    expect(c[dayIndex("2026-09-30")] - c[dayIndex("2026-09-01")]).toBeLessThan(-5);
+  });
+  it("scores a March window as bullish every year", () => {
+    const p = patternStats(grid, years, dayIndex("2026-03-02"), dayIndex("2026-03-27"))!;
+    expect(p.direction).toBe("bullish");
+    expect(p.winRate).toBe(1);
+    expect(p.hitRate).toBe(1);
+    expect(p.years.length).toBe(5);
+    expect(patternStats(grid, years, 100, 90)).toBeNull();
+  });
+  it("finds the September decline as an upcoming bearish pattern", () => {
+    const found = upcomingPatterns(grid, years, dayIndex("2026-08-25"), { lookaheadDays: 20 });
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.every((p) => p.direction === "bearish")).toBe(true);
+  });
+  it("runs windows across the new year", () => {
+    const p = patternStats(grid, years, dayIndex("2026-12-20"), 365 + dayIndex("2027-01-10"))!;
+    expect(p.years.length).toBe(4); // the last year has no following January
+    expect(p.winRate).toBe(0); // flat price in Dec/Jan in this synthetic series
+    const found = upcomingPatterns(grid, years, dayIndex("2026-12-20"), { lookaheadDays: 90, minHit: 0.9 });
+    expect(found.some((f) => f.start >= dayIndex("2027-02-01") && f.direction === "bullish")).toBe(true);
+  });
+  it("computes monthly returns and win rates", () => {
+    const m = monthlyReturns(s);
+    expect(m.avg[2]!).toBeGreaterThan(5);
+    expect(m.winRate[2]).toBe(1);
+    expect(m.winRate[8]).toBe(0);
+    expect(m.cells.find((c) => c.year === 2019 && c.month === 0)?.ret).toBeNull();
+  });
+});

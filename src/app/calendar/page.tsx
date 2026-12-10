@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { io } from "next/cache";
 import { requireUser } from "@/lib/auth";
-import { EconomicCalendar, SessionClock } from "@/components/economic-calendar";
+import { SessionClock } from "@/components/economic-calendar";
+import { CalendarSwitcher } from "@/components/forex-calendar";
 import "@/components/dashboard/dashboard.css";
 
 export const metadata: Metadata = { title: "Economic calendar · PipLedger" };
@@ -29,7 +30,7 @@ async function CalendarContent() {
   const user = await requireUser("/calendar");
   return (
     <div className="pl-grid pl-cal-layout">
-      <EconomicCalendar favorites={user.favoriteCurrencies} />
+      <CalendarSwitcher favorites={user.favoriteCurrencies} />
       <div className="pl-stack">
         <SessionClock />
         <div className="pl-card">

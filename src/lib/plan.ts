@@ -10,13 +10,15 @@ export const PREMIUM_FEATURES = [
   "Account lens for every prop and personal account",
   "Currency strength, currency index and correlation tools",
   "CME FedWatch: Fed rate cut / hold / hike probabilities",
+  "Seasonality since 1999: seasonal charts, pattern hit rates and monthly returns",
+  "Retail sentiment: where the crowd is long or short, with contrarian reads",
 ] as const;
 
 export const FREE_FEATURES = [
   "Unlimited trade log with P&L in pips and dollars",
   "Performance dashboard: P/L chart, calendar, sessions and days",
   "Stats, discipline tagging and pre-trade checklist",
-  "Live economic calendar",
+  "Forex Factory–style economic calendar",
   "Live forex news, central bank releases and bank research",
   `${FREE_ACCOUNT_LIMIT} trading account`,
 ] as const;

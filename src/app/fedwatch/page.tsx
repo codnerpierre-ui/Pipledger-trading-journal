@@ -4,6 +4,7 @@ import { io } from "next/cache";
 import { requirePremium } from "@/lib/auth";
 import { fedwatchConfigured, fedwatchData } from "@/lib/fedwatch";
 import { FedWatchView } from "@/components/fedwatch-view";
+import { MarketTabs } from "@/components/market-tabs";
 import "@/components/dashboard/dashboard.css";
 
 export const metadata: Metadata = { title: "Fed watch · PipLedger" };
@@ -18,6 +19,7 @@ export default function FedWatchPage() {
           <p className="pl-dash-date">What the market expects the Federal Reserve to do at each FOMC meeting.</p>
         </div>
       </header>
+      <MarketTabs active="/fedwatch" />
       <Suspense fallback={<div className="pl-card pl-shimmer" style={{ height: 320 }} />}>
         <FedWatchContent />
       </Suspense>
