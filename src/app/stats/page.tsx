@@ -102,7 +102,7 @@ async function StatsContent() {
               </strong>
               .
             </p>
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="w-full text-sm">
                 <TableHead />
                 <tbody>
@@ -139,7 +139,7 @@ async function StatsContent() {
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             <T>{"Every required check was ticked on"}</T>{" "}<strong>{pct(checklist.passRate)}</strong> <T>{"of trades with a checklist ("}</T>{checklist.passed} <T>{"of"}</T>{" "}{checklist.recorded}).
           </p>
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-sm">
               <TableHead />
               <tbody>
