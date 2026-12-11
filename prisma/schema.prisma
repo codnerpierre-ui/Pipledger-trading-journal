@@ -87,10 +87,11 @@ model User {
   riskPerTrade         Float? // default risk per trade, % of balance
   favoriteCurrencies   String[]  @default([]) // e.g. ["USD", "EUR"], filters news and highlights strength
   watchlist            String[]  @default([]) // markets on the watchlist page, e.g. ["EURUSD", "XAUUSD"]
-  // Billing (Stripe)
+  // Billing (Stripe or PayPal)
   plan                 String    @default("free") // "free" | "premium"
   stripeCustomerId     String?   @unique
   stripeSubscriptionId String?   @unique
+  paypalSubscriptionId String?   @unique // "I-…" when Premium is paid with PayPal
   subscriptionStatus   String? // active, trialing, past_due, canceled…
   currentPeriodEnd     DateTime?
   cancelAtPeriodEnd    Boolean   @default(false)

@@ -5,6 +5,9 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { ensureCustomer } from "@/lib/billing";
 import { stripe, stripeConfigured } from "@/lib/stripe";
+import { paypalConfigured } from "@/lib/paypal";
+import { isPremium } from "@/lib/plan";
+import { cancelSubscription, createSubscription, syncPaypal } from "@/lib/paypal-billing";
 
 async function origin() {
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, "");
@@ -43,4 +46,33 @@ export async function openBillingPortal(): Promise<void> {
     params: { customer: user.stripeCustomerId, return_url: `${await origin()}/settings` },
   });
   redirect(session.url);
+}
+
+/** Send the user to PayPal to approve a monthly Premium subscription. */
+export async function startPaypalCheckout(): Promise<void> {
+  const user = await requireUser("/pricing");
+  if (!paypalConfigured()) redirect("/pricing?error=paypal-not-configured");
+  if (isPremium(user)) redirect("/settings"); // never start a second subscription
+  let approve: string;
+  try {
+    approve = await createSubscription(user, await origin());
+  } catch (e) {
+    console.error(e);
+    redirect("/pricing?error=paypal-failed");
+  }
+  redirect(approve);
+}
+
+/** Cancel the PayPal subscription. Premium stays on until the month already paid ends. */
+export async function cancelPaypal(): Promise<void> {
+  const user = await requireUser("/settings");
+  if (!user.paypalSubscriptionId) redirect("/settings");
+  try {
+    await cancelSubscription(user.paypalSubscriptionId);
+    await syncPaypal(user.id);
+  } catch (e) {
+    console.error(e);
+    redirect("/settings?paypal=cancel-failed");
+  }
+  redirect("/settings?paypal=cancelled");
 }

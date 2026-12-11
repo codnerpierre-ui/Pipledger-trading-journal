@@ -8,7 +8,11 @@ import { syncSubscription } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { isAdmin, isPremium } from "@/lib/plan";
 import { grantActive } from "@/lib/grants";
-import { openBillingPortal, startCheckout } from "../pricing/actions";
+import { cancelPaypal, openBillingPortal, startCheckout } from "../pricing/actions";
+import { syncPaypal } from "@/lib/paypal-billing";
+import { paypalConfigured } from "@/lib/paypal";
+import { stripeConfigured } from "@/lib/stripe";
+import { PaypalButton } from "@/components/paypal-button";
 import { DeleteAccount, ProfileForm } from "./forms";
 import "@/components/dashboard/dashboard.css";
 
@@ -38,9 +42,11 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
   let user = await requireUser("/settings");
   const params = await searchParams;
   // Back from Stripe Checkout: pull the subscription now rather than waiting for the webhook.
-  if (params.checkout === "success") {
+  // Also refresh a PayPal subscription when coming back from cancelling it.
+  if (params.checkout === "success" || params.paypal) {
     try {
       await syncSubscription(user.id);
+      await syncPaypal(user.id);
       const fresh = await db.user.findUnique({ where: { id: user.id } });
       if (fresh) user = { ...fresh, grant: user.grant };
     } catch (e) {
@@ -48,7 +54,7 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
     }
   }
   const premium = isPremium(user);
-  const gifted = premium && !user.stripeSubscriptionId && !isAdmin(user.email) && grantActive(user.grant);
+  const gifted = premium && !user.stripeSubscriptionId && !user.paypalSubscriptionId && !isAdmin(user.email) && grantActive(user.grant);
   const [trades, accounts] = await Promise.all([
     db.trade.count({ where: { userId: user.id } }),
     db.account.count({ where: { userId: user.id } }),
@@ -56,6 +62,8 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
 
   return (
     <>
+      {params.paypal === "cancelled" && <div className="pl-banner"><T>{"Subscription cancelled. You keep Premium until the end of the month you paid for."}</T></div>}
+      {params.paypal === "cancel-failed" && <div className="pl-banner"><T>{"PayPal couldn't cancel right now. Try again, or cancel in PayPal → Settings → Payments → Automatic payments."}</T></div>}
       {params.checkout === "success" && (
         <div className="pl-banner is-cta">{premium ? <T>{"Welcome to Premium! Every panel is unlocked."}</T> : <T>{"Payment received. Premium will switch on in a moment. Refresh if it doesn't."}</T>}</div>
       )}
@@ -89,7 +97,7 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
           <div className="pl-card-head"><div className="pl-card-title"><T>{"Plan & billing"}</T></div></div>
           {premium ? (
             <>
-              <p className="pl-plan-status"><b className="pl-up"><T>{"Premium"}</T></b>{isAdmin(user.email) && !user.stripeSubscriptionId ? <T>{" · included for the owner"}</T> : gifted ? <T>{" · gifted by PipLedger"}</T> : ""}</p>
+              <p className="pl-plan-status"><b className="pl-up"><T>{"Premium"}</T></b>{isAdmin(user.email) && !user.stripeSubscriptionId && !user.paypalSubscriptionId ? <T>{" · included for the owner"}</T> : gifted ? <T>{" · gifted by PipLedger"}</T> : ""}</p>
               {gifted ? (
                 <dl className="pl-kv">
                   <div><dt><T>{"Status"}</T></dt><dd><T>{"Gift"}</T></dd></div>
@@ -107,13 +115,26 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
                   <span className="pl-field-hint"><T>{"Change card, download invoices or cancel."}</T></span>
                 </form>
               )}
+              {user.paypalSubscriptionId && !user.stripeCustomerId && (
+                <div className="pl-form-foot">
+                  <span className="pl-field-hint"><T>{"Paid with PayPal. Receipts and the payment method are in your PayPal account."}</T></span>
+                  {!user.cancelAtPeriodEnd && (
+                    <details className="pl-cancel-sub">
+                      <summary><T>{"Cancel subscription"}</T></summary>
+                      <p><T>{"You won't be charged again. Premium stays on until the date above."}</T></p>
+                      <form action={cancelPaypal}><button type="submit" className="pl-btn pl-btn-danger"><T>{"Yes, cancel Premium"}</T></button></form>
+                    </details>
+                  )}
+                </div>
+              )}
             </>
           ) : (
             <>
               <p className="pl-plan-status"><T>{"You're on the"}</T>{" "}<b><T>{"Free"}</T></b> <T>{"plan."}</T></p>
               <p className="pl-field-hint"><T>{"Premium unlocks edge proof, tilt control, behavior scores, account lens and the currency strength & correlation tools."}</T></p>
               <div className="pl-form-foot">
-                <form action={startCheckout}><button type="submit" className="pl-btn pl-btn-primary"><T>{"Upgrade to Premium"}</T></button></form>
+                {paypalConfigured() && <PaypalButton />}
+                {(stripeConfigured() || !paypalConfigured()) && <form action={startCheckout}><button type="submit" className="pl-btn pl-btn-primary"><T>{"Upgrade to Premium"}</T></button></form>}
                 <Link href="/pricing" className="pl-btn"><T>{"Compare plans"}</T></Link>
               </div>
             </>
