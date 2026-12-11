@@ -1504,5 +1504,17 @@
  "Opening": "Ouverture",
  "Closing": "Clôture",
  "Up to {0} screenshots for opening the position.": "Jusqu’à {0} captures pour l’ouverture de la position.",
- "Up to {0} screenshots for closing the position.": "Jusqu’à {0} captures pour la clôture de la position."
+ "Up to {0} screenshots for closing the position.": "Jusqu’à {0} captures pour la clôture de la position.",
+ "Pair / symbol": "Paire / symbole",
+ "Forex, gold, oil, indices, crypto, futures or any symbol": "Forex, or, pétrole, indices, crypto, futures ou tout autre symbole",
+ "Lots or units as your broker counts them": "Lots ou unités, comme votre courtier les compte",
+ "{sym}: we don't know its contract size, so enter the P&L from your broker below": "{sym} : taille de contrat inconnue, saisissez le P&L de votre courtier ci-dessous",
+ "{0} lot = {1} barrels": "{0} lot = {1} barils",
+ "{0} lot = {1} oz": "{0} lot = {1} oz",
+ "{0} lot = {1} MMBtu": "{0} lot = {1} MMBtu",
+ "{0} lot = {1} per point": "{0} lot = {1} par point",
+ "{0} contract = {1} per point": "{0} contrat = {1} par point",
+ "Use a symbol like EURUSD, XAUUSD, USOIL, NAS100 or BTCUSD": "Utilisez un symbole comme EURUSD, XAUUSD, USOIL, NAS100 ou BTCUSD",
+ "Leave blank to calculate. Needed for crosses (EURGBP), non-USD indices (GER40) and symbols we don't know.": "Laissez vide pour le calcul automatique. Nécessaire pour les croisés (EURGBP), les indices hors USD (GER40) et les symboles inconnus.",
+ "Platinum": "Platine"
 }

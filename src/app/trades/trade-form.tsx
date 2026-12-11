@@ -10,6 +10,24 @@ import { stageOf, type Caption } from "@/lib/screenshots";
 import { useT, T } from "@/components/prefs";
 import { EXIT_LABELS, EXIT_REASONS, type ExitReason } from "@/lib/exit-reason";
 import type { TradeFormState } from "./actions";
+import { instrument, type Instrument } from "@/lib/instruments";
+
+/** Suggestions for the symbol field; anything else can be typed too. */
+const SYMBOL_SUGGESTIONS = [
+  "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD", "EURJPY", "GBPJPY", "EURGBP",
+  "XAUUSD", "XAGUSD", "USOIL", "UKOIL", "NATGAS",
+  "NAS100", "US30", "SPX500", "US2000", "GER40", "UK100", "JP225",
+  "BTCUSD", "ETHUSD", "SOLUSD", "XRPUSD",
+  "ES", "MES", "NQ", "MNQ", "YM", "CL", "GC",
+];
+
+/** "1 lot = 1,000 barrels", "1 contract = $20 per point"… for the lot size hint. */
+function lotHint(ins: Instrument): string {
+  if (ins.contract == null) return "Lots or units as your broker counts them";
+  if (ins.kind === "future") return `1 contract = $${ins.contract} per point`;
+  if (ins.kind === "index") return `1 lot = ${ins.unit.replace(" per point", "")}${ins.contract} per point`;
+  return `1 lot = ${ins.contract.toLocaleString("en-US")} ${ins.unit}`;
+}
 
 export interface TradeFormValues {
   pair: string;
@@ -175,6 +193,13 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
     formAction(fd);
   }
 
+  // What the symbol field holds, for the hints under it and under lot size.
+  const [symbol, setSymbol] = useState(initial.pair);
+  const ins = symbol.trim() ? instrument(symbol) : null;
+  const symbolHint = !ins ? "Forex, gold, oil, indices, crypto, futures or any symbol"
+    : ins.contract == null ? `${ins.symbol}: we don't know its contract size, so enter the P&L from your broker below`
+    : `${ins.label}${ins.symbol !== symbol.trim().toUpperCase() ? ` (${ins.symbol})` : ""} · ${lotHint(ins)}`;
+
   const num = (name: Exclude<keyof TradeFormValues, "checklist" | "screenshots" | "exitReason">, label: string, opts: { hint?: string; step?: string } = {}) => (
     <Field label={label} hint={opts.hint} error={e[name]}>
       <input name={name} inputMode="decimal" type="number" step={opts.step ?? "any"} defaultValue={initial[name] ?? ""} className={inputCls(e[name])} />
@@ -198,8 +223,9 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Field label={__t("Pair")} error={e.pair}>
-          <input name="pair" placeholder={__t("EURUSD")} defaultValue={initial.pair} autoCapitalize="characters" className={inputCls(e.pair)} />
+        <Field label={__t("Pair / symbol")} error={e.pair} hint={symbolHint}>
+          <input name="pair" placeholder="EURUSD, XAUUSD, USOIL, NAS100, BTCUSD…" defaultValue={initial.pair} list="symbol-options" autoCapitalize="characters" autoComplete="off" onChange={(ev) => setSymbol(ev.target.value)} className={inputCls(e.pair)} />
+          <datalist id="symbol-options">{SYMBOL_SUGGESTIONS.map((s) => <option key={s} value={s} />)}</datalist>
         </Field>
         <Field label={__t("Direction")} error={e.direction}>
           <select name="direction" defaultValue={initial.direction} className={inputCls(e.direction)}>
@@ -207,7 +233,7 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
             <option value="SHORT">{t("Short (sell)")}</option>
           </select>
         </Field>
-        {num("lotSize", "Lot size", { hint: "1 = standard lot" })}
+        {num("lotSize", "Lot size", { hint: ins ? lotHint(ins) : "1 = standard lot" })}
       </div>
 
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -226,7 +252,7 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {num("fees", "Fees ($)", { hint: "Commission and swap, as a positive cost" })}
-        {num("pnl", "P&L override ($, before fees)", { hint: "Leave blank to calculate. Needed for crosses like EURGBP." })}
+        {num("pnl", "P&L override ($, before fees)", { hint: "Leave blank to calculate. Needed for crosses (EURGBP), non-USD indices (GER40) and symbols we don't know." })}
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

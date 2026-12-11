@@ -10,6 +10,7 @@ import { DisciplineTagger } from "@/components/discipline-tagger";
 import type { ChecklistAnswers } from "@/lib/checklist";
 import { isCaption } from "@/lib/screenshots";
 import { isExitReason } from "@/lib/exit-reason";
+import { pipValueUsd } from "@/lib/pips";
 import { TradeForm, type TradeFormValues } from "../../trade-form";
 
 export const metadata: Metadata = { title: "Edit trade · PipLedger" };
@@ -52,7 +53,7 @@ async function EditTrade({ params }: { params: Promise<{ id: string }> }) {
     closedAt: t.closedAt?.toISOString() ?? null,
     fees: t.fees ? String(t.fees) : "",
     // Only prefill the override when we couldn't have calculated it ourselves.
-    pnl: isUsdPair(t.pair) ? "" : pipsOnlyPnl,
+    pnl: pipValueUsd(t.pair, 1, t.entryPrice) != null ? "" : pipsOnlyPnl,
     setup: t.setup ?? "",
     tags: t.tags.join(", "),
     notes: t.notes ?? "",
@@ -75,6 +76,3 @@ async function EditTrade({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-function isUsdPair(pair: string) {
-  return pair.startsWith("USD") || pair.endsWith("USD");
-}

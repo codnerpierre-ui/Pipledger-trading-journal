@@ -34,10 +34,19 @@ describe("parseTradeForm", () => {
   });
 
   it("reports field errors", () => {
-    const r = parseTradeForm(form({ pair: "EUR", direction: "UP", entryPrice: "-1", lotSize: "", openedAt: "" }));
+    const r = parseTradeForm(form({ pair: "  ", direction: "UP", entryPrice: "-1", lotSize: "", openedAt: "" }));
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(Object.keys(r.errors).sort()).toEqual(["direction", "entryPrice", "lotSize", "openedAt", "pair"]);
+  });
+
+  it("takes any instrument: oil, indices, crypto, stocks", () => {
+    const oil = parseTradeForm(form({ ...base, pair: "crude oil", direction: "SHORT", entryPrice: "83.131", stopLoss: "83.5", exitPrice: "81.198", closedAt: "2026-12-02T09:00:00.000Z" }));
+    expect(oil.ok && oil.data.pair).toBe("USOIL");
+    expect(oil.ok && oil.data.pnlPips).toBe(193.3);
+    const stock = parseTradeForm(form({ ...base, pair: "aapl", entryPrice: "200", exitPrice: "210", pnl: "100", closedAt: "2026-12-02T09:00:00.000Z" }));
+    expect(stock.ok && stock.data.pair).toBe("AAPL");
+    expect(stock.ok && stock.data.pnl).toBe(100);
   });
 
   it("rejects a close before the open", () => {

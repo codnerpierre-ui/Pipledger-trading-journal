@@ -1,25 +1,17 @@
-// Pip and P&L helpers.
-// Pip size: 0.01 for JPY-quoted pairs, 0.1 for gold, 0.01 for silver, otherwise 0.0001.
+// Pip and P&L helpers for any instrument: forex, metals, energy, indices, crypto, futures.
+// Sizes come from the instrument catalogue (lib/instruments).
+import { instrument } from "./instruments";
 
 export type Direction = "LONG" | "SHORT";
 
+/** The symbol stored on a trade: "eur/usd" → "EURUSD", "crude oil" → "USOIL", "US100.cash" → "NAS100". */
 export function normalizePair(pair: string): string {
-  return pair.replace(/[^A-Za-z]/g, "").toUpperCase();
+  return instrument(pair).symbol;
 }
 
+/** One pip: 0.0001 for most FX, 0.01 for JPY pairs, 0.1 for gold, a point for indices. */
 export function pipSize(pair: string): number {
-  const p = normalizePair(pair);
-  if (p.endsWith("JPY")) return 0.01;
-  if (p.startsWith("XAU")) return 0.1;
-  if (p.startsWith("XAG")) return 0.01;
-  return 0.0001;
-}
-
-// Units per 1.0 standard lot. FX is 100,000 units; metals use ounces.
-const CONTRACT_SIZE: Record<string, number> = { XAU: 100, XAG: 5000 };
-
-function contractSize(pair: string): number {
-  return CONTRACT_SIZE[normalizePair(pair).slice(0, 3)] ?? 100_000;
+  return instrument(pair).pip;
 }
 
 /** Signed pip distance from `entry` to `exit`, positive when in the trade's favour. */
@@ -30,18 +22,18 @@ export function pipsBetween(pair: string, direction: Direction, entry: number, e
 
 /**
  * USD value of one pip for `lots` lots, for a USD account.
- * Exact when USD is the quote currency (EURUSD) or the base (USDJPY, using `price`).
- * For crosses (EURGBP) pass `quoteToUsd`, the USD price of one unit of the quote
- * currency; without it the value is unknown and null is returned.
+ * Exact when the price is in USD (EURUSD, XAUUSD, USOIL, NAS100, BTCUSD) or USD is
+ * the base (USDJPY, using `price`). Otherwise (EURGBP, GER40) pass `quoteToUsd`, the
+ * USD price of one unit of the quote currency; without it, or for a symbol we don't
+ * know the contract size of, the value is unknown and null is returned.
  */
 export function pipValueUsd(pair: string, lots: number, price: number, quoteToUsd?: number): number | null {
-  const p = normalizePair(pair);
-  const perLotInQuote = contractSize(p) * pipSize(p);
-  const base = p.slice(0, 3);
-  const quote = p.slice(3, 6);
+  const ins = instrument(pair);
+  if (ins.contract == null) return null; // unknown contract size: the trader types the P&L
+  const perLotInQuote = ins.contract * ins.pip;
   let rate: number | undefined;
-  if (quote === "USD") rate = 1;
-  else if (base === "USD") rate = price > 0 ? 1 / price : undefined;
+  if (ins.quote === "USD") rate = 1;
+  else if (ins.kind === "forex" && ins.symbol.startsWith("USD")) rate = price > 0 ? 1 / price : undefined;
   else rate = quoteToUsd;
   if (!rate || !Number.isFinite(rate)) return null;
   return perLotInQuote * lots * rate;

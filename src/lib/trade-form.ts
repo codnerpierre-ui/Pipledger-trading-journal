@@ -3,6 +3,7 @@ import type { ChecklistAnswers } from "./checklist";
 import { normalizeAccountName } from "./account-form";
 import { parseRecordedChecklist } from "./discipline-form";
 import { computePnl, normalizePair, riskUsd, round, type Direction } from "./pips";
+import { isSymbol } from "./instruments";
 import { inferExitReason, isExitReason, type ExitReason } from "./exit-reason";
 
 export interface TradeInput {
@@ -86,8 +87,10 @@ export function parseTradeForm(fd: FormData): ParseResult {
     return d;
   };
 
+  // Any instrument: forex, metals, oil, indices, crypto, futures, stocks…
   const pair = normalizePair(text(fd, "pair"));
-  if (!/^[A-Z]{6}$/.test(pair)) errors.pair = "Use a 6-letter pair like EURUSD";
+  if (!pair) errors.pair = "Required";
+  else if (!isSymbol(pair)) errors.pair = "Use a symbol like EURUSD, XAUUSD, USOIL, NAS100 or BTCUSD";
 
   const dirRaw = text(fd, "direction");
   if (dirRaw !== "LONG" && dirRaw !== "SHORT") errors.direction = "Choose long or short";
@@ -135,7 +138,7 @@ export function parseTradeForm(fd: FormData): ParseResult {
 
   const base = { pair, direction, entryPrice: entryPrice!, exitPrice, stopLoss, lotSize: lotSize! };
   const { pnlPips, pnlUsd } = computePnl(base);
-  // Crosses can't be valued in USD without a rate, so a typed-in P&L wins.
+  // Crosses, non-USD indices and unknown symbols can't be valued in USD here, so a typed-in P&L wins.
   const gross = status === "CLOSED" ? (pnlOverride ?? pnlUsd) : null;
 
   return {

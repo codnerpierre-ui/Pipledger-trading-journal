@@ -42,13 +42,14 @@ describe("statement import", () => {
     expect(s.platform).toBe("MT4");
     expect(s.login).toBe("2101234");
     expect(s.currency).toBe("USD");
-    expect(s.trades.map((t) => t.ticket)).toEqual(["1002", "1003", "1006"]);
-    const [a, b, g] = s.trades;
+    expect(s.trades.map((t) => t.ticket)).toEqual(["1002", "1003", "1005", "1006"]);
+    const [a, b, dow, g] = s.trades;
     expect(a).toMatchObject({ pair: "EURUSD", direction: "LONG", lotSize: 0.5, entryPrice: 1.084, exitPrice: 1.088, stopLoss: 1.082, takeProfit: 1.088, profit: 200, costs: -3.5, closedBy: "tp" });
     expect(a.openedAt).toBe("2024-03-04T08:15:00.000Z"); // server time UTC+2
     expect(b).toMatchObject({ pair: "GBPJPY", direction: "SHORT", profit: -1998.67, costs: -11.1, closedBy: "sl" });
     expect(g).toMatchObject({ pair: "XAUUSD", direction: "SHORT", stopLoss: null, takeProfit: null });
-    expect(s.unsupported).toEqual({ "US30.CASH": 1 });
+    expect(dow).toMatchObject({ pair: "US30", lotSize: 2, entryPrice: 39000, exitPrice: 39100, profit: 200 }); // indices are journaled too
+    expect(s.unsupported).toEqual({});
   });
 
   it("reads an MT5 report, skipping hidden cells and the orders and deals tables", () => {
@@ -95,8 +96,10 @@ describe("statement import", () => {
     expect(toPair("XAUUSD#")).toBe("XAUUSD");
     expect(toPair("GOLDmicro")).toBe("XAUUSD");
     expect(toPair("SILVER")).toBe("XAGUSD");
-    expect(toPair("NAS100")).toBeNull();
-    expect(toPair("AAPL.US")).toBeNull();
+    expect(toPair("NAS100")).toBe("NAS100");
+    expect(toPair("US100.cash")).toBe("NAS100");
+    expect(toPair("USOIL")).toBe("USOIL");
+    expect(toPair("AAPL.US")).toBe("AAPL.US");
     expect(parseServerTime("2024.01.15 00:30", 120)).toBe(Date.UTC(2024, 0, 14, 22, 30));
     // New York close servers: UTC+2 in winter, UTC+3 in US summer time
     expect(parseServerTime("2024.01.15 00:00", "ny")).toBe(Date.UTC(2024, 0, 14, 22));
@@ -107,7 +110,7 @@ describe("statement import", () => {
 
   it("validates what the browser sends and builds journal rows", () => {
     const s = parseStatement(MT4, 120);
-    const clean = cleanImported([...s.trades, { ...s.trades[0], pair: "US30" }, { ...s.trades[0], lotSize: -1 }, "x"]);
+    const clean = cleanImported([...s.trades.filter((t) => t.pair !== "US30"), { ...s.trades[0], pair: "" }, { ...s.trades[0], lotSize: -1 }, "x"]);
     expect(clean.length).toBe(3);
     const tp = toTradeRow(clean[0], { login: s.login, account: "FTMO" });
     expect(tp).toMatchObject({ externalId: "2101234:1002", status: "CLOSED", exitReason: "TP", pnl: 196.5, fees: 3.5, pnlPips: 40, account: "FTMO", tags: ["imported"] });
