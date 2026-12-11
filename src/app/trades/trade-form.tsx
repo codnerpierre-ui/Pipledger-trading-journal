@@ -1,7 +1,5 @@
 "use client";
 
-import { SYMBOL_SUGGESTIONS } from "@/lib/instruments";
-
 import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { PreTradeChecklist } from "@/components/pre-trade-checklist";
@@ -12,10 +10,7 @@ import { stageOf, type Caption } from "@/lib/screenshots";
 import { useT, T } from "@/components/prefs";
 import { EXIT_LABELS, EXIT_REASONS, type ExitReason } from "@/lib/exit-reason";
 import type { TradeFormState } from "./actions";
-import { instrument, type Instrument } from "@/lib/instruments";
-
-/** Suggestions for the symbol field; anything else can be typed too. */
-
+import { SYMBOL_SUGGESTIONS, instrument, isSymbol, type Instrument } from "@/lib/instruments";
 
 /** "1 lot = 1,000 barrels", "1 contract = $20 per point"… for the lot size hint. */
 function lotHint(ins: Instrument): string {
@@ -282,4 +277,23 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
       </div>
     </form>
   );
+}
+
+/**
+ * The new-trade form. ?pair=EURUSD&direction=SHORT&setup=Breakout (from the pre-trade
+ * check) prefill it; read in the browser so the page stays fully static until then.
+ */
+export function NewTradeFormClient({ action, accountOptions }: { action: Action; accountOptions: string[] }) {
+  const [initial, setInitial] = useState<TradeFormValues>(emptyTrade);
+  const [key, setKey] = useState(0);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const pair = (q.get("pair") ?? "").trim().toUpperCase().slice(0, 20);
+    const setup = (q.get("setup") ?? "").slice(0, 80);
+    if (!pair && !setup && !q.get("direction")) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setInitial({ ...emptyTrade, pair: isSymbol(pair) ? pair : "", direction: q.get("direction") === "SHORT" ? "SHORT" : "LONG", setup });
+    setKey((k) => k + 1);
+  }, []);
+  return <TradeForm key={key} action={action} initial={initial} submitLabel="Save trade" accountOptions={accountOptions} />;
 }
