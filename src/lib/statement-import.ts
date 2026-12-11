@@ -3,6 +3,7 @@
 // Pure, so the browser (preview) and the server (save) share it.
 
 import { computePnl, normalizePair, pipSize, riskUsd, round, type Direction } from "./pips";
+import { instrument, isSymbol } from "./instruments";
 import { inferExitReason, type ExitReason } from "./exit-reason";
 
 export type Platform = "MT4" | "MT5" | "CSV";
@@ -32,7 +33,7 @@ export interface ParsedStatement {
   login: string | null;
   currency: string | null;
   trades: ImportedTrade[];
-  /** Symbols we can't journal (indices, stocks…) and how many trades each had. */
+  /** Symbols we couldn't read and how many trades each had. */
   unsupported: Record<string, number>;
   /** Open positions, balance rows, cancelled orders… */
   ignored: number;
@@ -184,15 +185,10 @@ export function parseServerTime(s: string, zone: ServerZone): number | null {
   return Number.isNaN(ms) ? null : ms - zoneMinutes(zone, ms) * 60_000;
 }
 
-const CCY = new Set(["USD", "EUR", "GBP", "JPY", "AUD", "NZD", "CAD", "CHF", "XAU", "XAG", "SGD", "HKD", "NOK", "SEK", "DKK", "PLN", "ZAR", "MXN", "TRY", "CNH", "HUF", "CZK", "BTC", "ETH"]);
-const ALIASES: Record<string, string> = { GOLD: "XAUUSD", SILVER: "XAGUSD" };
-
-/** Broker symbol ("eurusd.m", "GBPJPYpro", "XAUUSD#", "GOLD") → journal pair, or null for indices, stocks… */
+/** Broker symbol ("eurusd.m", "GBPJPYpro", "XAUUSD#", "GOLD", "US100.cash", "USOIL") → journal symbol. */
 export function toPair(symbol: string): string | null {
-  const up = symbol.toUpperCase().trim();
-  for (const [k, v] of Object.entries(ALIASES)) if (up.startsWith(k)) return v;
-  const m = /^[^A-Z0-9]*([A-Z]{6})/.exec(up);
-  return m && CCY.has(m[1].slice(0, 3)) && CCY.has(m[1].slice(3)) ? m[1] : null;
+  const sym = instrument(symbol).symbol;
+  return isSymbol(sym) ? sym : null;
 }
 
 function side(s: string): Direction | null | "other" {
@@ -283,7 +279,7 @@ export function cleanImported(raw: unknown): ImportedTrade[] {
     if (!r || typeof r !== "object") continue;
     const t = r as Record<string, unknown>;
     const pair = typeof t.pair === "string" ? normalizePair(t.pair) : "";
-    if (!/^[A-Z]{6}$/.test(pair)) continue;
+    if (!isSymbol(pair)) continue;
     if (t.direction !== "LONG" && t.direction !== "SHORT") continue;
     if (typeof t.ticket !== "string" || !t.ticket || t.ticket.length > 80) continue;
     if (!fin(t.entryPrice) || t.entryPrice <= 0 || !fin(t.exitPrice) || t.exitPrice <= 0) continue;
