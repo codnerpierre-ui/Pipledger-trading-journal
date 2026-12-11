@@ -6,7 +6,7 @@ import { PreTradeChecklist } from "@/components/pre-trade-checklist";
 import type { ChecklistAnswers } from "@/lib/checklist";
 import { CHECKLIST_RECORDED } from "@/lib/discipline-form";
 import { ScreenshotField, shotUrl, type Shot } from "@/components/screenshot-field";
-import type { Caption } from "@/lib/screenshots";
+import { stageOf, type Caption } from "@/lib/screenshots";
 import { useT, T } from "@/components/prefs";
 import { EXIT_LABELS, EXIT_REASONS, type ExitReason } from "@/lib/exit-reason";
 import type { TradeFormState } from "./actions";
@@ -32,7 +32,7 @@ export interface TradeFormValues {
   /** Saved checklist answers; null when this trade has none. */
   checklist: ChecklistAnswers | null;
   /** Screenshots already saved on this trade, in order. */
-  screenshots: { id: string; caption: Caption | null; width: number | null; height: number | null }[];
+  screenshots: { id: string; caption: Caption | null; stage: string | null; width: number | null; height: number | null }[];
 }
 
 export const emptyTrade: TradeFormValues = {
@@ -155,10 +155,10 @@ export function TradeForm({ action, initial: saved, submitLabel, accountOptions 
   const t = useT();
   // Kept outside the form element so uploads survive it re-rendering after a validation error.
   const [shots, setShots] = useState<Shot[]>(() =>
-    saved.screenshots.map((s) => ({ key: s.id, id: s.id, caption: s.caption, src: shotUrl(s.id), status: "done", width: s.width, height: s.height })),
+    saved.screenshots.map((s) => ({ key: s.id, id: s.id, caption: s.caption, stage: stageOf(s), src: shotUrl(s.id), status: "done", width: s.width, height: s.height })),
   );
   const uploading = shots.some((s) => s.status === "uploading");
-  const shotRefs = JSON.stringify(shots.filter((s) => s.status === "done" && s.id).map((s) => ({ id: s.id, caption: s.caption })));
+  const shotRefs = JSON.stringify(shots.filter((s) => s.status === "done" && s.id).map((s) => ({ id: s.id, caption: s.caption, stage: s.stage })));
   const e = state.errors ?? {};
   // React resets the form after an action runs, so refill it with what was submitted.
   const initial: TradeFormValues = state.values

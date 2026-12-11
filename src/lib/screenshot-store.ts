@@ -3,7 +3,7 @@ import { parseScreenshotRefs } from "./screenshots";
 
 /**
  * Make a trade's screenshots match what the form sent: attach new uploads,
- * save captions and order, and delete the ones the trader removed. Only the
+ * save captions, parts (opening/closing) and order, and delete the ones the trader removed. Only the
  * user's own screenshots that are unattached or already on this trade are touched.
  */
 export async function syncTradeScreenshots(userId: string, tradeId: string, raw: FormDataEntryValue | null) {
@@ -13,7 +13,7 @@ export async function syncTradeScreenshots(userId: string, tradeId: string, raw:
     ...refs.map((r, position) =>
       db.screenshot.updateMany({
         where: { id: r.id, userId, OR: [{ tradeId: null }, { tradeId }] },
-        data: { tradeId, caption: r.caption, position },
+        data: { tradeId, caption: r.caption, stage: r.stage, position },
       }),
     ),
   ]);

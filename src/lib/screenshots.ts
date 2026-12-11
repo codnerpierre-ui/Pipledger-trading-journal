@@ -1,6 +1,6 @@
 // Trade screenshots: limits, captions and checks shared by the browser and the server.
 
-/** Most screenshots one trade can hold. */
+/** Most screenshots in each part of a trade (opening and closing), so 12 per trade. */
 export const MAX_SCREENSHOTS = 6;
 /** Largest upload the server accepts (Vercel functions cap request bodies at 4.5 MB). */
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
@@ -12,6 +12,7 @@ export const MAX_SCREENSHOTS_PER_USER = 600;
 export const CAPTIONS = [
   { value: "before", label: "Before entry" },
   { value: "entry", label: "Entry" },
+  { value: "exit", label: "Exit" },
   { value: "after", label: "After exit" },
   { value: "htf", label: "Higher timeframe" },
   { value: "other", label: "Other" },
@@ -25,6 +26,26 @@ export function captionLabel(value: string | null | undefined): string {
 
 export function isCaption(value: unknown): value is Caption {
   return typeof value === "string" && CAPTIONS.some((c) => c.value === value);
+}
+
+/** Screenshots are kept in two parts: when the position was opened and when it was closed. */
+export const STAGES = [
+  { value: "open", label: "Opening the position", hint: "Setup before entry, the entry, higher timeframe" },
+  { value: "close", label: "Closing the position", hint: "The exit and how price moved after" },
+] as const;
+export type Stage = (typeof STAGES)[number]["value"];
+export const isStage = (v: unknown): v is Stage => v === "open" || v === "close";
+
+/** Labels offered in each part. */
+export const STAGE_CAPTIONS: Record<Stage, Caption[]> = {
+  open: ["before", "entry", "htf", "other"],
+  close: ["exit", "after", "htf", "other"],
+};
+
+/** Which part a screenshot belongs to; older ones without a part go by their label. */
+export function stageOf(s: { stage?: string | null; caption?: string | null }): Stage {
+  if (isStage(s.stage)) return s.stage;
+  return s.caption === "after" || s.caption === "exit" ? "close" : "open";
 }
 
 export interface ImageInfo {
@@ -87,14 +108,15 @@ export function imageInfo(b: Uint8Array): ImageInfo | null {
 export interface ScreenshotRef {
   id: string;
   caption: Caption | null;
+  stage: Stage;
 }
 
 const ID_RE = /^[a-z0-9]{10,40}$/i;
 
 /**
  * Read the "screenshots" field the trade form sends: a JSON list of
- * { id, caption } in display order. Bad entries are dropped, duplicates
- * removed, and the list is capped at MAX_SCREENSHOTS.
+ * { id, caption, stage } in display order. Bad entries are dropped, duplicates
+ * removed, and each part (opening, closing) is capped at MAX_SCREENSHOTS.
  */
 export function parseScreenshotRefs(raw: unknown): ScreenshotRef[] {
   if (typeof raw !== "string" || !raw) return [];
@@ -103,13 +125,17 @@ export function parseScreenshotRefs(raw: unknown): ScreenshotRef[] {
   if (!Array.isArray(list)) return [];
   const seen = new Set<string>();
   const out: ScreenshotRef[] = [];
+  const count: Record<Stage, number> = { open: 0, close: 0 };
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
-    const { id, caption } = item as Record<string, unknown>;
+    const { id, caption, stage } = item as Record<string, unknown>;
     if (typeof id !== "string" || !ID_RE.test(id) || seen.has(id)) continue;
+    const cap = isCaption(caption) ? caption : null;
+    const st = stageOf({ stage: typeof stage === "string" ? stage : null, caption: cap });
+    if (count[st] >= MAX_SCREENSHOTS) continue;
     seen.add(id);
-    out.push({ id, caption: isCaption(caption) ? caption : null });
-    if (out.length === MAX_SCREENSHOTS) break;
+    count[st]++;
+    out.push({ id, caption: cap, stage: st });
   }
   return out;
 }

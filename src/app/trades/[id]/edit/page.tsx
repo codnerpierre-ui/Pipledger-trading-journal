@@ -31,7 +31,7 @@ async function EditTrade({ params }: { params: Promise<{ id: string }> }) {
   const [t, accounts] = await Promise.all([
     db.trade.findFirst({
       where: { id, userId: user.id },
-      include: { screenshots: { select: { id: true, caption: true, width: true, height: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+      include: { screenshots: { select: { id: true, caption: true, stage: true, width: true, height: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
     }),
     db.account.findMany({ where: { userId: user.id }, select: { name: true }, orderBy: { name: "asc" } }),
   ]);

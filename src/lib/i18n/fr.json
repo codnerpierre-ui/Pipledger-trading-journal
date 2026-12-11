@@ -1494,5 +1494,15 @@
  "One or two things to do better": "Une ou deux choses à mieux faire",
  "Rate your week": "Notez votre semaine",
  "high": "fort",
- "medium": "moyen"
+ "medium": "moyen",
+ "Opening the position": "Ouverture de la position",
+ "Closing the position": "Clôture de la position",
+ "Setup before entry, the entry, higher timeframe": "Setup avant l’entrée, l’entrée, unité de temps supérieure",
+ "The exit and how price moved after": "La sortie et l’évolution du prix ensuite",
+ "Add opening screenshot": "Ajouter une capture d’ouverture",
+ "Add closing screenshot": "Ajouter une capture de clôture",
+ "Opening": "Ouverture",
+ "Closing": "Clôture",
+ "Up to {0} screenshots for opening the position.": "Jusqu’à {0} captures pour l’ouverture de la position.",
+ "Up to {0} screenshots for closing the position.": "Jusqu’à {0} captures pour la clôture de la position."
 }

@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT, T } from "./prefs";
-import { CAPTIONS, MAX_DIMENSION, MAX_SCREENSHOTS, MAX_UPLOAD_BYTES, captionLabel, type Caption } from "@/lib/screenshots";
+import { MAX_DIMENSION, MAX_SCREENSHOTS, MAX_UPLOAD_BYTES, STAGES, STAGE_CAPTIONS, captionLabel, stageOf, type Caption, type Stage } from "@/lib/screenshots";
 
 /** A screenshot in the trade form: already saved, uploading, or failed. */
 export interface Shot {
   key: string;
   id?: string;
   caption: Caption | null;
+  stage: Stage; // opening or closing the position
   src: string; // object URL while uploading, then the image URL
   status: "uploading" | "done" | "error";
   error?: string;
@@ -65,30 +66,31 @@ async function upload(file: File): Promise<{ id: string; width: number | null; h
 }
 
 /**
- * Screenshot picker for the trade form. The list lives in the parent so it
- * survives the form re-rendering after a validation error.
+ * Screenshot picker for the trade form, in two parts: opening the position and
+ * closing it. The list lives in the parent so it survives the form re-rendering
+ * after a validation error.
  */
 export function ScreenshotField({ shots, setShots }: {
   shots: Shot[];
   setShots: React.Dispatch<React.SetStateAction<Shot[]>>;
 }) {
-  const __t = useT();
-  const inputRef = useRef<HTMLInputElement>(null);
   const t = useT();
   const [notice, setNotice] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const room = MAX_SCREENSHOTS - shots.length;
+  // Pasted images go to the part you last used.
+  const [active, setActive] = useState<Stage>("open");
 
-  const addFiles = useCallback((files: File[]) => {
+  const addFiles = useCallback((files: File[], stage: Stage) => {
     const images = files.filter((f) => f.type.startsWith("image/") || f.type === "");
     if (images.length === 0) return;
-    const take = images.slice(0, Math.max(0, MAX_SCREENSHOTS - shots.length));
-    setNotice(images.length > take.length ? `Up to ${MAX_SCREENSHOTS} screenshots per trade.` : null);
+    setActive(stage);
+    const inStage = shots.filter((x) => x.stage === stage).length;
+    const take = images.slice(0, Math.max(0, MAX_SCREENSHOTS - inStage));
+    setNotice(images.length > take.length ? t(`Up to ${MAX_SCREENSHOTS} screenshots for ${stage === "open" ? "opening" : "closing"} the position.`) : null);
     if (take.length === 0) return;
-    const added: Shot[] = take.map((file) => ({ key: nextKey(), caption: null, src: URL.createObjectURL(file), status: "uploading" }));
-    // A first screenshot is usually the setup before entry.
-    if (shots.length === 0) added[0].caption = "before";
+    const added: Shot[] = take.map((file) => ({ key: nextKey(), caption: null, stage, src: URL.createObjectURL(file), status: "uploading" }));
+    // The first one in each part is usually the entry or the exit.
+    if (inStage === 0) added[0].caption = stage === "open" ? "entry" : "exit";
     setShots((cur) => [...cur, ...added]);
     added.forEach((shot, i) => {
       upload(take[i]).then(
@@ -96,7 +98,7 @@ export function ScreenshotField({ shots, setShots }: {
         (e: Error) => setShots((cur) => cur.map((x) => (x.key === shot.key ? { ...x, status: "error", error: e.message } : x))),
       );
     });
-  }, [shots.length, setShots]);
+  }, [shots, setShots, t]);
 
   // Paste an image from the clipboard anywhere on the page (text pastes are left alone).
   useEffect(() => {
@@ -104,11 +106,11 @@ export function ScreenshotField({ shots, setShots }: {
       const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
       if (files.length === 0) return;
       e.preventDefault();
-      addFiles(files);
+      addFiles(files, active);
     }
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
-  }, [addFiles]);
+  }, [addFiles, active]);
 
   function remove(key: string) {
     setShots((s) => {
@@ -119,13 +121,17 @@ export function ScreenshotField({ shots, setShots }: {
     setNotice(null);
   }
 
+  /** Swap with the neighbour in the same part. */
   function move(key: string, by: -1 | 1) {
     setShots((s) => {
       const i = s.findIndex((x) => x.key === key);
-      const j = i + by;
-      if (i < 0 || j < 0 || j >= s.length) return s;
+      if (i < 0) return s;
+      const same = s.map((x, k) => ({ x, k })).filter(({ x }) => x.stage === s[i].stage);
+      const pos = same.findIndex(({ k }) => k === i);
+      const other = same[pos + by];
+      if (!other) return s;
       const next = [...s];
-      [next[i], next[j]] = [next[j], next[i]];
+      [next[i], next[other.k]] = [next[other.k], next[i]];
       return next;
     });
   }
@@ -133,13 +139,58 @@ export function ScreenshotField({ shots, setShots }: {
   const setCaption = (key: string, caption: Caption | null) =>
     setShots((s) => s.map((x) => (x.key === key ? { ...x, caption } : x)));
 
-  const viewable = shots.filter((s) => s.status !== "error");
+  // The viewer shows the opening part first, then the closing part.
+  const ordered = [...shots.filter((x) => x.stage === "open"), ...shots.filter((x) => x.stage === "close")];
+  const viewable = ordered.filter((s) => s.status !== "error");
 
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-4">
+      <h2 className="text-sm font-medium">{t("Screenshots")}</h2>
+      {STAGES.map((st) => (
+        <StagePart
+          key={st.value}
+          stage={st.value}
+          label={st.label}
+          hint={st.hint}
+          shots={shots.filter((x) => x.stage === st.value)}
+          onAdd={(files) => addFiles(files, st.value)}
+          onRemove={remove}
+          onMove={move}
+          onCaption={setCaption}
+          onView={(s) => setOpen(viewable.indexOf(s))}
+        />
+      ))}
+      {notice && <p className="text-xs text-amber-700 dark:text-amber-400">{notice}</p>}
+      {open != null && viewable[open] && (
+        <Lightbox shots={viewable.map((s) => ({ src: s.src, caption: s.caption, stage: s.stage }))} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />
+      )}
+    </section>
+  );
+}
+
+const STAGE_ICON: Record<Stage, string> = { open: "📈", close: "🏁" };
+
+function StagePart({ stage, label, hint, shots, onAdd, onRemove, onMove, onCaption, onView }: {
+  stage: Stage;
+  label: string;
+  hint: string;
+  shots: Shot[];
+  onAdd: (files: File[]) => void;
+  onRemove: (key: string) => void;
+  onMove: (key: string, by: -1 | 1) => void;
+  onCaption: (key: string, caption: Caption | null) => void;
+  onView: (s: Shot) => void;
+}) {
+  const t = useT();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const room = MAX_SCREENSHOTS - shots.length;
+
+  return (
+    <div className={`flex flex-col gap-2 rounded-xl border p-3 ${stage === "open" ? "border-sky-200 bg-sky-50/40 dark:border-sky-900/60 dark:bg-sky-950/20" : "border-violet-200 bg-violet-50/40 dark:border-violet-900/60 dark:bg-violet-950/20"}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-medium">{t("Screenshots")}</h2>
-        <span className="text-xs text-zinc-500">{shots.length}/{MAX_SCREENSHOTS} <T>{"· Chart before entry, at entry and after exit"}</T></span>
+        <h3 className="text-sm font-semibold"><span aria-hidden>{STAGE_ICON[stage]}</span> {t(label)}</h3>
+        <span className="text-xs text-zinc-500">{shots.length}/{MAX_SCREENSHOTS} · {t(hint)}</span>
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -147,12 +198,12 @@ export function ScreenshotField({ shots, setShots }: {
           <figure key={s.key} className="group relative flex flex-col overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
             <button
               type="button"
-              onClick={() => s.status !== "error" && setOpen(viewable.indexOf(s))}
+              onClick={() => s.status !== "error" && onView(s)}
               className="relative block aspect-[16/10] w-full overflow-hidden bg-zinc-200 dark:bg-zinc-800"
-              aria-label={__t("View screenshot")}
+              aria-label={t("View screenshot")}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={s.src} alt={captionLabel(s.caption)} className={`h-full w-full object-cover transition ${s.status === "uploading" ? "opacity-50 blur-[1px]" : "group-hover:scale-[1.02]"}`} />
+              <img src={s.src} alt={t(captionLabel(s.caption))} className={`h-full w-full object-cover transition ${s.status === "uploading" ? "opacity-50 blur-[1px]" : "group-hover:scale-[1.02]"}`} />
               {s.status === "uploading" && (
                 <span className="absolute inset-0 flex items-center justify-center">
                   <span className="h-6 w-6 animate-spin rounded-full border-2 border-white/40 border-t-white" />
@@ -164,8 +215,8 @@ export function ScreenshotField({ shots, setShots }: {
             </button>
             <button
               type="button"
-              onClick={() => remove(s.key)}
-              aria-label={__t("Remove screenshot")}
+              onClick={() => onRemove(s.key)}
+              aria-label={t("Remove screenshot")}
               className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-sm text-white backdrop-blur hover:bg-red-600"
             >
               ×
@@ -173,17 +224,18 @@ export function ScreenshotField({ shots, setShots }: {
             <figcaption className="flex items-center gap-1 p-1.5">
               <select
                 value={s.caption ?? ""}
-                onChange={(e) => setCaption(s.key, (e.target.value || null) as Caption | null)}
-                aria-label={__t("Screenshot label")}
+                onChange={(e) => onCaption(s.key, (e.target.value || null) as Caption | null)}
+                aria-label={t("Screenshot label")}
                 className="min-w-0 flex-1 rounded border border-zinc-300 bg-white px-1.5 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-950"
               >
                 <option value="">{t("No label")}</option>
-                {CAPTIONS.map((c) => <option key={c.value} value={c.value}>{t(c.label)}</option>)}
+                {STAGE_CAPTIONS[stage].map((c) => <option key={c} value={c}>{t(captionLabel(c))}</option>)}
+                {s.caption && !STAGE_CAPTIONS[stage].includes(s.caption) && <option value={s.caption}>{t(captionLabel(s.caption))}</option>}
               </select>
               {shots.length > 1 && (
                 <>
-                  <button type="button" onClick={() => move(s.key, -1)} disabled={i === 0} aria-label={__t("Move left")} className="hidden rounded px-1.5 sm:inline-block py-1 text-xs text-zinc-500 hover:bg-zinc-200 disabled:opacity-30 dark:hover:bg-zinc-800">◀</button>
-                  <button type="button" onClick={() => move(s.key, 1)} disabled={i === shots.length - 1} aria-label={__t("Move right")} className="hidden rounded px-1.5 sm:inline-block py-1 text-xs text-zinc-500 hover:bg-zinc-200 disabled:opacity-30 dark:hover:bg-zinc-800">▶</button>
+                  <button type="button" onClick={() => onMove(s.key, -1)} disabled={i === 0} aria-label={t("Move left")} className="hidden rounded px-1.5 sm:inline-block py-1 text-xs text-zinc-500 hover:bg-zinc-200 disabled:opacity-30 dark:hover:bg-zinc-800">◀</button>
+                  <button type="button" onClick={() => onMove(s.key, 1)} disabled={i === shots.length - 1} aria-label={t("Move right")} className="hidden rounded px-1.5 sm:inline-block py-1 text-xs text-zinc-500 hover:bg-zinc-200 disabled:opacity-30 dark:hover:bg-zinc-800">▶</button>
                 </>
               )}
             </figcaption>
@@ -196,15 +248,15 @@ export function ScreenshotField({ shots, setShots }: {
             onClick={() => inputRef.current?.click()}
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
-            onDrop={(e) => { e.preventDefault(); setDragging(false); addFiles(Array.from(e.dataTransfer.files)); }}
-            className={`flex aspect-[16/10] flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed p-3 text-center text-zinc-500 transition hover:border-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-400 ${dragging ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40" : "border-zinc-300 dark:border-zinc-700"} ${shots.length === 0 ? "col-span-2 sm:col-span-3 aspect-auto py-8" : ""}`}
+            onDrop={(e) => { e.preventDefault(); setDragging(false); onAdd(Array.from(e.dataTransfer.files)); }}
+            className={`flex aspect-[16/10] flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed p-3 text-center text-zinc-500 transition hover:border-emerald-500 hover:text-emerald-700 dark:hover:text-emerald-400 ${dragging ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40" : "border-zinc-300 dark:border-zinc-700"} ${shots.length === 0 ? "col-span-2 sm:col-span-3 aspect-auto py-6" : ""}`}
           >
             <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
               <rect x="3" y="5" width="18" height="14" rx="2" />
               <path d="m3 16 5-5 4 4 3-3 6 6" />
               <circle cx="16" cy="9" r="1.5" />
             </svg>
-            <span className="text-sm font-medium">{t("Add screenshot")}</span>
+            <span className="text-sm font-medium">{t(stage === "open" ? "Add opening screenshot" : "Add closing screenshot")}</span>
             <span className="text-xs"><T>{"Photos, files or paste ·"}</T>{" "}{room} <T>{"left"}</T></span>
           </button>
         )}
@@ -216,20 +268,15 @@ export function ScreenshotField({ shots, setShots }: {
         accept="image/*"
         multiple
         className="hidden"
-        onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = ""; }}
+        onChange={(e) => { onAdd(Array.from(e.target.files ?? [])); e.target.value = ""; }}
       />
-      {notice && <p className="text-xs text-amber-700 dark:text-amber-400">{notice}</p>}
-
-      {open != null && viewable[open] && (
-        <Lightbox shots={viewable} index={open} onIndex={setOpen} onClose={() => setOpen(null)} />
-      )}
-    </section>
+    </div>
   );
 }
 
 /** Full-screen viewer with previous/next, arrow keys and swipe. */
 export function Lightbox({ shots, index, onIndex, onClose }: {
-  shots: { src: string; caption: string | null }[];
+  shots: { src: string; caption: string | null; stage?: string | null }[];
   index: number;
   onIndex: (i: number) => void;
   onClose: () => void;
@@ -268,7 +315,7 @@ export function Lightbox({ shots, index, onIndex, onClose }: {
       }}
     >
       <div className="flex items-center justify-between px-4 py-3 text-sm text-zinc-200">
-        <span>{captionLabel(shot.caption)} · {index + 1} / {n}</span>
+        <span>{shot.stage ? `${__t(shot.stage === "close" ? "Closing" : "Opening")} · ` : ""}{__t(captionLabel(shot.caption))} · {index + 1} / {n}</span>
         <div className="flex items-center gap-2">
           <a href={shot.src} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="rounded px-2 py-1 text-zinc-300 hover:bg-white/10"><T>{"Open full size"}</T></a>
           <button type="button" onClick={onClose} aria-label={__t("Close")} className="flex h-9 w-9 items-center justify-center rounded-full text-xl hover:bg-white/10">×</button>
@@ -289,17 +336,19 @@ export function Lightbox({ shots, index, onIndex, onClose }: {
 }
 
 /** Up to `max` thumbnails (plus a "+N" chip) that open the viewer, for a saved trade's screenshots. */
-export function ScreenshotStrip({ shots, max = 3 }: { shots: { id: string; caption: string | null }[]; max?: number }) {
+export function ScreenshotStrip({ shots, max = 3 }: { shots: { id: string; caption: string | null; stage?: string | null }[]; max?: number }) {
   const __t = useT();
   const [open, setOpen] = useState<number | null>(null);
-  const items = shots.map((s) => ({ src: shotUrl(s.id), caption: s.caption }));
+  // Opening screenshots first, then closing ones.
+  const items = [...shots.filter((s) => stageOf(s) === "open"), ...shots.filter((s) => stageOf(s) === "close")]
+    .map((s) => ({ src: shotUrl(s.id), caption: s.caption, stage: stageOf(s) }));
   if (items.length === 0) return null;
   const extra = items.length - max;
   return (
     <>
       <div className="flex items-center gap-1">
         {items.slice(0, max).map((s, i) => (
-          <button key={s.src} type="button" onClick={() => setOpen(i)} title={captionLabel(s.caption)} aria-label={__t(`View ${captionLabel(s.caption)}`)} className="h-9 w-14 shrink-0 overflow-hidden rounded border border-zinc-200 bg-zinc-100 transition hover:ring-2 hover:ring-emerald-500 dark:border-zinc-700 dark:bg-zinc-800">
+          <button key={s.src} type="button" onClick={() => setOpen(i)} title={`${__t(s.stage === "close" ? "Closing" : "Opening")} · ${__t(captionLabel(s.caption))}`} aria-label={__t(`View ${captionLabel(s.caption)}`)} className={`relative h-9 w-14 shrink-0 overflow-hidden rounded border bg-zinc-100 transition hover:ring-2 hover:ring-emerald-500 dark:bg-zinc-800 ${s.stage === "close" ? "border-violet-400 dark:border-violet-700" : "border-sky-400 dark:border-sky-700"}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={s.src} alt="" loading="lazy" className="h-full w-full object-cover" />
           </button>

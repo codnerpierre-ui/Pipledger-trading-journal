@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_SCREENSHOTS, captionLabel, imageInfo, parseScreenshotRefs } from "./screenshots";
+import { MAX_SCREENSHOTS, captionLabel, imageInfo, parseScreenshotRefs, stageOf } from "./screenshots";
 
 const bytes = (...parts: (number[] | string)[]) =>
   new Uint8Array(parts.flatMap((p) => (typeof p === "string" ? [...p].map((c) => c.charCodeAt(0)) : p)));
@@ -43,7 +43,19 @@ describe("imageInfo", () => {
 describe("parseScreenshotRefs", () => {
   it("keeps valid ids in order with known captions", () => {
     const raw = JSON.stringify([{ id: "cm1aaaaaaaaaa", caption: "before" }, { id: "cm1bbbbbbbbbb", caption: "nonsense" }]);
-    expect(parseScreenshotRefs(raw)).toEqual([{ id: "cm1aaaaaaaaaa", caption: "before" }, { id: "cm1bbbbbbbbbb", caption: null }]);
+    expect(parseScreenshotRefs(raw)).toEqual([{ id: "cm1aaaaaaaaaa", caption: "before", stage: "open" }, { id: "cm1bbbbbbbbbb", caption: null, stage: "open" }]);
+  });
+
+  it("keeps the opening and closing parts, each capped", () => {
+    const open = Array.from({ length: 8 }, (_, i) => ({ id: `cm1open${String(i).padStart(6, "0")}`, caption: "entry", stage: "open" }));
+    const close = Array.from({ length: 3 }, (_, i) => ({ id: `cm1clos${String(i).padStart(6, "0")}`, caption: "exit", stage: "close" }));
+    const out = parseScreenshotRefs(JSON.stringify([...open, ...close]));
+    expect(out.filter((r) => r.stage === "open").length).toBe(MAX_SCREENSHOTS);
+    expect(out.filter((r) => r.stage === "close").length).toBe(3);
+    // older clients without a part: "after" and "exit" go to closing
+    expect(parseScreenshotRefs(JSON.stringify([{ id: "cm1aaaaaaaaaa", caption: "after" }, { id: "cm1bbbbbbbbbb", caption: "htf", stage: "close" }])).map((r) => r.stage)).toEqual(["close", "close"]);
+    expect(stageOf({ caption: "entry" })).toBe("open");
+    expect(stageOf({ stage: "close", caption: "before" })).toBe("close");
   });
 
   it("drops bad ids and duplicates and caps the list", () => {
