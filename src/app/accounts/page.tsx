@@ -8,6 +8,9 @@ import { requireUser } from "@/lib/auth";
 import { accountLenses, UNASSIGNED } from "@/lib/dashboard";
 import { toDashTrade } from "@/lib/dash-trade";
 import { AccountForm, DeleteAccountButton } from "./account-form";
+import { PropGuardPanel } from "@/components/prop-guard-panel";
+import { guardFor } from "@/lib/prop-guard-db";
+import { isPremium } from "@/lib/plan";
 import "@/components/dashboard/dashboard.css";
 
 export const metadata: Metadata = { title: "Accounts · PipLedger" };
@@ -51,6 +54,8 @@ async function AccountList() {
     db.trade.findMany({ where: { userId: user.id } }),
   ]);
   const lenses = accountLenses(trades.map(toDashTrade), accounts);
+  const now = new Date();
+  const premium = isPremium(user);
   const unlinked = lenses.filter((l) => !l.configured && l.name !== UNASSIGNED && l.name !== "All trades");
 
   return (
@@ -81,6 +86,11 @@ async function AccountList() {
                     <div><dt><T>{"Profit target"}</T></dt><dd>{usd(a.profitTarget)}{progress != null ? ` · ${Math.max(0, Math.round(progress * 100))}%` : ""}</dd></div>
                     <div><dt><T>{"Max drawdown"}</T></dt><dd>{usd(a.maxDrawdown)}{lens?.drawdownUsed != null ? <T>{` · ${Math.round(lens.drawdownUsed * 100)}% used`}</T> : ""}</dd></div>
                   </dl>
+                  {(a.dailyLossLimit || a.maxDrawdown) && (premium ? (
+                    <PropGuardPanel guard={guardFor(a, trades, now)} dailyLimit={a.dailyLossLimit} maxDrawdown={a.maxDrawdown} riskPercent={a.riskPercent} />
+                  ) : (
+                    <p className="pl-field-hint"><Link href="/pricing" className="pl-up"><T>{"Premium"}</T></Link> · <T>{"Prop rules guardian: daily loss room, risk per trade, lot sizes and alerts."}</T></p>
+                  ))}
                   <details className="pl-edit">
                     <summary><T>{"Edit settings"}</T></summary>
                     <AccountForm
@@ -92,6 +102,10 @@ async function AccountList() {
                         startingBalance: String(a.startingBalance),
                         profitTarget: a.profitTarget == null ? "" : String(a.profitTarget),
                         maxDrawdown: a.maxDrawdown == null ? "" : String(a.maxDrawdown),
+                        dailyLossLimit: a.dailyLossLimit == null ? "" : String(a.dailyLossLimit),
+                        drawdownMode: a.drawdownMode,
+                        resetZone: a.resetZone,
+                        riskPercent: a.riskPercent == null ? "" : String(a.riskPercent),
                       }}
                     />
                   </details>

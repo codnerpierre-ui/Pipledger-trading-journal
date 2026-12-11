@@ -9,6 +9,7 @@ import { currencyStrength, type Strength } from "@/lib/market";
 import { toBars, type FeedData } from "@/lib/live-market";
 import { communityOutlook, myfxbookConfigured } from "@/lib/myfxbook";
 import { preTradeCheck } from "@/lib/pretrade";
+import { guardFor } from "@/lib/prop-guard-db";
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 
@@ -40,24 +41,28 @@ export async function POST(req: Request) {
   const user = await getUser();
   if (!user) return fail(401, "Please sign in again.");
   if (!isPremium(user)) return fail(402, "The pre-trade check is a Premium feature.");
-  const body = (await req.json().catch(() => null)) as { pair?: unknown; direction?: unknown; setup?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { pair?: unknown; direction?: unknown; setup?: unknown; account?: unknown } | null;
   const raw = typeof body?.pair === "string" ? body.pair.trim().toUpperCase() : "";
   if (!isSymbol(raw)) return fail(400, "Pick a symbol like EURUSD or XAUUSD.");
   if (body?.direction !== "LONG" && body?.direction !== "SHORT") return fail(400, "Pick long or short.");
   const setup = typeof body.setup === "string" ? body.setup.trim().slice(0, 80) || null : null;
   const pair = instrument(raw).symbol;
 
+  const accountName = typeof body.account === "string" ? body.account.trim() : "";
   const origin = new URL(req.url).origin;
-  const [rows, calendar, str, crowdLongPct] = await Promise.all([
+  const [rows, account, calendar, str, crowdLongPct] = await Promise.all([
     db.trade.findMany({ where: { userId: user.id }, orderBy: { openedAt: "asc" } }),
+    accountName ? db.account.findFirst({ where: { userId: user.id, name: accountName } }) : null,
     loadCalendar().catch(() => null),
     strength(origin),
     crowd(pair),
   ]);
+  const now = new Date();
   const result = preTradeCheck({
     plan: { pair, direction: body.direction, setup },
-    now: new Date(),
+    now,
     trades: rows.map(toDashTrade),
+    prop: account && (account.dailyLossLimit || account.maxDrawdown) ? { account: account.name, guard: guardFor(account, rows, now) } : null,
     events: calendar?.events ?? [],
     strength: str,
     crowdLongPct,

@@ -19,11 +19,12 @@ const LIGHT_LABEL: Record<Light, string> = { green: "Green light", yellow: "Yell
 const TONE_ICON: Record<Factor["tone"], string> = { good: "✓", warn: "!", bad: "✕", info: "i" };
 
 /** The pre-trade check: pick a symbol, a side and a setup, get a traffic light with the reasons. */
-export function PreTradeView({ pairs, setups }: { pairs: string[]; setups: string[] }) {
+export function PreTradeView({ pairs, setups, accounts = [] }: { pairs: string[]; setups: string[]; accounts?: string[] }) {
   const t = useT();
   const [pair, setPair] = useState(pairs[0] ?? "EURUSD");
   const [direction, setDirection] = useState<"LONG" | "SHORT">("LONG");
   const [setup, setSetup] = useState("");
+  const [account, setAccount] = useState(accounts[0] ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
@@ -37,7 +38,7 @@ export function PreTradeView({ pairs, setups }: { pairs: string[]; setups: strin
       const res = await fetch("/api/pretrade", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pair, direction, setup }),
+        body: JSON.stringify({ pair, direction, setup, account }),
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error ?? "Check failed.");
@@ -76,6 +77,15 @@ export function PreTradeView({ pairs, setups }: { pairs: string[]; setups: strin
           <input className="pl-input" value={setup} onChange={(e) => setSetup(e.target.value)} list="pt-setups" placeholder={t("e.g. Breakout")} autoComplete="off" />
           <datalist id="pt-setups">{setups.map((s) => <option key={s} value={s} />)}</datalist>
         </label>
+        {accounts.length > 0 && (
+          <label className="pl-field">
+            <span className="pl-field-label">{t("Account")}</span>
+            <select className="pl-input" value={account} onChange={(e) => setAccount(e.target.value)}>
+              {accounts.map((a) => <option key={a} value={a}>{a}</option>)}
+              <option value="">{t("No account")}</option>
+            </select>
+          </label>
+        )}
         <button type="submit" className="pl-btn pl-btn-primary pl-pt-go" disabled={busy}>{busy ? t("Checking…") : t("Check this trade")}</button>
       </form>
 

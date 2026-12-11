@@ -29,12 +29,15 @@ export default function CheckPage() {
 async function Content() {
   await io();
   const user = await requirePremium("/check");
-  const rows = await db.trade.findMany({ where: { userId: user.id }, select: { pair: true, setup: true }, orderBy: { openedAt: "desc" }, take: 2000 });
+  const [rows, accounts] = await Promise.all([
+    db.trade.findMany({ where: { userId: user.id }, select: { pair: true, setup: true }, orderBy: { openedAt: "desc" }, take: 2000 }),
+    db.account.findMany({ where: { userId: user.id, OR: [{ dailyLossLimit: { not: null } }, { maxDrawdown: { not: null } }] }, select: { name: true }, orderBy: { createdAt: "asc" } }),
+  ]);
   // Most traded first.
   const rank = (xs: (string | null)[]) => {
     const n = new Map<string, number>();
     for (const x of xs) if (x?.trim()) n.set(x.trim(), (n.get(x.trim()) ?? 0) + 1);
     return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
   };
-  return <PreTradeView pairs={rank(rows.map((r) => r.pair)).slice(0, 20)} setups={rank(rows.map((r) => r.setup)).slice(0, 30)} />;
+  return <PreTradeView pairs={rank(rows.map((r) => r.pair)).slice(0, 20)} setups={rank(rows.map((r) => r.setup)).slice(0, 30)} accounts={accounts.map((a) => a.name)} />;
 }

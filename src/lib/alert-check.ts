@@ -79,7 +79,7 @@ export async function sweepAlerts(): Promise<{ ran: boolean; checked: number; fi
 }
 
 /** Wake every device of these users; the service worker fetches the details. */
-async function notify(userIds: string[]) {
+export async function notify(userIds: string[]) {
   const subs = await db.pushSubscription.findMany({ where: { userId: { in: userIds } } });
   if (subs.length === 0) return;
   const vapid = await getVapid();

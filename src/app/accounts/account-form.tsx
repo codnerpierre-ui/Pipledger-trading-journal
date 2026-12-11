@@ -2,6 +2,7 @@
 
 import { useActionState, useState, useTransition, type ReactNode } from "react";
 import { ACCOUNT_KINDS } from "@/lib/account-form";
+import { RESET_ZONES } from "@/lib/prop-guard";
 import { deleteAccount, saveAccount, type AccountFormState } from "./actions";
 import { T, useT } from "@/components/prefs";
 
@@ -11,9 +12,16 @@ export interface AccountValues {
   startingBalance: string;
   profitTarget: string;
   maxDrawdown: string;
+  dailyLossLimit: string;
+  drawdownMode: string;
+  resetZone: string;
+  riskPercent: string;
 }
 
-export const emptyAccount: AccountValues = { name: "", kind: "Prop challenge", startingBalance: "", profitTarget: "", maxDrawdown: "" };
+export const emptyAccount: AccountValues = {
+  name: "", kind: "Prop challenge", startingBalance: "", profitTarget: "", maxDrawdown: "",
+  dailyLossLimit: "", drawdownMode: "static", resetZone: "Europe/Prague", riskPercent: "",
+};
 
 function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
   return (
@@ -55,6 +63,23 @@ export function AccountForm({ id = null, initial = emptyAccount, submitLabel = "
         </Field>
         <Field label={__t("Max drawdown ($)")} hint={__t("Optional. Loss limit from the rules.")} error={e.maxDrawdown}>
           <input name="maxDrawdown" inputMode="decimal" defaultValue={v.maxDrawdown} placeholder="10000" className={`pl-input ${e.maxDrawdown ? "is-error" : ""}`} />
+        </Field>
+        <Field label={__t("Drawdown type")} hint={__t("Trailing follows your highest balance.")}>
+          <select name="drawdownMode" defaultValue={v.drawdownMode} className="pl-input">
+            <option value="static">{__t("Static (from starting balance)")}</option>
+            <option value="trailing">{__t("Trailing (from highest balance)")}</option>
+          </select>
+        </Field>
+        <Field label={__t("Daily loss limit ($)")} hint={__t("Optional. Most prop firms: 5% of the account.")} error={e.dailyLossLimit}>
+          <input name="dailyLossLimit" inputMode="decimal" defaultValue={v.dailyLossLimit} placeholder="5000" className={`pl-input ${e.dailyLossLimit ? "is-error" : ""}`} />
+        </Field>
+        <Field label={__t("Day resets at")}>
+          <select name="resetZone" defaultValue={v.resetZone} className="pl-input">
+            {RESET_ZONES.map((z) => <option key={z.id} value={z.id}>{__t(z.label)}</option>)}
+          </select>
+        </Field>
+        <Field label={__t("Risk per trade (%)")} hint={__t("Optional. Sizes your next trade, e.g. 1.")} error={e.riskPercent}>
+          <input name="riskPercent" inputMode="decimal" defaultValue={v.riskPercent} placeholder="1" className={`pl-input ${e.riskPercent ? "is-error" : ""}`} />
         </Field>
       </div>
       <div className="pl-form-foot">

@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { checkPropRules } from "@/lib/prop-guard-notify";
+import { isPremium } from "@/lib/plan";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
@@ -35,6 +37,7 @@ export async function createTrade(prev: TradeFormState, formData: FormData): Pro
   if (!parsed.ok) return invalid(prev, formData, parsed.errors);
   const trade = await db.trade.create({ data: { ...toDb(parsed.data), userId: user.id }, select: { id: true } });
   await syncTradeScreenshots(user.id, trade.id, formData.get("screenshots"));
+  if (isPremium(user)) await checkPropRules(user.id, parsed.data.account);
   revalidatePath("/trades");
   revalidatePath("/stats");
   revalidatePath("/");
@@ -47,6 +50,7 @@ export async function updateTrade(id: string, prev: TradeFormState, formData: Fo
   if (!parsed.ok) return invalid(prev, formData, parsed.errors);
   const { count } = await db.trade.updateMany({ where: { id, userId: user.id }, data: toDb(parsed.data) });
   if (count > 0) await syncTradeScreenshots(user.id, id, formData.get("screenshots"));
+  if (count > 0 && isPremium(user)) await checkPropRules(user.id, parsed.data.account);
   revalidatePath("/trades");
   revalidatePath("/");
   redirect("/trades");

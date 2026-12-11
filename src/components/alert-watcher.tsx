@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { T, useT } from "./prefs";
 
-interface Fired { id: string; symbol: string; title: string; note: string | null }
+interface Fired { id: string; symbol: string | null; title: string; note: string | null; url?: string }
 
 /** While the app is open: checks alerts every minute and shows the ones that fired. */
 export function AlertWatcher() {
@@ -45,12 +45,12 @@ export function AlertWatcher() {
     <div className="pl-toasts" role="status" aria-live="polite">
       {items.map((a) => (
         <div key={a.id} className="pl-toast">
-          <span className="pl-toast-bell" aria-hidden>🔔</span>
+          <span className="pl-toast-bell" aria-hidden>{a.symbol ? "🔔" : "⚠️"}</span>
           <div>
             <b>{tr(a.title)}</b>
-            {a.note && <p>{a.note}</p>}
+            {a.note && <p>{a.symbol ? a.note : tr(a.note)}</p>}
             <div className="pl-toast-actions">
-              <Link href={`/chart?symbol=${a.symbol}`} onClick={() => dismiss(a.id)}><T>{"View chart"}</T></Link>
+              <Link href={a.url ?? `/chart?symbol=${a.symbol}`} onClick={() => dismiss(a.id)}>{a.symbol ? <T>{"View chart"}</T> : <T>{"Open"}</T>}</Link>
               <button type="button" onClick={() => dismiss(a.id)}><T>{"OK"}</T></button>
             </div>
           </div>
