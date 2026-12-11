@@ -148,6 +148,9 @@ model Screenshot {
 model CalendarActual {
   eventId    String   @id // CalEvent.id, e.g. "USD-unemployment-claims-2026-12-10T13:30:00.000Z"
   actual     String
+  currency   String? // the event's details, so the Macro page can use releases after they leave the weekly feed
+  title      String?
+  previous   String?
   source     String   @default("financialjuice")
   releasedAt DateTime
   createdAt  DateTime @default(now())

@@ -99,9 +99,11 @@ export function parseSdmxCsv(text: string): Map<string, Point[]> {
 /** FRED fredgraph.csv: "observation_date,SERIES" (or "DATE,SERIES") rows; "." means missing. */
 export function parseFredCsv(text: string): Point[] {
   const [, ...rows] = parseCsv(text);
+  // Missing observations are "." or empty (e.g. US CPI for October 2025): skip them, not 0.
   return rows
+    .filter((r) => /^-?\d/.test((r[1] ?? "").trim()))
     .map((r) => ({ period: (r[0] ?? "").trim(), value: Number(r[1]) }))
-    .filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.period) && Number.isFinite(p.value) && String(p.value) !== "");
+    .filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.period) && Number.isFinite(p.value));
 }
 
 /** Monthly index → % change on 12 months earlier, labelled "YYYY-MM". */
@@ -111,7 +113,7 @@ export function yoy(points: Point[]): Point[] {
   for (const p of points) {
     const ym = p.period.slice(0, 7);
     const prev = byMonth.get(`${Number(ym.slice(0, 4)) - 1}${ym.slice(4)}`);
-    if (prev) out.push({ period: ym, value: Math.round((p.value / prev - 1) * 10000) / 100 });
+    if (prev && prev > 0 && p.value > 0) out.push({ period: ym, value: Math.round((p.value / prev - 1) * 10000) / 100 });
   }
   return out;
 }
