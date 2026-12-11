@@ -1,6 +1,8 @@
-# Checks price alerts every 5 minutes, so notifications arrive even when nobody has PipLedger open.
-# The endpoint is public and does nothing if a check ran in the last 45 seconds.
-name: Price alerts
+# Runs the background jobs every 5 minutes (price alerts, calendar actual figures), so they
+# happen even when nobody has PipLedger open. GitHub may run it late or skip runs, so an
+# outside scheduler (e.g. cron-job.org) calling /api/cron is more reliable.
+# The endpoint is public; each job does nothing if it ran moments ago.
+name: Background jobs
 on:
   schedule:
     - cron: "*/5 * * * *"
@@ -10,6 +12,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: curl -fsS --max-time 60 "${APP_URL:-https://pipledger.app}/api/alerts/check"
+      - run: curl -fsS --max-time 60 "${APP_URL:-https://pipledger.app}/api/cron"
         env:
           APP_URL: ${{ vars.APP_URL }}
