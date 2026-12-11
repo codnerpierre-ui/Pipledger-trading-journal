@@ -129,13 +129,13 @@ function columns(header: string[]): Partial<Record<Col, number>> | null {
     const h = raw.toLowerCase().replace(/\s+/g, " ").replace(/[^a-z /]/g, "").trim();
     const set = (c: Col) => { if (map[c] == null) map[c] = i; };
     if (/^(ticket|position|order|deal|id)$/.test(h)) set("ticket");
-    else if (h === "open time" || h === "opened" || h === "open date") set("openTime");
-    else if (h === "close time" || h === "closed" || h === "close date") set("closeTime");
+    else if (/^(open|opened|open time|open date|open date time|opening time|entry time|time open)$/.test(h)) set("openTime");
+    else if (/^(close|closed|close time|close date|close date time|closing time|exit time|time close)$/.test(h)) set("closeTime");
     else if (h === "time") { if (map.openTime == null) map.openTime = i; else set("closeTime"); }
-    else if (h === "open price" || h === "entry price") set("openPrice");
-    else if (h === "close price" || h === "exit price") set("closePrice");
+    else if (/^(open price|entry price|opening price|entry)$/.test(h)) set("openPrice");
+    else if (/^(close price|exit price|closing price|exit)$/.test(h)) set("closePrice");
     else if (h === "price") { if (map.openPrice == null) map.openPrice = i; else set("closePrice"); }
-    else if (/^(type|side|direction|action)$/.test(h)) set("type");
+    else if (/^(type|side|direction|action|long\/short|opening direction)$/.test(h)) set("type");
     else if (/^(size|volume|lots?|lot size)$/.test(h)) set("size");
     else if (/^(item|symbol|instrument|pair)$/.test(h)) set("symbol");
     else if (/^(s ?\/ ?l|sl|stop loss)$/.test(h)) set("sl");
@@ -153,7 +153,9 @@ function columns(header: string[]): Partial<Record<Col, number>> | null {
 
 export function parseNum(s: string | undefined): number | null {
   if (s == null) return null;
-  const t = s.replace(/[\s ']/g, "").split("/")[0];
+  let t = s.replace(/[\s '$]/g, "").split("/")[0];
+  // European decimals ("1,08542", "-12,50") in semicolon CSVs.
+  if (/^-?\d+,\d+$/.test(t)) t = t.replace(",", ".");
   if (!t || t === "-") return null;
   const v = Number(t);
   return Number.isFinite(v) ? v : null;
@@ -177,11 +179,25 @@ export function usDst(ms: number): boolean {
 
 export const zoneMinutes = (zone: ServerZone, serverMs: number) => (zone === "ny" ? (usDst(serverMs - 120 * 60_000) ? 180 : 120) : zone);
 
-/** "2024.01.15 10:23:45", "2024-01-15 10:23" or "2024/01/15T10:23:45" in server time → UTC ms. */
+/**
+ * "2024.01.15 10:23:45", "2024-01-15 10:23", "2024/01/15T10:23:45" or "15.01.2024 10:23"
+ * in server time → UTC ms. Times that carry their own zone ("…Z", "+02:00") are used as is.
+ */
 export function parseServerTime(s: string, zone: ServerZone): number | null {
-  const m = /^(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s.trim());
-  if (!m) return null;
-  const ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0));
+  const t = s.trim();
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/.test(t)) {
+    const ms = Date.parse(t);
+    return Number.isNaN(ms) ? null : ms;
+  }
+  let m = /^(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(t);
+  let ymd = m ? [+m[1], +m[2], +m[3]] : null;
+  if (!m) {
+    // Day first with dots, as European exports write it.
+    m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(t);
+    if (!m) return null;
+    ymd = [+m[3], +m[2], +m[1]];
+  }
+  const ms = Date.UTC(ymd![0], ymd![1] - 1, ymd![2], +m[4], +m[5], +(m[6] ?? 0));
   return Number.isNaN(ms) ? null : ms - zoneMinutes(zone, ms) * 60_000;
 }
 
