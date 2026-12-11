@@ -8,7 +8,7 @@ import { newVapid, sendPush, type Vapid } from "./webpush";
 
 const MIN_GAP_MS = 45_000; // at most one sweep this often, however many callers
 // Push services want a contact for the sender: the site address.
-const PUSH_SUBJECT = process.env.APP_URL || "https://pipledger-trading-journal.vercel.app";
+const PUSH_SUBJECT = process.env.APP_URL || "https://pipledger.app";
 
 /** Web Push keys, made once and kept in the database (nothing to configure). */
 export async function getVapid(): Promise<Vapid> {

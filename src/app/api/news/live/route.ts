@@ -12,7 +12,7 @@ export async function GET() {
     SQUAWK_SOURCES.map(async (s) => {
       try {
         const res = await fetch(s.url, {
-          headers: { "User-Agent": "PipLedger/1.0 (+https://pipledger-trading-journal.vercel.app)", Accept: "application/rss+xml, application/xml, text/xml, */*" },
+          headers: { "User-Agent": "PipLedger/1.0 (+https://pipledger.app)", Accept: "application/rss+xml, application/xml, text/xml, */*" },
           signal: AbortSignal.timeout(5000),
           cache: "no-store",
         });

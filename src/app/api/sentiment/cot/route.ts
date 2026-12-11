@@ -15,7 +15,7 @@ export async function GET() {
   });
   try {
     const res = await fetch(`https://publicreporting.cftc.gov/resource/6dca-aqww.json?${q}`, {
-      headers: { Accept: "application/json", "User-Agent": "PipLedger/1.0 (+https://pipledger-trading-journal.vercel.app)" },
+      headers: { Accept: "application/json", "User-Agent": "PipLedger/1.0 (+https://pipledger.app)" },
       signal: AbortSignal.timeout(8000),
       cache: "no-store",
     });

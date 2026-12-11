@@ -24,7 +24,7 @@ import {
 } from "./macro";
 import { loadCalendar } from "./calendar-feed";
 
-const HEADERS = { "User-Agent": "PipLedger/1.0 (+https://pipledger-trading-journal.vercel.app)", Accept: "text/csv, application/vnd.sdmx.data+csv, */*" };
+const HEADERS = { "User-Agent": "PipLedger/1.0 (+https://pipledger.app)", Accept: "text/csv, application/vnd.sdmx.data+csv, */*" };
 
 async function text(url: string): Promise<string> {
   const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(12_000), cache: "no-store" });
@@ -63,7 +63,7 @@ async function oecd(flow: string, dataset: string, keys: string[], areaAt: numbe
   const parts = keys.map((k) => k.split("."));
   const key = parts[0].map((_, i) => [...new Set(parts.map((p) => p[i]))].join("+")).join(".");
   const [agency, id, version] = flow.split(",");
-  const browser = "Mozilla/5.0 (compatible; PipLedger/1.0; +https://pipledger-trading-journal.vercel.app)";
+  const browser = "Mozilla/5.0 (compatible; PipLedger/1.0; +https://pipledger.app)";
   // The OECD API has answered some formats and headers with a 500, so try several,
   // SDMX-JSON first. It can also take a while to answer.
   const attempts: { name: string; url: string; headers: Record<string, string>; json: boolean }[] = [
