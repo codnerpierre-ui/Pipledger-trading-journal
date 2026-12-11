@@ -1,4 +1,5 @@
 // Parses and validates the account settings form. Pure, so it is easy to test.
+import { DRAWDOWN_MODES, isResetZone, type DrawdownMode, type ResetZone } from "./prop-guard";
 
 export const ACCOUNT_KINDS = ["Prop challenge", "Funded", "Personal", "Demo"] as const;
 
@@ -8,6 +9,10 @@ export interface AccountInput {
   startingBalance: number;
   profitTarget: number | null;
   maxDrawdown: number | null;
+  dailyLossLimit: number | null;
+  drawdownMode: DrawdownMode;
+  resetZone: ResetZone;
+  riskPercent: number | null;
 }
 
 export type AccountParseResult =
@@ -49,6 +54,13 @@ export function parseAccountForm(fd: FormData): AccountParseResult {
   const startingBalance = money("startingBalance", true);
   const profitTarget = money("profitTarget", false);
   const maxDrawdown = money("maxDrawdown", false);
+  const dailyLossLimit = money("dailyLossLimit", false);
+  const riskPercent = money("riskPercent", false);
+  if (riskPercent != null && riskPercent > 20) errors.riskPercent = "Use a % between 0.1 and 20";
+  const modeRaw = text(fd, "drawdownMode");
+  const drawdownMode: DrawdownMode = (DRAWDOWN_MODES as readonly string[]).includes(modeRaw) ? (modeRaw as DrawdownMode) : "static";
+  const zoneRaw = text(fd, "resetZone");
+  const resetZone: ResetZone = isResetZone(zoneRaw) ? zoneRaw : "Europe/Prague";
 
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
@@ -59,6 +71,10 @@ export function parseAccountForm(fd: FormData): AccountParseResult {
       startingBalance: startingBalance!,
       profitTarget: profitTarget || null,
       maxDrawdown: maxDrawdown || null,
+      dailyLossLimit: dailyLossLimit || null,
+      drawdownMode,
+      resetZone,
+      riskPercent: riskPercent || null,
     },
   };
 }

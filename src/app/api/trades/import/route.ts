@@ -1,3 +1,5 @@
+import { checkPropRules } from "@/lib/prop-guard-notify";
+import { isPremium } from "@/lib/plan";
 import { connection } from "next/server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
@@ -38,6 +40,7 @@ export async function POST(req: Request) {
     data: trades.map((t) => ({ ...toTradeRow(t, { login, account }), userId: user.id })),
     skipDuplicates: true,
   });
+  if (count > 0 && isPremium(user)) await checkPropRules(user.id, account);
   revalidatePath("/trades");
   revalidatePath("/stats");
   revalidatePath("/");

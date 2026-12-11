@@ -1,4 +1,4 @@
-// PipLedger service worker: price-alert notifications.
+// PipLedger service worker: price alerts and notices (prop rules, news on open trades).
 // Pushes arrive empty; the details come from the server.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
@@ -11,16 +11,16 @@ self.addEventListener("push", (event) => {
       if (res.ok) alerts = (await res.json()).alerts || [];
     } catch (e) {}
     if (alerts.length === 0) {
-      await self.registration.showNotification("PipLedger", { body: "A price alert fired.", icon: "/icon-192.png", badge: "/icon-192.png", tag: "pl-alert" });
+      await self.registration.showNotification("PipLedger", { body: "You have a new alert.", icon: "/icon-192.png", badge: "/icon-192.png", tag: "pl-alert" });
       return;
     }
     for (const a of alerts.slice(0, 3)) {
       await self.registration.showNotification(a.title, {
-        body: a.note || "Price alert",
+        body: a.note || (a.symbol ? "Price alert" : ""),
         icon: "/icon-192.png",
         badge: "/icon-192.png",
         tag: "pl-alert-" + a.id,
-        data: { url: "/chart?symbol=" + encodeURIComponent(a.symbol) },
+        data: { url: a.url || "/chart?symbol=" + encodeURIComponent(a.symbol) },
       });
     }
   })());

@@ -7,12 +7,13 @@ import { groupStats, sessionOf, strategyGrades, tiltMeter, type DashTrade, type 
 import type { CalEvent } from "./econ-calendar";
 import { instrument } from "./instruments";
 import type { Strength } from "./market";
+import type { Guard } from "./prop-guard";
 
 export type Light = "green" | "yellow" | "red";
 export type FactorTone = "good" | "warn" | "bad" | "info";
 
 export interface Factor {
-  id: "pair" | "direction" | "session" | "setup" | "today" | "news" | "strength" | "crowd";
+  id: "pair" | "direction" | "session" | "setup" | "today" | "prop" | "news" | "strength" | "crowd";
   /** Short heading, e.g. "Your record on EURUSD". */
   title: string;
   tone: FactorTone;
@@ -40,6 +41,8 @@ export interface PreTradeInput {
   strength: Strength[] | null;
   /** Share of retail traders long on this symbol, 0..100 (null when unknown). */
   crowdLongPct: number | null;
+  /** The prop rules guard of the account the trade would go on, if it has rules. */
+  prop?: { account: string; guard: Guard } | null;
 }
 
 export interface PreTradeResult {
@@ -125,7 +128,21 @@ export function preTradeCheck(input: PreTradeInput): PreTradeResult {
       : {}),
   });
 
-  // 6. News on either currency: soon, or just out.
+  // 6. Prop firm rules on the chosen account.
+  if (input.prop && input.prop.guard.level !== "none") {
+    const g = input.prop.guard;
+    const usd = (v: number) => `$${Math.max(0, Math.round(v)).toLocaleString("en-US")}`;
+    factors.push({
+      id: "prop",
+      title: `Prop rules: ${input.prop.account}`,
+      tone: g.level === "ok" ? "good" : g.level === "caution" ? "warn" : "bad",
+      stop: g.level === "breached",
+      detail: g.message,
+      extra: [g.room != null ? `${usd(g.room)} room left` : null, g.riskBudget != null ? `risk at most ${usd(g.riskBudget)}` : null].filter(Boolean).join(" · "),
+    });
+  }
+
+  // 7. News on either currency: soon, or just out.
   const currencies = currenciesOf(pair);
   const t0 = now.getTime();
   const relevant = input.events
@@ -151,7 +168,7 @@ export function preTradeCheck(input: PreTradeInput): PreTradeResult {
     });
   }
 
-  // 7. Currency strength over the last day (forex majors only).
+  // 8. Currency strength over the last day (forex majors only).
   if (input.strength && input.strength.length && currencies.length === 2) {
     const [b, q] = currencies.map((c) => input.strength!.find((s) => s.ccy === c));
     if (b && q) {
@@ -168,7 +185,7 @@ export function preTradeCheck(input: PreTradeInput): PreTradeResult {
     }
   }
 
-  // 8. Retail crowd: most retail traders on the same side is a contrarian warning.
+  // 9. Retail crowd: most retail traders on the same side is a contrarian warning.
   if (input.crowdLongPct != null) {
     const same = plan.direction === "LONG" ? input.crowdLongPct : 100 - input.crowdLongPct;
     if (same >= 70) factors.push({ id: "crowd", title: "Retail crowd", tone: "warn", detail: `${Math.round(same)}% of retail traders are already on your side. Crowded trades often reverse.` });

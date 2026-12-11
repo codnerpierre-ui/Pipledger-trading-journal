@@ -91,3 +91,15 @@ describe("pre-trade check", () => {
     expect(verdict([]).light).toBe("green");
   });
 });
+
+describe("pre-trade check with prop rules", () => {
+  const g = (level: "ok" | "caution" | "danger" | "breached") =>
+    ({ level, message: "m", room: 1200, riskBudget: 500 }) as unknown as import("./prop-guard").Guard;
+  it("adds the account's room and stops when a limit is hit", () => {
+    const ok = preTradeCheck(base({ prop: { account: "FTMO 100K", guard: g("ok") } }));
+    expect(ok.factors.find((f) => f.id === "prop")).toMatchObject({ tone: "good", title: "Prop rules: FTMO 100K", extra: "$1,200 room left · risk at most $500" });
+    const hit = preTradeCheck(base({ prop: { account: "FTMO 100K", guard: g("breached") } }));
+    expect(hit.factors.find((f) => f.id === "prop")).toMatchObject({ tone: "bad", stop: true });
+    expect(hit.light).toBe("red");
+  });
+});

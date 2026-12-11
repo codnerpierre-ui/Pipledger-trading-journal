@@ -69,6 +69,10 @@ model Account {
   startingBalance Float    @default(0)
   profitTarget    Float? // USD profit needed to pass, if any
   maxDrawdown     Float? // USD drawdown allowed, if any
+  dailyLossLimit  Float? // USD loss allowed in one day (prop firm rule), if any
+  drawdownMode    String   @default("static") // "static" (from the starting balance) or "trailing" (from the peak)
+  resetZone       String   @default("Europe/Prague") // when the trading day starts for the daily limit
+  riskPercent     Float? // planned risk per trade, % of balance
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -106,6 +110,7 @@ model User {
   charts      ChartDrawing[]
   alerts      PriceAlert[]
   pushSubs    PushSubscription[]
+  notices     Notice[]
   entries     JournalEntry[]
 }
 
@@ -221,6 +226,22 @@ model PriceAlert {
 }
 
 // A browser that asked for notifications (Web Push).
+/// Something to tell a trader (prop rule warnings, news on open trades): shown in the app and sent as a push.
+model Notice {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String // one notice per key, e.g. "guard:FTMO 100K:2026-12-14:danger"
+  title     String
+  body      String?
+  url       String?
+  createdAt DateTime  @default(now())
+  seenAt    DateTime?
+
+  @@unique([userId, key])
+  @@index([userId, seenAt])
+}
+
 model PushSubscription {
   id        String   @id @default(cuid())
   userId    String
