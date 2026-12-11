@@ -22,7 +22,7 @@ import {
   type MacroData,
   type Point,
 } from "./macro";
-import { loadCalendar } from "./calendar-feed";
+import { loadCalendar, storedReleases } from "./calendar-feed";
 
 const HEADERS = { "User-Agent": "PipLedger/1.0 (+https://pipledger.app)", Accept: "text/csv, application/vnd.sdmx.data+csv, */*" };
 
@@ -181,6 +181,7 @@ async function fred(id: string, from: string): Promise<Point[]> {
 export async function macroData(): Promise<{ data: MacroData; sources: { name: string; ok: boolean }[]; errors: Record<string, string>; fresh: string[] }> {
   const start = since(30);
   const calendar = safe("Economic calendar", loadCalendar());
+  const stored = safe("Stored releases", storedReleases());
   const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usUnemp, usGdp, usRate, euUnemp, euHicp, euGdp, ukUnemp, ukGdp, ca, auUnemp, auGdp, jpUnemp, jpGdp, chUnemp, chGdp, nzUnemp] = await Promise.all([
     safe("BIS policy rates", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/M.${bisAreas}/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
     safe("BIS policy rates (daily)", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${bisAreas}/all?lastNObservations=1&format=csv`).then(parseSdmxCsv)),
@@ -276,8 +277,13 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
   put("USD", "claims", usClaims ? usClaims.map((p) => ({ period: p.period, value: p.value / 1000 })) : undefined, "Department of Labor via FRED");
 
   // Releases and rate decisions the official series haven't caught up with yet.
+  // Stored releases from past weeks come first, so a series that lags by a few months
+  // is chained forward month by month; this week's feed adds the newest.
   const feed = await calendar;
-  const fresh = feed ? applyReleases(data, feed.events) : [];
+  const past = (await stored) ?? [];
+  const seen = new Set((feed?.events ?? []).map((e) => e.id));
+  const releases = [...past.filter((e) => !seen.has(e.id)), ...(feed?.events ?? [])];
+  const fresh = [...new Set(applyReleases(data, releases))];
 
   const sources = [
     { name: "BIS", ok: Boolean(rateM || cpi) },

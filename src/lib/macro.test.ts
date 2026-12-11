@@ -125,6 +125,17 @@ describe("macro: releases from the economic calendar", () => {
     expect(d.USD.rate!.points.at(-1)!.value).toBe(4);
   });
 
+  it("chains stored releases from past weeks month by month", () => {
+    const d = base();
+    const changed = applyReleases(d, [
+      ev("EUR", "CPI Flash Estimate y/y", "2026-11-03T10:00:00.000Z", "2.0%", "2.1%"), // October: already in the series → skipped
+      ev("EUR", "CPI Flash Estimate y/y", "2026-12-02T10:00:00.000Z", "2.0%", "2.2%"), // November
+      ev("EUR", "CPI Flash Estimate y/y", "2027-01-06T10:00:00.000Z", "2.2%", "2.4%"), // December
+    ], Date.parse("2027-01-10T20:00:00Z"));
+    expect(changed).toEqual(["EUR cpi", "EUR cpi"]);
+    expect(d.EUR.cpi!.points.slice(-2)).toEqual([{ period: "2026-11", value: 2.2 }, { period: "2026-12", value: 2.4 }]);
+  });
+
   it("adds the next month or quarter for data releases", () => {
     const d = base();
     const changed = applyReleases(d, [
@@ -181,3 +192,12 @@ describe("macro: picking the fresher series", () => {
     expect(toQuarter("2026-12-01")).toBe("2026-Q4");
   });
 });
+
+describe("missing observations", () => {
+  it("skips FRED's missing values instead of reading them as 0", () => {
+    const pts = parseFredCsv("observation_date,CPIAUCSL\n2025-09-01,324.4\n2025-10-01,\n2025-11-01,.\n2025-12-01,326.0\n");
+    expect(pts.map((p) => p.period)).toEqual(["2025-09-01", "2025-12-01"]);
+    expect(yoy([{ period: "2025-10-01", value: 0 }, { period: "2026-10-01", value: 330 }]).length).toBe(0);
+  });
+});
+

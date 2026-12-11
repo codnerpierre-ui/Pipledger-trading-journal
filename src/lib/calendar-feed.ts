@@ -90,8 +90,12 @@ async function captureInto(events: CalEvent[]): Promise<number | null> {
     const rest = pending.filter((e) => !found.has(e.id));
     for (const [id, v] of matchRateDecisions(rest, headlines.map((h) => ({ text: h.text, date: h.date as string })))) found.set(id, v);
     if (found.size > 0) {
+      const byEvent = new Map(pending.map((e) => [e.id, e]));
       await db.calendarActual.createMany({
-        data: [...found].map(([eventId, v]) => ({ eventId, actual: v.actual, releasedAt: new Date(v.at) })),
+        data: [...found].map(([eventId, v]) => {
+          const e = byEvent.get(eventId);
+          return { eventId, actual: v.actual, releasedAt: new Date(v.at), currency: e?.currency ?? null, title: e?.title ?? null, previous: e?.previous ?? null };
+        }),
         skipDuplicates: true,
       });
     }
@@ -120,6 +124,22 @@ export async function captureActuals(): Promise<{ ran: boolean; found: number; f
   const found = await captureInto(events);
   if (found === null) throw new Error("capture failed");
   return { ran: true, found, filled: events.filter((e) => e.actual).length };
+}
+
+/**
+ * Releases stored over the last months (with their event details), for the Macro page:
+ * an official series that lags by a few months can still be brought up to date from them.
+ */
+export async function storedReleases(days = 200): Promise<{ id: string; title: string; currency: string; time: string; previous: string | null; actual: string }[]> {
+  const rows = await db.calendarActual.findMany({
+    where: { releasedAt: { gte: new Date(Date.now() - days * 86_400_000) }, title: { not: null }, currency: { not: null } },
+    orderBy: { releasedAt: "asc" },
+    take: 5000,
+  });
+  return rows.map((r: { eventId: string; title: string | null; currency: string | null; previous: string | null; actual: string; releasedAt: Date }) => {
+    const iso = /(\d{4}-\d{2}-\d{2}T[\d:.]+Z)$/.exec(r.eventId)?.[1];
+    return { id: r.eventId, title: r.title!, currency: r.currency!, time: iso ?? r.releasedAt.toISOString(), previous: r.previous, actual: r.actual };
+  });
 }
 
 export interface CalendarFeed {
