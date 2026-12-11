@@ -37,8 +37,8 @@
   height: 520px;
   pointer-events: none;
   background:
-    radial-gradient(600px 260px at 18% 0%, rgba(34, 197, 94, 0.09), transparent 70%),
-    radial-gradient(520px 240px at 82% 6%, rgba(96, 165, 250, 0.07), transparent 70%);
+    radial-gradient(600px 260px at 18% 0%, var(--pl-glow-a, rgba(34, 197, 94, 0.09)), transparent 70%),
+    radial-gradient(520px 240px at 82% 6%, var(--pl-glow-b, rgba(96, 165, 250, 0.07)), transparent 70%);
   z-index: 0;
 }
 .pl-dash > * { position: relative; z-index: 1; }
@@ -2229,3 +2229,52 @@ html:not(.light) .pl-imp-warn { color: #fcd34d; }
 .pl-cancel-sub summary:hover { color: var(--pl-red-2); }
 .pl-cancel-sub[open] summary { margin-bottom: 8px; }
 .pl-cancel-sub p { margin: 0 0 10px; font-size: 13px; color: var(--pl-muted); }
+
+/* More looks ------------------------------------------------------------------ */
+/* Midnight: deep navy, cool blue light. */
+html[data-theme="midnight"] .pl-dash {
+  --pl-bg: #0a1020;
+  --pl-card: #0f1830;
+  --pl-card-2: #15213b;
+  --pl-line: rgba(148, 170, 220, 0.09);
+  --pl-line-2: rgba(148, 170, 220, 0.15);
+  --pl-text: #eef2fb;
+  --pl-muted: #8b97ae;
+  --pl-faint: #5a6681;
+  --pl-glow-a: rgba(59, 130, 246, 0.14);
+  --pl-glow-b: rgba(139, 92, 246, 0.09);
+}
+html[data-theme="midnight"] .pl-card { box-shadow: 0 1px 0 rgba(148, 170, 220, 0.05) inset, 0 18px 40px -24px rgba(0, 0, 0, 0.8); }
+
+/* Graphite: neutral charcoal, no colour cast, quiet light. */
+html[data-theme="graphite"] .pl-dash {
+  --pl-bg: #151517;
+  --pl-card: #1e1e22;
+  --pl-card-2: #26262b;
+  --pl-line: rgba(255, 255, 255, 0.075);
+  --pl-line-2: rgba(255, 255, 255, 0.12);
+  --pl-text: #f4f4f5;
+  --pl-muted: #a1a1aa;
+  --pl-faint: #63636b;
+  --pl-glow-a: rgba(255, 255, 255, 0.035);
+  --pl-glow-b: rgba(255, 255, 255, 0.025);
+}
+html[data-theme="graphite"] .pl-card { box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset; }
+
+/* Ivory: warm paper, ink text. */
+html[data-theme="ivory"] .pl-dash {
+  --pl-bg: #f3efe6;
+  --pl-card: #fffdf8;
+  --pl-card-2: #f9f5ec;
+  --pl-line: rgba(80, 60, 25, 0.1);
+  --pl-line-2: rgba(80, 60, 25, 0.17);
+  --pl-text: #1f1a12;
+  --pl-muted: #6f675a;
+  --pl-faint: #a2998a;
+  --pl-glow-a: rgba(217, 119, 6, 0.1);
+  --pl-glow-b: rgba(22, 163, 74, 0.06);
+}
+html[data-theme="ivory"] .pl-card { box-shadow: 0 1px 2px rgba(80, 60, 25, 0.06), 0 14px 32px -20px rgba(80, 60, 25, 0.2); }
+html[data-theme="ivory"] .pl-section-title h2,
+html[data-theme="ivory"] .pl-card-title,
+html[data-theme="ivory"] .pl-kpi-label { color: #2a2318; }
