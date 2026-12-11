@@ -11,7 +11,18 @@ import { POPULAR_ZONES, deviceTimeZone, isTimeZone, offsetLabel, zoneCity } from
  * the page in sync when they change.
  */
 
+/** Light or dark: what charts and contrast rules follow. */
 export type Theme = "dark" | "light";
+/** The look the trader picked; each one is a light or dark mode plus its own surfaces. */
+export type Palette = "dark" | "midnight" | "graphite" | "light" | "ivory";
+export const PALETTES: { id: Palette; label: string; mode: Theme; swatch: [string, string, string] }[] = [
+  { id: "dark", label: "Obsidian", mode: "dark", swatch: ["#060709", "#111418", "#22c55e"] },
+  { id: "midnight", label: "Midnight", mode: "dark", swatch: ["#0a1020", "#15213b", "#60a5fa"] },
+  { id: "graphite", label: "Graphite", mode: "dark", swatch: ["#151517", "#26262b", "#e4e4e7"] },
+  { id: "light", label: "Daylight", mode: "light", swatch: ["#f4f6f9", "#ffffff", "#16a34a"] },
+  { id: "ivory", label: "Ivory", mode: "light", swatch: ["#f3efe6", "#fffdf8", "#b45309"] },
+];
+const isPalette = (v: unknown): v is Palette => PALETTES.some((p) => p.id === v);
 const THEME_KEY = "pl-theme";
 const LANG_KEY = "pl-lang";
 const TZ_KEY = "pl-tz";
@@ -27,6 +38,10 @@ function subscribe(cb: () => void) {
 }
 
 const readTheme = (): Theme => (document.documentElement.classList.contains("light") ? "light" : "dark");
+const readPalette = (): Palette => {
+  const v = document.documentElement.dataset.theme;
+  return isPalette(v) ? v : readTheme();
+};
 const readLang = (): Lang => {
   try {
     const v = localStorage.getItem(LANG_KEY);
@@ -36,10 +51,12 @@ const readLang = (): Lang => {
   }
 };
 
-export function setTheme(t: Theme) {
-  const c = document.documentElement.classList;
-  c.toggle("light", t === "light");
-  c.toggle("dark", t === "dark");
+export function setTheme(t: Palette) {
+  const d = document.documentElement;
+  const mode = PALETTES.find((p) => p.id === t)?.mode ?? "dark";
+  d.classList.toggle("light", mode === "light");
+  d.classList.toggle("dark", mode === "dark");
+  d.dataset.theme = t;
   try {
     localStorage.setItem(THEME_KEY, t);
   } catch {
@@ -117,6 +134,7 @@ export function TimeZoneSelect({ className = "" }: { className?: string }) {
 }
 
 export const useTheme = () => useSyncExternalStore(subscribe, readTheme, () => "dark" as Theme);
+export const usePalette = () => useSyncExternalStore(subscribe, readPalette, () => "dark" as Palette);
 export const useLang = () => useSyncExternalStore(subscribe, readLang, () => "en" as Lang);
 
 /** t("English text") → the text in the chosen language (English when not translated yet). */
@@ -155,16 +173,20 @@ export function T({ children }: { children?: ReactNode }) {
   return <>{typeof children === "string" ? t(children) : children}</>;
 }
 
-export const PREFS_SCRIPT = `try{var d=document.documentElement,t=localStorage.getItem("${THEME_KEY}");if(t==="light"){d.classList.remove("dark");d.classList.add("light")}var l=localStorage.getItem("${LANG_KEY}");if(l)d.lang=l}catch(e){}`;
+export const PREFS_SCRIPT = `try{var d=document.documentElement,t=localStorage.getItem("${THEME_KEY}");if(t==="light"||t==="ivory"){d.classList.remove("dark");d.classList.add("light")}if(t)d.dataset.theme=t;var l=localStorage.getItem("${LANG_KEY}");if(l)d.lang=l}catch(e){}`;
 
 function ThemeSwitch() {
-  const theme = useTheme();
+  const palette = usePalette();
   const t = useT();
   return (
-    <div className="pl-prefs-seg" role="radiogroup" aria-label={t("Theme")}>
-      {(["dark", "light"] as const).map((v) => (
-        <button key={v} type="button" role="radio" aria-checked={theme === v} className={theme === v ? "is-on" : ""} onClick={() => setTheme(v)}>
-          {v === "dark" ? "🌙" : "☀️"} {t(v === "dark" ? "Dark" : "Light")}
+    <div className="pl-themes" role="radiogroup" aria-label={t("Theme")}>
+      {PALETTES.map((p) => (
+        <button key={p.id} type="button" role="radio" aria-checked={palette === p.id} className={palette === p.id ? "is-on" : ""} onClick={() => setTheme(p.id)}>
+          <span className="pl-theme-swatch" style={{ background: p.swatch[0] }} aria-hidden>
+            <i style={{ background: p.swatch[1] }} />
+            <b style={{ background: p.swatch[2] }} />
+          </span>
+          <span>{t(p.label)}</span>
         </button>
       ))}
     </div>

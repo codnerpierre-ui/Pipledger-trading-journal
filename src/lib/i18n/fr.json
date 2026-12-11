@@ -1532,5 +1532,10 @@
  "PayPal couldn't cancel right now. Try again, or cancel in PayPal → Settings → Payments → Automatic payments.": "PayPal n'a pas pu annuler pour l'instant. Réessayez, ou annulez dans PayPal → Paramètres → Paiements → Paiements automatiques.",
  "Client Area → Accounts Overview → MetriX on the account.": "Espace client → Accounts Overview → MetriX sur le compte.",
  "Scroll to Trading Journal → Export → CSV.": "Descendez jusqu'à Trading Journal → Export → CSV.",
- "Upload the CSV here. Works from a phone browser.": "Importez le CSV ici. Fonctionne depuis le navigateur d'un téléphone."
+ "Upload the CSV here. Works from a phone browser.": "Importez le CSV ici. Fonctionne depuis le navigateur d'un téléphone.",
+ "Obsidian": "Obsidienne",
+ "Midnight": "Minuit",
+ "Graphite": "Graphite",
+ "Daylight": "Jour",
+ "Ivory": "Ivoire"
 }
