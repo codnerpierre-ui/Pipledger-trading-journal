@@ -101,6 +101,14 @@ export function ImportForm({ accounts }: { accounts: string[] }) {
             </ol>
           </div>
           <div>
+            <b>FTMO</b>
+            <ol>
+              <li><T>{"Client Area → Accounts Overview → MetriX on the account."}</T></li>
+              <li><T>{"Scroll to Trading Journal → Export → CSV."}</T></li>
+              <li><T>{"Upload the CSV here. Works from a phone browser."}</T></li>
+            </ol>
+          </div>
+          <div>
             <b><T>{"On a phone or tablet?"}</T></b>
             <p><T>{"The MT4/MT5 mobile apps can't export. Use the statement your broker emails you (HTML), download one from your broker's client area, or export once from a computer. CSV files with the same columns work too."}</T></p>
           </div>

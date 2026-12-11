@@ -83,6 +83,26 @@ describe("statement import", () => {
     expect(s.ignored).toBe(1);
   });
 
+  it("reads prop firm CSV exports (FTMO-style columns, European numbers, ISO times)", () => {
+    const ftmo = [
+      "Ticket;Open;Type;Volume;Symbol;Price;SL;TP;Close;Price;Swap;Commissions;Profit;Pips;Trade duration in seconds",
+      "51234;2026-12-01 09:15:02;buy;1,5;EURUSD;1,08542;1,08300;1,09000;2026-12-01 11:02:40;1,08700;0;-7,5;237,00;15,8;6458",
+      "51235;2026-12-02T14:00:00Z;sell;0.2;US100.cash;21050.5;21100;20900;2026-12-02T15:30:00Z;21000.5;0;0;10.00;;5400",
+    ].join("\n");
+    const p = parseStatement(ftmo, 120);
+    expect(p.platform).toBe("CSV");
+    expect(p.trades.length).toBe(2);
+    expect(p.trades[0]).toMatchObject({ ticket: "51234", pair: "EURUSD", direction: "LONG", lotSize: 1.5, entryPrice: 1.08542, exitPrice: 1.087, stopLoss: 1.083, profit: 237, costs: -7.5 });
+    expect(p.trades[0].openedAt).toBe("2026-12-01T07:15:02.000Z"); // server time UTC+2
+    expect(p.trades[1]).toMatchObject({ pair: "NAS100", direction: "SHORT", openedAt: "2026-12-02T14:00:00.000Z" }); // own zone kept
+  });
+
+  it("reads day-first dates and Long/Short columns", () => {
+    const csv = "Position;Opening time;Long/Short;Lots;Symbol;Entry price;Closing time;Exit price;Profit\n9;03.12.2026 08:00;Long;0.1;XAUUSD;2650.1;03.12.2026 09:30;2655.1;50";
+    const p = parseStatement(csv, 0);
+    expect(p.trades[0]).toMatchObject({ pair: "XAUUSD", direction: "LONG", openedAt: "2026-12-03T08:00:00.000Z", exitPrice: 2655.1 });
+  });
+
   it("knows US summer time", () => {
     expect(usDst(Date.UTC(2025, 2, 9, 6, 59))).toBe(false);
     expect(usDst(Date.UTC(2025, 2, 9, 7))).toBe(true);

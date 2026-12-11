@@ -1529,5 +1529,8 @@
  "You won't be charged again. Premium stays on until the date above.": "No se te cobrará de nuevo. Premium sigue activo hasta la fecha de arriba.",
  "Yes, cancel Premium": "Sí, cancelar Premium",
  "Subscription cancelled. You keep Premium until the end of the month you paid for.": "Suscripción cancelada. Mantienes Premium hasta el final del mes que pagaste.",
- "PayPal couldn't cancel right now. Try again, or cancel in PayPal → Settings → Payments → Automatic payments.": "PayPal no pudo cancelar ahora. Inténtalo de nuevo o cancela en PayPal → Configuración → Pagos → Pagos automáticos."
+ "PayPal couldn't cancel right now. Try again, or cancel in PayPal → Settings → Payments → Automatic payments.": "PayPal no pudo cancelar ahora. Inténtalo de nuevo o cancela en PayPal → Configuración → Pagos → Pagos automáticos.",
+ "Client Area → Accounts Overview → MetriX on the account.": "Área de cliente → Accounts Overview → MetriX en la cuenta.",
+ "Scroll to Trading Journal → Export → CSV.": "Baja hasta Trading Journal → Export → CSV.",
+ "Upload the CSV here. Works from a phone browser.": "Sube el CSV aquí. Funciona desde el navegador del teléfono."
 }
