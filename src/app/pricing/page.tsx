@@ -6,6 +6,8 @@ import { getUser } from "@/lib/auth";
 import { isAdmin, isPremium } from "@/lib/plan";
 import { premiumPrice, stripeConfigured } from "@/lib/stripe";
 import { PricingCards } from "@/components/pricing-cards";
+import { paypalConfigured, paypalPrice } from "@/lib/paypal";
+import { PaypalButton } from "@/components/paypal-button";
 import { openBillingPortal, startCheckout } from "./actions";
 import "@/components/dashboard/dashboard.css";
 
@@ -23,9 +25,9 @@ export default function PricingPage({ searchParams }: PageProps<"/pricing">) {
         <Plans searchParams={searchParams} />
       </Suspense>
       <section className="pl-faq">
-        <details><summary><T>{"Can I cancel any time?"}</T></summary><p><T>{"Yes. Open Settings → Manage billing to cancel. You keep Premium until the end of the period you paid for."}</T></p></details>
+        <details><summary><T>{"Can I cancel any time?"}</T></summary><p><T>{"Yes. Cancel from Settings → Plan & billing. You keep Premium until the end of the period you paid for."}</T></p></details>
         <details><summary><T>{"What happens to my trades if I go back to Free?"}</T></summary><p><T>{"Nothing is deleted. Premium panels lock again, and your trades, stats and calendar stay available."}</T></p></details>
-        <details><summary><T>{"How do I pay?"}</T></summary><p><T>{"Checkout is handled by Stripe. PipLedger never sees or stores your card."}</T></p></details>
+        <details><summary><T>{"How do I pay?"}</T></summary><p><T>{"Pay with PayPal, using your PayPal balance or any card through PayPal. PipLedger never sees or stores your card."}</T></p></details>
         <details><summary><T>{"Is this financial advice?"}</T></summary><p><T>{"No. PipLedger is a journal and analytics tool. Trading carries a high risk of loss."}</T></p></details>
       </section>
     </main>
@@ -36,15 +38,19 @@ const BANNERS: Record<string, string> = {
   locked: "That page is part of Premium. Upgrade to unlock it.",
   cancelled: "Checkout was cancelled. You haven't been charged.",
   "billing-not-configured": "Payments aren't set up yet. Add the Stripe keys in your hosting settings.",
+  "paypal-not-configured": "PayPal isn't set up yet. Add PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET and PAYPAL_PRICE in your hosting settings.",
+  "paypal-failed": "PayPal couldn't start the subscription. Please try again in a minute.",
 };
 
 async function Plans({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await io();
   const params = await searchParams;
-  const [user, price] = await Promise.all([getUser(), premiumPrice()]);
+  const [user, stripePrice] = await Promise.all([getUser(), premiumPrice()]);
+  const paypal = paypalConfigured();
+  const price = stripePrice ?? paypalPrice();
   const premium = user ? isPremium(user) : false;
   const banner =
-    params.locked ? BANNERS.locked : params.checkout === "cancelled" ? BANNERS.cancelled : params.error === "billing-not-configured" ? BANNERS["billing-not-configured"] : null;
+    params.locked ? BANNERS.locked : params.checkout === "cancelled" ? BANNERS.cancelled : typeof params.error === "string" && BANNERS[params.error] ? BANNERS[params.error] : null;
 
   const signIn = (label: string, primary = false) => (
     <a href="/api/auth/google?next=/pricing" className={`pl-btn pl-btn-block ${primary ? "pl-btn-primary" : ""}`}>{<T>{label}</T>}</a>
@@ -56,12 +62,19 @@ async function Plans({ searchParams }: { searchParams: Promise<Record<string, st
     premiumCta = (
       <form action={openBillingPortal}><button type="submit" className="pl-btn pl-btn-block"><T>{"Manage billing"}</T></button></form>
     );
+  else if (premium && user.paypalSubscriptionId)
+    premiumCta = <a href="/settings" className="pl-btn pl-btn-block"><T>{"Manage subscription"}</T></a>;
   else if (premium) premiumCta = <span className="pl-btn pl-btn-block is-static">{isAdmin(user.email) ? <T>{"Included (owner)"}</T> : <T>{"Active"}</T>}</span>;
   else
     premiumCta = (
-      <form action={startCheckout}>
-        <button type="submit" className="pl-btn pl-btn-primary pl-btn-block" disabled={!stripeConfigured()}><T>{"Upgrade to Premium"}</T></button>
-      </form>
+      <div className="pl-pay-options">
+        {paypal && <PaypalButton />}
+        {(stripeConfigured() || !paypal) && (
+          <form action={startCheckout}>
+            <button type="submit" className={`pl-btn pl-btn-block ${paypal ? "" : "pl-btn-primary"}`} disabled={!stripeConfigured()}><T>{paypal ? "Pay with card" : "Upgrade to Premium"}</T></button>
+          </form>
+        )}
+      </div>
     );
 
   return (
@@ -76,3 +89,4 @@ async function Plans({ searchParams }: { searchParams: Promise<Record<string, st
     </>
   );
 }
+

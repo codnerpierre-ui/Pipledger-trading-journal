@@ -1516,5 +1516,18 @@
  "{0} contract = {1} per point": "{0} contrato = {1} por punto",
  "Use a symbol like EURUSD, XAUUSD, USOIL, NAS100 or BTCUSD": "Usa un símbolo como EURUSD, XAUUSD, USOIL, NAS100 o BTCUSD",
  "Leave blank to calculate. Needed for crosses (EURGBP), non-USD indices (GER40) and symbols we don't know.": "Déjalo vacío para calcularlo. Necesario para cruces (EURGBP), índices no en USD (GER40) y símbolos que no conocemos.",
- "Platinum": "Platino"
+ "Platinum": "Platino",
+ "Pay with PayPal, using your PayPal balance or any card through PayPal. PipLedger never sees or stores your card.": "Paga con PayPal, con tu saldo de PayPal o cualquier tarjeta a través de PayPal. PipLedger nunca ve ni guarda tu tarjeta.",
+ "Yes. Cancel from Settings → Plan & billing. You keep Premium until the end of the period you paid for.": "Sí. Cancela desde Ajustes → Plan y facturación. Mantienes Premium hasta el final del periodo que pagaste.",
+ "PayPal isn't set up yet. Add PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET and PAYPAL_PRICE in your hosting settings.": "PayPal aún no está configurado. Añade PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET y PAYPAL_PRICE en los ajustes del hosting.",
+ "PayPal couldn't start the subscription. Please try again in a minute.": "PayPal no pudo iniciar la suscripción. Inténtalo de nuevo en un minuto.",
+ "Manage subscription": "Gestionar suscripción",
+ "Pay with card": "Pagar con tarjeta",
+ "Subscribe with": "Suscribirse con",
+ "Paid with PayPal. Receipts and the payment method are in your PayPal account.": "Pagado con PayPal. Los recibos y el método de pago están en tu cuenta de PayPal.",
+ "Cancel subscription": "Cancelar suscripción",
+ "You won't be charged again. Premium stays on until the date above.": "No se te cobrará de nuevo. Premium sigue activo hasta la fecha de arriba.",
+ "Yes, cancel Premium": "Sí, cancelar Premium",
+ "Subscription cancelled. You keep Premium until the end of the month you paid for.": "Suscripción cancelada. Mantienes Premium hasta el final del mes que pagaste.",
+ "PayPal couldn't cancel right now. Try again, or cancel in PayPal → Settings → Payments → Automatic payments.": "PayPal no pudo cancelar ahora. Inténtalo de nuevo o cancela en PayPal → Configuración → Pagos → Pagos automáticos."
 }

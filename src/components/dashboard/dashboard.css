@@ -2210,3 +2210,22 @@ html:not(.light) .pl-imp-warn { color: #fcd34d; }
   .pl-rv-trades li { grid-template-columns: auto auto minmax(0, 1fr) auto; }
   .pl-rv-trades li .pl-link { display: none; }
 }
+
+/* PayPal checkout */
+.pl-pay-options { display: grid; gap: 8px; }
+.pl-btn-paypal {
+  justify-content: center;
+  gap: 6px;
+  border-color: #f2ba36;
+  background: #ffc439;
+  color: #111827;
+  font-weight: 600;
+}
+.pl-btn-paypal:hover { background: #f2ba36; border-color: #e0a91f; color: #111827; }
+.pl-paypal-word { font-size: 17px; font-weight: 800; font-style: italic; letter-spacing: -0.02em; color: #009cde; }
+.pl-paypal-word i { color: #003087; font-style: italic; }
+.pl-cancel-sub summary { cursor: pointer; color: var(--pl-muted); font-size: 13px; list-style: none; }
+.pl-cancel-sub summary::-webkit-details-marker { display: none; }
+.pl-cancel-sub summary:hover { color: var(--pl-red-2); }
+.pl-cancel-sub[open] summary { margin-bottom: 8px; }
+.pl-cancel-sub p { margin: 0 0 10px; font-size: 13px; color: var(--pl-muted); }

@@ -1516,5 +1516,18 @@
  "{0} contract = {1} per point": "{0} contrat = {1} par point",
  "Use a symbol like EURUSD, XAUUSD, USOIL, NAS100 or BTCUSD": "Utilisez un symbole comme EURUSD, XAUUSD, USOIL, NAS100 ou BTCUSD",
  "Leave blank to calculate. Needed for crosses (EURGBP), non-USD indices (GER40) and symbols we don't know.": "Laissez vide pour le calcul automatique. Nécessaire pour les croisés (EURGBP), les indices hors USD (GER40) et les symboles inconnus.",
- "Platinum": "Platine"
+ "Platinum": "Platine",
+ "Pay with PayPal, using your PayPal balance or any card through PayPal. PipLedger never sees or stores your card.": "Payez avec PayPal, avec votre solde PayPal ou n'importe quelle carte via PayPal. PipLedger ne voit ni ne stocke jamais votre carte.",
+ "Yes. Cancel from Settings → Plan & billing. You keep Premium until the end of the period you paid for.": "Oui. Annulez depuis Paramètres → Plan et facturation. Vous gardez Premium jusqu'à la fin de la période payée.",
+ "PayPal isn't set up yet. Add PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET and PAYPAL_PRICE in your hosting settings.": "PayPal n'est pas encore configuré. Ajoutez PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET et PAYPAL_PRICE dans les réglages de l'hébergement.",
+ "PayPal couldn't start the subscription. Please try again in a minute.": "PayPal n'a pas pu démarrer l'abonnement. Réessayez dans une minute.",
+ "Manage subscription": "Gérer l'abonnement",
+ "Pay with card": "Payer par carte",
+ "Subscribe with": "S'abonner avec",
+ "Paid with PayPal. Receipts and the payment method are in your PayPal account.": "Payé avec PayPal. Les reçus et le moyen de paiement sont dans votre compte PayPal.",
+ "Cancel subscription": "Annuler l'abonnement",
+ "You won't be charged again. Premium stays on until the date above.": "Vous ne serez plus débité. Premium reste actif jusqu'à la date ci-dessus.",
+ "Yes, cancel Premium": "Oui, annuler Premium",
+ "Subscription cancelled. You keep Premium until the end of the month you paid for.": "Abonnement annulé. Vous gardez Premium jusqu'à la fin du mois payé.",
+ "PayPal couldn't cancel right now. Try again, or cancel in PayPal → Settings → Payments → Automatic payments.": "PayPal n'a pas pu annuler pour l'instant. Réessayez, ou annulez dans PayPal → Paramètres → Paiements → Paiements automatiques."
 }
