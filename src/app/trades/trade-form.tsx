@@ -1,5 +1,7 @@
 "use client";
 
+import { SYMBOL_SUGGESTIONS } from "@/lib/instruments";
+
 import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 import { PreTradeChecklist } from "@/components/pre-trade-checklist";
@@ -13,13 +15,7 @@ import type { TradeFormState } from "./actions";
 import { instrument, type Instrument } from "@/lib/instruments";
 
 /** Suggestions for the symbol field; anything else can be typed too. */
-const SYMBOL_SUGGESTIONS = [
-  "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD", "EURJPY", "GBPJPY", "EURGBP",
-  "XAUUSD", "XAGUSD", "USOIL", "UKOIL", "NATGAS",
-  "NAS100", "US30", "SPX500", "US2000", "GER40", "UK100", "JP225",
-  "BTCUSD", "ETHUSD", "SOLUSD", "XRPUSD",
-  "ES", "MES", "NQ", "MNQ", "YM", "CL", "GC",
-];
+
 
 /** "1 lot = 1,000 barrels", "1 contract = $20 per point"… for the lot size hint. */
 function lotHint(ins: Instrument): string {

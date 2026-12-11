@@ -31,6 +31,7 @@ const ICONS: Record<string, ReactNode> = {
   backtest: ic(<><circle cx="12" cy="12" r="9" /><path d="M10 8.5v7l5.5-3.5z" /></>),
   settings: ic(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>),
   pricing: ic(<><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" /><circle cx="7.5" cy="7.5" r="1.5" /></>),
+  check: ic(<><rect x="7" y="2" width="10" height="20" rx="3" /><circle cx="12" cy="7" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="12" cy="17" r="1.6" /></>),
   admin: ic(<><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" /><path d="M9 12l2 2 4-4" /></>),
 };
 
@@ -42,6 +43,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { href: "/", label: "Dashboard", desc: "Your P/L, edge and discipline at a glance", icon: "dashboard" },
       { href: "/trades", label: "Trades", desc: "Every trade you logged", icon: "trades" },
       { href: "/trades/new", label: "Log a trade", desc: "Add a new trade to your journal", icon: "add" },
+      { href: "/check", label: "Pre-trade check", desc: "Green, yellow or red light before you enter", icon: "check", premium: true },
       { href: "/trades/import", label: "Import from MT4/MT5", desc: "Upload a MetaTrader statement", icon: "import" },
       { href: "/review", label: "Daily plan & review", desc: "Plan the day, review the day and the week", icon: "review" },
       { href: "/stats", label: "Stats", desc: "Win rate, expectancy, how trades closed", icon: "stats" },
