@@ -58,12 +58,31 @@ function releasesIn(items: SquawkItem[]): TimedRelease[] {
 }
 
 /**
+ * The Forex Factory weeks, kept for 5 minutes: the schedule rarely changes and the
+ * feed limits how often it may be downloaded.
+ */
+let ffCache: { at: number; events: CalEvent[] } | null = null;
+async function forexFactoryEvents(): Promise<CalEvent[]> {
+  if (ffCache && Date.now() - ffCache.at < 5 * 60_000) return ffCache.events.map((e) => ({ ...e }));
+  const weeks = await Promise.allSettled(FF_WEEKS.map((u) => getJson(u)));
+  const events = weeks.flatMap((w) => (w.status === "fulfilled" ? fromForexFactory(w.value) : []));
+  if (events.length > 0) ffCache = { at: Date.now(), events: events.map((e) => ({ ...e })) };
+  else if (ffCache) return ffCache.events.map((e) => ({ ...e })); // keep the last good copy
+  return events;
+}
+
+/**
  * Add actual figures to Forex Factory events: match new FinancialJuice and
  * InvestingLive release headlines (and rate decision headlines), store them,
  * then fill every event that has a stored actual.
  * Returns whether the actuals step worked.
  */
 async function addActuals(events: CalEvent[]): Promise<boolean> {
+  return (await captureInto(events)) !== null;
+}
+
+/** The matching and storing behind addActuals; returns how many new actuals were found, or null on failure. */
+async function captureInto(events: CalEvent[]): Promise<number | null> {
   try {
     const pending = events.filter((e) => !e.actual && Date.parse(e.time) <= Date.now() + 60_000);
     const headlines = await recentHeadlines();
@@ -79,11 +98,28 @@ async function addActuals(events: CalEvent[]): Promise<boolean> {
     const stored = await db.calendarActual.findMany({ where: { eventId: { in: events.map((e) => e.id) } } });
     const byId = new Map(stored.map((s) => [s.eventId, s.actual]));
     for (const e of events) if (!e.actual && byId.has(e.id)) e.actual = byId.get(e.id) ?? null;
-    return true;
+    return found.size;
   } catch (e) {
     console.error("calendar actuals failed", e);
-    return false;
+    return null;
   }
+}
+
+let lastCapture = 0;
+
+/**
+ * Read the latest release headlines and store any new actual figures, without anyone
+ * having the calendar open. The headline feeds only keep the last few hours, so this
+ * runs on a schedule (/api/cron); otherwise a figure released overnight is gone by the
+ * time someone looks. Does nothing if it ran in the last 30 seconds.
+ */
+export async function captureActuals(): Promise<{ ran: boolean; found: number; filled: number }> {
+  if (Date.now() - lastCapture < 30_000) return { ran: false, found: 0, filled: 0 };
+  lastCapture = Date.now();
+  const events = await forexFactoryEvents();
+  const found = await captureInto(events);
+  if (found === null) throw new Error("capture failed");
+  return { ran: true, found, filled: events.filter((e) => e.actual).length };
 }
 
 export interface CalendarFeed {
@@ -123,8 +159,7 @@ export async function loadCalendar(): Promise<CalendarFeed | null> {
   }
 
   if (provider === "forexfactory") {
-    const weeks = await Promise.allSettled(FF_WEEKS.map((u) => getJson(u)));
-    events = weeks.flatMap((w) => (w.status === "fulfilled" ? fromForexFactory(w.value) : []));
+    events = await forexFactoryEvents();
     if (events.length === 0) return null;
   }
   const actuals = provider === "financecalendar" || (await addActuals(events));
