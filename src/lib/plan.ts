@@ -4,6 +4,7 @@ import { grantActive, type Grant } from "./grants";
 export const FREE_ACCOUNT_LIMIT = 1;
 
 export const PREMIUM_FEATURES = [
+  "Pre-trade check: a green, yellow or red light from your record, the news and the market before you enter",
   "Edge proof: strategy grades, setup distribution and edge score",
   "Consistency map, streaks, hour-by-day heatmap and commission tracker",
   "Tilt meter, revenge trades and time between trades",

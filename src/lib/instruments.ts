@@ -113,3 +113,12 @@ export function instrument(raw: string): Instrument {
   }
   return { symbol: s, kind: "other", label: s, pip: 0.01, contract: null, unit: "units", quote: "USD" };
 }
+
+/** Symbols offered in symbol pickers. */
+export const SYMBOL_SUGGESTIONS: readonly string[] = [
+  "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD", "EURJPY", "GBPJPY", "EURGBP",
+  "XAUUSD", "XAGUSD", "USOIL", "UKOIL", "NATGAS",
+  "NAS100", "US30", "SPX500", "US2000", "GER40", "UK100", "JP225",
+  "BTCUSD", "ETHUSD", "SOLUSD", "XRPUSD",
+  "ES", "MES", "NQ", "MNQ", "YM", "CL", "GC",
+];

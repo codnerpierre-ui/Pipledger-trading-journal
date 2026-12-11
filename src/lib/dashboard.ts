@@ -196,7 +196,7 @@ export interface GroupStat {
   share: number; // of all closed trades, 0..1
 }
 
-function group(trades: DashTrade[], keyOf: (t: DashTrade) => string | null): GroupStat[] {
+export function groupStats(trades: DashTrade[], keyOf: (t: DashTrade) => string | null): GroupStat[] {
   const closed = closedByTime(trades);
   const map = new Map<string, DashTrade[]>();
   for (const t of closed) {
@@ -219,9 +219,9 @@ function group(trades: DashTrade[], keyOf: (t: DashTrade) => string | null): Gro
   });
 }
 
-export const byPair = (trades: DashTrade[]) => group(trades, (t) => t.pair).sort((a, b) => b.net - a.net);
+export const byPair = (trades: DashTrade[]) => groupStats(trades, (t) => t.pair).sort((a, b) => b.net - a.net);
 export const bySetup = (trades: DashTrade[]) =>
-  group(trades, (t) => t.setup?.trim() || "No setup").sort((a, b) => b.net - a.net);
+  groupStats(trades, (t) => t.setup?.trim() || "No setup").sort((a, b) => b.net - a.net);
 
 export const SESSIONS = ["London", "New York", "Asia"] as const;
 export type Session = (typeof SESSIONS)[number];
@@ -235,14 +235,14 @@ export function sessionOf(d: Date): Session {
 }
 
 export function bySession(trades: DashTrade[]): GroupStat[] {
-  const rows = group(trades, (t) => sessionOf(new Date(t.openedAt)));
+  const rows = groupStats(trades, (t) => sessionOf(new Date(t.openedAt)));
   return SESSIONS.map(
     (s) => rows.find((r) => r.key === s) ?? { key: s, trades: 0, wins: 0, winRate: 0, net: 0, profitFactor: null, avgR: null, share: 0 },
   );
 }
 
 export function byWeekday(trades: DashTrade[]): GroupStat[] {
-  const rows = group(trades, (t) => WEEKDAYS[weekdayIndex(new Date(t.openedAt))]);
+  const rows = groupStats(trades, (t) => WEEKDAYS[weekdayIndex(new Date(t.openedAt))]);
   return WEEKDAYS.map(
     (d) => rows.find((r) => r.key === d) ?? { key: d, trades: 0, wins: 0, winRate: 0, net: 0, profitFactor: null, avgR: null, share: 0 },
   );
