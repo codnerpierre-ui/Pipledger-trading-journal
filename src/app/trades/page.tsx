@@ -58,7 +58,7 @@ async function TradeTable({ searchParams }: { searchParams: Promise<Record<strin
   const trades = await db.trade.findMany({
     where: { userId: user.id },
     orderBy: orderBy(current.sort, current.dir),
-    include: { screenshots: { select: { id: true, caption: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
+    include: { screenshots: { select: { id: true, caption: true, stage: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] } },
   });
 
   if (trades.length === 0) {

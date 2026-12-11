@@ -133,7 +133,8 @@ model Screenshot {
   width     Int?
   height    Int?
   size      Int // bytes
-  caption   String? // "before", "entry", "after", "htf" or "other"
+  caption   String? // "before", "entry", "exit", "after", "htf" or "other"
+  stage     String   @default("open") // "open" (opening the position) or "close" (closing it)
   position  Int      @default(0) // order within the trade
   createdAt DateTime @default(now())
 
