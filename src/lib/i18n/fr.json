@@ -1633,5 +1633,6 @@
  "{name}: close to the loss limit": "{name} : proche de la limite de perte",
  "{name}: half the loss room used": "{name} : moitié de la marge utilisée",
  "Prop rules guardian: daily loss and max drawdown room, risk per trade, lot size calculator and alerts": "Gardien des règles prop : marge journalière et drawdown max, risque par trade, calculateur de lots et alertes",
- "Prop rules guardian: daily loss room, risk per trade, lot sizes and alerts.": "Gardien des règles prop : marge journalière, risque par trade, lots et alertes."
+ "Prop rules guardian: daily loss room, risk per trade, lot sizes and alerts.": "Gardien des règles prop : marge journalière, risque par trade, lots et alertes.",
+ "News alerts for open trades: a push before high impact releases on your open symbols": "Alertes news pour les trades ouverts : une notification avant les annonces à fort impact sur vos symboles ouverts"
 }
