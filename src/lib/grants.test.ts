@@ -37,3 +37,15 @@ describe("premium grants", () => {
     expect(isPremium({ ...user, grant: { expiresAt: new Date(Date.now() - 1000) } }, "")).toBe(false);
   });
 });
+
+describe("free trial", () => {
+  it("treats the 7-day grant as the trial and everything else as a gift", async () => {
+    const { kindFor, isTrial, TRIAL_DAYS } = await import("./grants");
+    expect(TRIAL_DAYS).toBe(7);
+    expect(kindFor("7d")).toBe("trial");
+    expect(kindFor("30d")).toBe("gift");
+    expect(isTrial({ expiresAt: new Date(), kind: "trial" })).toBe(true);
+    expect(isTrial({ expiresAt: null })).toBe(false);
+    expect(isTrial(null)).toBe(false);
+  });
+});

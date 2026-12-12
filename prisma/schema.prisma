@@ -208,6 +208,7 @@ model PremiumGrant {
   id        String    @id @default(cuid())
   email     String    @unique // lowercased
   expiresAt DateTime? // null = no end date
+  kind      String    @default("gift") // "gift" (owner's present) or "trial" (7-day free trial)
   note      String?
   grantedBy String // owner's email
   createdAt DateTime  @default(now())

@@ -6,7 +6,7 @@ import { T } from "@/components/prefs";
 import { db } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
 import { isAdmin, isPremium } from "@/lib/plan";
-import { daysLeft, grantActive } from "@/lib/grants";
+import { daysLeft, grantActive, isTrial } from "@/lib/grants";
 import { extendGrant, revokeGrant } from "./actions";
 import { GrantForm } from "./grant-form";
 import "@/components/dashboard/dashboard.css";
@@ -60,7 +60,8 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Record<str
   const planOf = (u: (typeof users)[number]) => {
     if (isAdmin(u.email)) return { label: "Owner", cls: "is-owner" };
     if (isPremium(u)) return { label: "Paid", cls: "is-paid" };
-    if (grantActive(byEmail.get(u.email.toLowerCase()), now)) return { label: "Gift", cls: "is-gift" };
+    const g = byEmail.get(u.email.toLowerCase());
+    if (grantActive(g, now)) return isTrial(g) ? { label: "Trial", cls: "is-trial" } : { label: "Gift", cls: "is-gift" };
     return { label: "Free", cls: "is-free" };
   };
 
@@ -93,7 +94,7 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Record<str
                   return (
                     <tr key={g.id} className={on ? "" : "is-expired"}>
                       <td>
-                        <b>{g.email}</b>
+                        <b>{g.email}</b> {isTrial(g) && <span className="pl-admin-badge is-trial"><T>Trial</T></span>}
                         <small>{signedUp.has(g.email) ? <T>Signed up</T> : <T>Hasn't signed in yet</T>}</small>
                       </td>
                       <td>

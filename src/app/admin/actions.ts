@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireOwner } from "@/lib/auth";
-import { GRANT_DURATIONS, grantEnd, isEmail, normalizeEmail } from "@/lib/grants";
+import { GRANT_DURATIONS, grantEnd, isEmail, kindFor, normalizeEmail } from "@/lib/grants";
 
 export interface GrantFormState {
   ok?: boolean;
@@ -25,8 +25,8 @@ export async function grantPremium(prev: GrantFormState, fd: FormData): Promise<
   if (expiresAt === undefined) return { error: "Pick how long.", attempt };
   await db.premiumGrant.upsert({
     where: { email },
-    create: { email, expiresAt, note, grantedBy: owner.email },
-    update: { expiresAt, grantedBy: owner.email, ...(note ? { note } : {}) },
+    create: { email, expiresAt, kind: kindFor(duration), note, grantedBy: owner.email },
+    update: { expiresAt, kind: kindFor(duration), grantedBy: owner.email, ...(note ? { note } : {}) },
   });
   revalidatePath("/admin");
   const label = GRANT_DURATIONS.find((d) => d.id === duration)?.label ?? duration;
@@ -38,7 +38,7 @@ export async function extendGrant(email: string): Promise<void> {
   await requireOwner();
   const current = await db.premiumGrant.findUnique({ where: { email }, select: { expiresAt: true } });
   if (!current) return;
-  await db.premiumGrant.update({ where: { email }, data: { expiresAt: current.expiresAt === null ? null : grantEnd("30d", new Date(), current) } });
+  await db.premiumGrant.update({ where: { email }, data: { kind: "gift", expiresAt: current.expiresAt === null ? null : grantEnd("30d", new Date(), current) } });
   revalidatePath("/admin");
 }
 

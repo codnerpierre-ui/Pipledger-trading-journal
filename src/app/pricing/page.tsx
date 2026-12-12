@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { io } from "next/cache";
 import { getUser } from "@/lib/auth";
 import { isAdmin, isPremium } from "@/lib/plan";
+import { TRIAL_DAYS, daysLeft, grantActive, isTrial } from "@/lib/grants";
 import { premiumPrice, stripeConfigured } from "@/lib/stripe";
 import { PricingCards } from "@/components/pricing-cards";
 import { paypalConfigured, paypalPrice } from "@/lib/paypal";
@@ -25,6 +26,7 @@ export default function PricingPage({ searchParams }: PageProps<"/pricing">) {
         <Plans searchParams={searchParams} />
       </Suspense>
       <section className="pl-faq">
+        <details><summary><T>{"How does the free trial work?"}</T></summary><p><T>{"Every new account gets 7 days of Premium, no card needed. When the trial ends you're on the Free plan automatically and nothing is deleted. Subscribe any time to keep Premium."}</T></p></details>
         <details><summary><T>{"Can I cancel any time?"}</T></summary><p><T>{"Yes. Cancel from Settings → Plan & billing. You keep Premium until the end of the period you paid for."}</T></p></details>
         <details><summary><T>{"What happens to my trades if I go back to Free?"}</T></summary><p><T>{"Nothing is deleted. Premium panels lock again, and your trades, stats and calendar stay available."}</T></p></details>
         <details><summary><T>{"How do I pay?"}</T></summary><p><T>{"Pay with PayPal, using your PayPal balance or any card through PayPal. PipLedger never sees or stores your card."}</T></p></details>
@@ -52,19 +54,23 @@ async function Plans({ searchParams }: { searchParams: Promise<Record<string, st
   const banner =
     params.locked ? BANNERS.locked : params.checkout === "cancelled" ? BANNERS.cancelled : typeof params.error === "string" && BANNERS[params.error] ? BANNERS[params.error] : null;
 
+  // On the free trial and not paying yet: still offer to buy, and say how long is left.
+  const onTrial = !!user && isTrial(user.grant) && grantActive(user.grant) && !user.stripeSubscriptionId && !user.paypalSubscriptionId;
+  const trialLeft = onTrial && user?.grant ? daysLeft(user.grant) : null;
+
   const signIn = (label: string, primary = false) => (
     <a href="/api/auth/google?next=/pricing" className={`pl-btn pl-btn-block ${primary ? "pl-btn-primary" : ""}`}>{<T>{label}</T>}</a>
   );
 
   let premiumCta;
-  if (!user) premiumCta = signIn("Sign in to upgrade", true);
+  if (!user) premiumCta = signIn(`Start your ${TRIAL_DAYS}-day free trial`, true);
   else if (premium && user.stripeCustomerId)
     premiumCta = (
       <form action={openBillingPortal}><button type="submit" className="pl-btn pl-btn-block"><T>{"Manage billing"}</T></button></form>
     );
   else if (premium && user.paypalSubscriptionId)
     premiumCta = <a href="/settings" className="pl-btn pl-btn-block"><T>{"Manage subscription"}</T></a>;
-  else if (premium) premiumCta = <span className="pl-btn pl-btn-block is-static">{isAdmin(user.email) ? <T>{"Included (owner)"}</T> : <T>{"Active"}</T>}</span>;
+  else if (premium && !onTrial) premiumCta = <span className="pl-btn pl-btn-block is-static">{isAdmin(user.email) ? <T>{"Included (owner)"}</T> : <T>{"Active"}</T>}</span>;
   else
     premiumCta = (
       <div className="pl-pay-options">
@@ -80,10 +86,17 @@ async function Plans({ searchParams }: { searchParams: Promise<Record<string, st
   return (
     <>
       {banner && <div className={`pl-banner ${params.locked ? "is-cta" : ""}`}>{banner}</div>}
+      {onTrial && (
+        <div className="pl-banner is-cta">
+          <T>{`You're on the free trial: ${trialLeft} days of Premium left.`}</T>{" "}
+          <T>{"Subscribe below to keep every panel when it ends. Otherwise your account moves to Free, and nothing is deleted."}</T>
+        </div>
+      )}
       <PricingCards
         price={price}
-        current={user ? (premium ? "premium" : "free") : undefined}
-        freeCta={user ? <span className="pl-btn pl-btn-block is-static">{premium ? <T>{"Included"}</T> : <T>{"Your plan"}</T>}</span> : signIn("Start free")}
+        trial={!user || onTrial ? `${TRIAL_DAYS} days free for new accounts · no card needed` : undefined}
+        current={user ? (onTrial ? "trial" : premium ? "premium" : "free") : undefined}
+        freeCta={user ? <span className="pl-btn pl-btn-block is-static">{onTrial ? <T>{"After your trial"}</T> : premium ? <T>{"Included"}</T> : <T>{"Your plan"}</T>}</span> : signIn("Start free")}
         premiumCta={premiumCta}
       />
     </>

@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { syncSubscription } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { isAdmin, isPremium } from "@/lib/plan";
-import { grantActive } from "@/lib/grants";
+import { daysLeft, grantActive, isTrial } from "@/lib/grants";
 import { cancelPaypal, openBillingPortal, startCheckout } from "../pricing/actions";
 import { syncPaypal } from "@/lib/paypal-billing";
 import { paypalConfigured } from "@/lib/paypal";
@@ -55,6 +55,7 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
   }
   const premium = isPremium(user);
   const gifted = premium && !user.stripeSubscriptionId && !user.paypalSubscriptionId && !isAdmin(user.email) && grantActive(user.grant);
+  const trial = gifted && isTrial(user.grant);
   const [trades, accounts] = await Promise.all([
     db.trade.count({ where: { userId: user.id } }),
     db.account.count({ where: { userId: user.id } }),
@@ -97,17 +98,23 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
           <div className="pl-card-head"><div className="pl-card-title"><T>{"Plan & billing"}</T></div></div>
           {premium ? (
             <>
-              <p className="pl-plan-status"><b className="pl-up"><T>{"Premium"}</T></b>{isAdmin(user.email) && !user.stripeSubscriptionId && !user.paypalSubscriptionId ? <T>{" · included for the owner"}</T> : gifted ? <T>{" · gifted by PipLedger"}</T> : ""}</p>
+              <p className="pl-plan-status"><b className="pl-up"><T>{"Premium"}</T></b>{isAdmin(user.email) && !user.stripeSubscriptionId && !user.paypalSubscriptionId ? <T>{" · included for the owner"}</T> : trial ? <T>{" · free trial"}</T> : gifted ? <T>{" · gifted by PipLedger"}</T> : ""}</p>
               {gifted ? (
                 <dl className="pl-kv">
-                  <div><dt><T>{"Status"}</T></dt><dd><T>{"Gift"}</T></dd></div>
-                  <div><dt><T>{"Ends on"}</T></dt><dd>{user.grant?.expiresAt ? date(user.grant.expiresAt) : <T>{"No end date"}</T>}</dd></div>
+                  <div><dt><T>{"Status"}</T></dt><dd>{trial ? <T>{"Free trial"}</T> : <T>{"Gift"}</T>}</dd></div>
+                  <div><dt><T>{"Ends on"}</T></dt><dd>{user.grant?.expiresAt ? <>{date(user.grant.expiresAt)}{trial && user.grant ? <T>{` (${daysLeft(user.grant)} days left)`}</T> : null}</> : <T>{"No end date"}</T>}</dd></div>
                 </dl>
               ) : (
                 <dl className="pl-kv">
                   <div><dt><T>{"Status"}</T></dt><dd>{user.subscriptionStatus ?? <T>{"active"}</T>}</dd></div>
                   <div><dt>{user.cancelAtPeriodEnd ? <T>{"Ends on"}</T> : <T>{"Renews on"}</T>}</dt><dd>{date(user.currentPeriodEnd)}</dd></div>
                 </dl>
+              )}
+              {trial && (
+                <div className="pl-form-foot">
+                  <a href="/pricing" className="pl-btn pl-btn-primary"><T>{"Keep Premium"}</T></a>
+                  <span className="pl-field-hint"><T>{"When the trial ends your account moves to Free. Nothing is deleted."}</T></span>
+                </div>
               )}
               {user.stripeCustomerId && (
                 <form action={openBillingPortal} className="pl-form-foot">

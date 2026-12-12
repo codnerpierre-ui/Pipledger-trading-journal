@@ -20,11 +20,13 @@ const Check = () => (
 );
 
 /** Free vs Premium. The buttons are passed in so each page decides what they do. */
-export function PricingCards({ price, freeCta, premiumCta, current }: {
+export function PricingCards({ price, freeCta, premiumCta, current, trial }: {
   price: PriceInfo | null;
   freeCta: ReactNode;
   premiumCta: ReactNode;
-  current?: "free" | "premium";
+  current?: "free" | "premium" | "trial";
+  /** A line under Premium's price about the free trial. */
+  trial?: string;
 }) {
   const p = formatPrice(price);
   return (
@@ -46,9 +48,10 @@ export function PricingCards({ price, freeCta, premiumCta, current }: {
       <div className="pl-plan is-premium">
         <div className="pl-plan-head">
           <span className="pl-plan-name"><T>{"Premium"}</T></span>
-          {current === "premium" ? <span className="pl-plan-current"><T>{"Current plan"}</T></span> : <span className="pl-gate-badge"><T>{"MOST POPULAR"}</T></span>}
+          {current === "premium" ? <span className="pl-plan-current"><T>{"Current plan"}</T></span> : current === "trial" ? <span className="pl-plan-current"><T>{"Free trial"}</T></span> : <span className="pl-gate-badge"><T>{"MOST POPULAR"}</T></span>}
         </div>
         <div className="pl-plan-price">{p.amount}<span>{p.per}</span></div>
+        {trial && <div className="pl-plan-trial"><T>{trial}</T></div>}
         <p className="pl-plan-sub"><T>{"Everything in Free, plus the tools that prove and protect your edge."}</T></p>
         <ul>
           {PREMIUM_FEATURES.map((f) => (
