@@ -1,7 +1,26 @@
-// PipLedger service worker: price alerts and notices (prop rules, news on open trades).
-// Pushes arrive empty; the details come from the server.
-self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+// PipLedger service worker: makes the site installable as an app, shows a friendly page
+// when the phone is offline, and delivers price alerts and notices (prop rules, news on
+// open trades). Pushes arrive empty; the details come from the server.
+const OFFLINE = "/offline.html";
+const CACHE = "pl-offline-v1";
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(CACHE).then((c) => c.add(OFFLINE)).catch(() => {}));
+  self.skipWaiting();
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k);
+    await self.clients.claim();
+  })());
+});
+
+// Pages always come from the network (journal data must be live); only when there is
+// no connection at all does the app show the offline page instead of the browser's error.
+self.addEventListener("fetch", (event) => {
+  if (event.request.mode !== "navigate") return;
+  event.respondWith(fetch(event.request).catch(async () => (await caches.match(OFFLINE)) || Response.error()));
+});
 
 self.addEventListener("push", (event) => {
   event.waitUntil((async () => {

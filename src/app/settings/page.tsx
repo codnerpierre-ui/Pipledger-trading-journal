@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { InstallCard } from "@/components/install-app";
 import { PrefsPanel, T } from "@/components/prefs";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -147,6 +148,7 @@ async function SettingsContent({ searchParams }: { searchParams: Promise<Record<
             </>
           )}
         </section>
+        <InstallCard />
       </div>
 
       <section className="pl-card pl-settings-wide">
