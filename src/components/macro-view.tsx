@@ -6,6 +6,7 @@ import { AREAS, INDICATORS, MACRO_CCYS, isStale, periodLabel, snapshot, type Ind
 import { CURRENCY_FLAGS } from "@/lib/market";
 import { niceTicks } from "./dashboard/charts";
 import { Card, Empty, useSize } from "./dashboard/ui";
+import { HedgeFundChart, HedgeFundTable, useFunds } from "./hedge-funds";
 import "./dashboard/dashboard.css";
 import { T, useT } from "./prefs";
 
@@ -139,6 +140,8 @@ export function MacroView({ favorites }: { favorites: string[] }) {
   const first = (MACRO_CCYS.find((c) => favorites.includes(c)) ?? "USD") as MacroCcy;
   const [ccy, setCcy] = useState<MacroCcy>(first);
   const [sel, setSel] = useState<IndicatorKey>("cpi");
+  const funds = useFunds();
+  const fundRow = funds.state === "ready" ? funds.rows.find((r) => r.key === ccy) : undefined;
 
   useEffect(() => {
     let alive = true;
@@ -202,6 +205,8 @@ export function MacroView({ favorites }: { favorites: string[] }) {
           </table>
         </div>
       </Card>
+
+      <HedgeFundTable load={funds} selected={ccy} onSelect={(k) => (MACRO_CCYS as readonly string[]).includes(k) && setCcy(k as MacroCcy)} />
 
       <div className="pl-chips pl-macro-ccys" role="tablist" aria-label={__t("Currency")}>
         {MACRO_CCYS.map((c) => (
@@ -279,6 +284,12 @@ export function MacroView({ favorites }: { favorites: string[] }) {
           )}
         </Card>
       </div>
+
+      {fundRow && (
+        <Card title={__t(`Hedge funds · ${ccy}`)} info={__t("Weekly net positions over the past year from the CFTC Commitments of Traders report: hedge funds (Leveraged Funds) as bars and asset managers (pension and mutual funds) as the line. Funds tend to ride trends; extremes warn of crowded trades.")}>
+          <HedgeFundChart key={ccy} row={fundRow} />
+        </Card>
+      )}
 
       <p className="pl-news-foot">
         <T>{"Sources:"}</T>{" "}<a href="https://data.bis.org" target="_blank" rel="noopener noreferrer"><T>{"BIS"}</T></a> <T>{"(policy rates, consumer prices),"}</T>{" "}
