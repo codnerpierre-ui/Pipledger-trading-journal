@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { T } from "@/components/prefs";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
+import { isPremium } from "@/lib/plan";
 import { cleanDrawings } from "@/lib/drawings";
 import { isTimeframe } from "@/lib/backtest";
 import { chartInstrument, pickTimeframe, type JournalTradeLite } from "@/lib/live-chart";
@@ -47,5 +48,5 @@ async function ChartLoader({ searchParams }: { searchParams: Promise<Record<stri
     : "H1";
 
   const saved = await db.chartDrawing.findUnique({ where: { userId_symbol: { userId: user.id, symbol: inst.id } }, select: { drawings: true } });
-  return <LiveChartView trades={trades} initialSymbol={inst.id} initialTf={tf} focusId={focus?.id ?? null} initialDrawings={cleanDrawings(saved?.drawings ?? []) ?? []} />;
+  return <LiveChartView trades={trades} initialSymbol={inst.id} initialTf={tf} focusId={focus?.id ?? null} initialDrawings={cleanDrawings(saved?.drawings ?? []) ?? []} premium={isPremium(user)} />;
 }

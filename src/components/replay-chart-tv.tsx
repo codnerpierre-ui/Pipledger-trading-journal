@@ -18,6 +18,7 @@ import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, r
 import { useSize } from "./dashboard/ui";
 import { useT, useTheme } from "./prefs";
 import { STUDIES_KEY, STUDY_COLORS, STYLES, ic, newId, when, type HandleId, type Level, type PlannedOrder, type Tool } from "./replay-chart";
+import type { ChartEvent } from "@/lib/pair-macro";
 
 type Drag =
   | { kind: "draft"; x0: number; y0: number }
@@ -136,7 +137,7 @@ function tickLabel(t: number, type: number, tf: BtTimeframe, timeZone: string) {
   return f({ hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
-export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone = "UTC", riskAmount }: {
+export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone = "UTC", riskAmount, events }: {
   candles: Candle[];
   ci: number;
   trades: BtTrade[];
@@ -153,6 +154,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   timeZone?: string;
   /** $ the session risks per trade, for the position tools' amounts. */
   riskAmount?: number;
+  /** Economic events to mark on the time axis (live chart). */
+  events?: ChartEvent[];
 }) {
   const tr = useT();
   const mode = useTheme();
@@ -177,6 +180,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const [locked, setLocked] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [evSel, setEvSel] = useState<string | null>(null);
   const [look, setLookState] = useState<Look>(DEFAULT_LOOK);
   useEffect(() => {
     try {
@@ -504,7 +508,15 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const w = pane.w;
   const h = pane.h;
   const OFF = -10_000;
-  const x = (pos: number) => (chart ? chart.timeScale().logicalToCoordinate(pos as never) ?? OFF : OFF);
+  // The chart maps whole bar indexes only; positions between bars (a trade or event time) are interpolated.
+  const xAt = (i: number) => (chart ? chart.timeScale().logicalToCoordinate(i as never) ?? OFF : OFF);
+  const x = (pos: number) => {
+    const i = Math.floor(pos);
+    if (pos === i) return xAt(i);
+    const a = xAt(i);
+    const b = xAt(i + 1);
+    return a === OFF || b === OFF ? OFF : a + (b - a) * (pos - i);
+  };
   const y = (v: number) => (main ? main.priceToCoordinate(v) ?? OFF : OFF);
   const posAt = (X: number) => (chart ? (chart.timeScale().coordinateToLogical(X) as number | null) ?? 0 : 0);
   const priceAt = (Y: number) => (main ? (main.coordinateToPrice(Y) as number | null) ?? live.c : live.c);
@@ -706,6 +718,21 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const r = chart?.timeScale().getVisibleLogicalRange();
     return r ? r.to < ci - 1 : false;
   })();
+
+  // Economic events on the time axis: a line and a currency badge; several at one time stack up.
+  const evMarks = (() => {
+    if (!events?.length || !w) return [];
+    const out: { e: ChartEvent; X: number; stack: number }[] = [];
+    for (const e of events) {
+      const X = x(barPos(times, e.t, step));
+      if (X < 4 || X > w - 4) continue;
+      // Badges sit on the bottom edge, lifted above the zoom buttons at the right.
+      const stack = out.filter((o) => Math.abs(o.X - X) < 30).length + (X > w - 170 ? 2.5 : 0);
+      if (stack < 5) out.push({ e, X, stack });
+    }
+    return out;
+  })();
+  const evOpen = evMarks.find((m) => m.e.id === evSel);
 
   /* ── Drawings ─────────────────────────────────────────────────────── */
 
@@ -1152,6 +1179,14 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
                 <text x={x(startPos) - slot / 2 + 4} y={14} className="pl-bt-starttext">{tr("START")}</text>
               </g>
             )}
+            {evMarks.map((m) => (
+              <g key={m.e.id} className={`pl-tvc-ev is-${m.e.impact} ${evSel === m.e.id ? "is-on" : ""}`} onClick={() => setEvSel((s) => (s === m.e.id ? null : m.e.id))}>
+                <line x1={m.X} x2={m.X} y1={0} y2={h - 22 - m.stack * 18} className="pl-tvc-evline" />
+                <rect x={m.X - 15} y={h - 20 - m.stack * 18} width={30} height={15} rx={4} className="pl-tvc-evbox" />
+                <text x={m.X} y={h - 9 - m.stack * 18} textAnchor="middle" className="pl-tvc-evtext">{m.e.currency}</text>
+                <title>{`${m.e.currency} · ${m.e.title}`}</title>
+              </g>
+            ))}
             {trades.filter((t) => t.exit != null && t.closeT! <= live.t).map((t) => {
               const xa = x(barPos(times, t.openT, step));
               const xb = x(barPos(times, t.closeT!, step));
@@ -1176,6 +1211,18 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             {!hidden && drawings.map((d) => renderDrawing(d))}
             {draft && renderDrawing(draft, true)}
           </svg>
+        )}
+        {evOpen && (
+          <div className="pl-tvc-evtip" style={{ left: Math.min(Math.max(8, evOpen.X - 120), Math.max(8, w - 248)), bottom: Math.max(8, (fill ? size.height : height) - h + 30 + evOpen.stack * 18) }}>
+            <button type="button" className="pl-tvc-evclose" onClick={() => setEvSel(null)} aria-label={tr("Close")}>×</button>
+            <b><span className={`pl-impact is-${evOpen.e.impact}`} aria-hidden /> {evOpen.e.currency} · {tr(evOpen.e.title)}</b>
+            <em>{when(evOpen.e.t, "M15", true, timeZone)}{evOpen.e.t > Math.floor(Date.now() / 1000) ? ` · ${tr("upcoming")}` : ""}</em>
+            <span>
+              {evOpen.e.actual != null && <>{tr("Actual")} <i>{evOpen.e.actual}</i> </>}
+              {evOpen.e.forecast != null && <>{tr("Forecast")} <i>{evOpen.e.forecast}</i> </>}
+              {evOpen.e.previous != null && <>{tr("Previous")} <i>{evOpen.e.previous}</i></>}
+            </span>
+          </div>
         )}
         {tool !== "cursor" && (
           <div className="pl-rc-hint">
