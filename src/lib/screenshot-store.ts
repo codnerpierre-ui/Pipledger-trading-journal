@@ -40,7 +40,7 @@ export async function syncTradeScreenshots(userId: string, tradeId: string, raw:
  * Move screenshots still kept in the database into the bucket, a few per run,
  * so the database shrinks. Does nothing until object storage is set up.
  */
-export async function moveScreenshotsToStore(batch = 20): Promise<{ moved: number; left: number } | { skipped: string }> {
+export async function moveScreenshotsToStore(batch = 20): Promise<{ moved: number; left: number; error?: string } | { skipped: string }> {
   if (!storeEnabled()) return { skipped: "no storage" };
   const rows = await db.screenshot.findMany({
     where: { key: null, data: { not: null } },
@@ -49,6 +49,7 @@ export async function moveScreenshotsToStore(batch = 20): Promise<{ moved: numbe
     orderBy: { createdAt: "asc" },
   });
   let moved = 0;
+  let error: string | undefined;
   for (const r of rows) {
     if (!r.data) continue;
     const key = newScreenshotKey(r.userId, r.mime);
@@ -56,6 +57,7 @@ export async function moveScreenshotsToStore(batch = 20): Promise<{ moved: numbe
       await putObject(key, new Uint8Array(r.data), r.mime);
     } catch (e) {
       console.error(e);
+      error = (e as Error).message.slice(0, 160);
       break;
     }
     const { count } = await db.screenshot.updateMany({ where: { id: r.id, key: null }, data: { key, data: null } });
@@ -63,5 +65,5 @@ export async function moveScreenshotsToStore(batch = 20): Promise<{ moved: numbe
     else await deleteObjects([key]);
   }
   const left = await db.screenshot.count({ where: { key: null, data: { not: null } } });
-  return { moved, left };
+  return error ? { moved, left, error } : { moved, left };
 }

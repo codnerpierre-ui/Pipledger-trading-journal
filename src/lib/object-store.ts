@@ -108,7 +108,13 @@ export async function putObject(key: string, bytes: Uint8Array, mime: string): P
     body: Buffer.from(bytes),
     headers: { "Content-Type": mime, "Cache-Control": "private, max-age=31536000, immutable" },
   });
-  if (!res.ok) throw new Error(`Storage upload failed (${res.status}).`);
+  if (!res.ok) {
+    // The bucket's error code (e.g. SignatureDoesNotMatch, NoSuchBucket, InvalidAccessKeyId)
+    // says what is wrong with the settings; it never contains the keys.
+    const body = await res.text().catch(() => "");
+    const code = /<Code>([^<]{1,80})<\/Code>/.exec(body)?.[1];
+    throw new Error(`Storage upload failed (${res.status}${code ? ` ${code}` : ""}).`);
+  }
 }
 
 /**
