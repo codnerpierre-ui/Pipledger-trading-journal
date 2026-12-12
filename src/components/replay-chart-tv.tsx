@@ -251,6 +251,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
 
   const [seriesVersion, setSeriesVersion] = useState(0);
   const dataLen = useRef(-1);
+  const dataFirst = useRef<number | null>(null);
 
   const dark = mode !== "light";
   const colors = useMemo(() => ({
@@ -402,14 +403,17 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     return () => cancelAnimationFrame(id);
   }, [seriesVersion, paneH, height]);
 
-  // Data: a new bar is added with update() (TradingView keeps the right edge pinned); anything else resets.
+  // Data: a new bar, or the live bar ticking (same bars, same start), goes through update() so the
+  // view stays where the trader left it; anything else resets.
   useEffect(() => {
     const main = mainRef.current;
     if (!main || display.length === 0) return;
     const asBar = (k: Candle) => (style === "line" ? { time: utc(k.t), value: k.c } : { time: utc(k.t), open: k.o, high: k.h, low: k.l, close: k.c });
-    if (dataLen.current >= 0 && display.length === dataLen.current + 1) main.update(asBar(display[display.length - 1]) as never);
+    const sameStart = dataFirst.current === display[0].t;
+    if (dataLen.current >= 0 && sameStart && (display.length === dataLen.current + 1 || display.length === dataLen.current)) main.update(asBar(display[display.length - 1]) as never);
     else main.setData(display.map(asBar) as never);
     dataLen.current = display.length;
+    dataFirst.current = display[0].t;
     const s = studyRefs.current;
     for (const key of ["ema1", "ema2", "sma", "bbUp", "bbLo", "bbMid", "rsi", "macd", "signal", "stochK", "stochD", "atr"]) {
       if (s[key]) s[key].setData(lineData(shownTimes, ind[key]) as never);
