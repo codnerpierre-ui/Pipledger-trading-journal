@@ -257,6 +257,41 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   const [drawings, setDrawings] = useState<Drawing[]>(session.drawings ?? []);
   const [save, setSave] = useState<SaveState>("saved");
   const [full, setFull] = useState(false);
+  // Replay buttons float over the chart and can be dragged anywhere on it (position kept on this device).
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const ctlRef = useRef<HTMLDivElement | null>(null);
+  const [floatCtl, setFloatCtl] = useState(true);
+  const [ctlPos, setCtlPos] = useState({ x: 0.03, y: 0.8 });
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem("pl-bt-controls");
+      if (!raw) return;
+      const v = JSON.parse(raw) as { float?: boolean; x?: number; y?: number };
+      const id = setTimeout(() => {
+        if (typeof v.float === "boolean") setFloatCtl(v.float);
+        if (typeof v.x === "number" && typeof v.y === "number") setCtlPos({ x: Math.min(1, Math.max(0, v.x)), y: Math.min(1, Math.max(0, v.y)) });
+      }, 0);
+      return () => clearTimeout(id);
+    } catch {}
+  }, []);
+  const saveCtl = (next: { float?: boolean; x?: number; y?: number }) => {
+    try {
+      const cur = JSON.parse(window.localStorage.getItem("pl-bt-controls") ?? "{}");
+      window.localStorage.setItem("pl-bt-controls", JSON.stringify({ ...cur, ...next }));
+    } catch {}
+  };
+  const ctlDrag = useRef<{ dx: number; dy: number } | null>(null);
+  const placeCtl = (clientX: number, clientY: number) => {
+    const card = cardRef.current?.getBoundingClientRect();
+    const box = ctlRef.current?.getBoundingClientRect();
+    const d = ctlDrag.current;
+    if (!card || !box || !d) return null;
+    const maxX = Math.max(1, card.width - box.width);
+    const maxY = Math.max(1, card.height - box.height);
+    const nx = Math.min(maxX, Math.max(0, clientX - card.left - d.dx));
+    const ny = Math.min(maxY, Math.max(0, clientY - card.top - d.dy));
+    return { x: nx / maxX, y: ny / maxY };
+  };
   const exhausted = useRef(false);
   const loadingMore = useRef(false);
   const { ci, trades } = state;
@@ -415,6 +450,37 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
 
   const progress = candles.length && bar ? Math.max(0, bar.t - startT) : 0;
 
+  const controls = (
+    <div ref={ctlRef} className={`pl-bt-controls ${floatCtl ? "is-floating" : ""}`}
+      style={floatCtl ? { left: `${ctlPos.x * 100}%`, top: `${ctlPos.y * 100}%`, transform: `translate(${-ctlPos.x * 100}%, ${-ctlPos.y * 100}%)` } : undefined}>
+      {floatCtl && (
+        <span className="pl-bt-grip" role="button" tabIndex={0} aria-label={tr("Drag to move the replay buttons")} title={tr("Drag to move the replay buttons")}
+          onPointerDown={(e) => {
+            const box = ctlRef.current?.getBoundingClientRect();
+            if (!box) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            ctlDrag.current = { dx: e.clientX - box.left, dy: e.clientY - box.top };
+          }}
+          onPointerMove={(e) => { if (!ctlDrag.current) return; const p = placeCtl(e.clientX, e.clientY); if (p) setCtlPos(p); }}
+          onPointerUp={(e) => { const p = placeCtl(e.clientX, e.clientY); ctlDrag.current = null; if (p) { setCtlPos(p); saveCtl(p); } }}
+          onPointerCancel={() => { ctlDrag.current = null; }}>
+          <svg viewBox="0 0 12 20" width="10" height="18" aria-hidden><g fill="currentColor"><circle cx="3" cy="4" r="1.6" /><circle cx="9" cy="4" r="1.6" /><circle cx="3" cy="10" r="1.6" /><circle cx="9" cy="10" r="1.6" /><circle cx="3" cy="16" r="1.6" /><circle cx="9" cy="16" r="1.6" /></g></svg>
+        </span>
+      )}
+      <button type="button" className={`pl-bt-play ${playing ? "is-on" : ""}`} onClick={() => setPlaying((p) => !p)} disabled={!bar || atEnd} aria-label={playing ? tr("Pause") : tr("Play")}>{playing ? "❚❚" : "▶"}</button>
+      <button type="button" className="pl-bt-ctl" onClick={() => step(1)} disabled={!bar || atEnd}>+1 {tr("bar")}</button>
+      <button type="button" className="pl-bt-ctl" onClick={() => step(10)} disabled={!bar || atEnd}>+10</button>
+      <button type="button" className="pl-bt-ctl" onClick={() => step(Math.max(1, Math.round(DAY / spec.seconds)))} disabled={!bar || atEnd || tf === "D1"}>+1 {tr("day")}</button>
+      <Segmented label={__t("Speed")} options={["1×", "2×", "4×", "8×"] as const} value={speed} onChange={setSpeed} />
+      <button type="button" className="pl-bt-dock" onClick={() => { const f = !floatCtl; setFloatCtl(f); saveCtl({ float: f }); }}
+        title={floatCtl ? tr("Put the replay buttons under the chart") : tr("Float the replay buttons over the chart")} aria-label={floatCtl ? tr("Put the replay buttons under the chart") : tr("Float the replay buttons over the chart")}>
+        {floatCtl
+          ? <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden><rect x="3" y="3" width="14" height="14" rx="2" /><path d="M3 13h14" /></svg>
+          : <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden><rect x="3" y="3" width="14" height="14" rx="2" /><rect x="6" y="9" width="8" height="4" rx="1" /></svg>}
+      </button>
+    </div>
+  );
+
   return (
     <div className="pl-bt-replay">
       <div className="pl-bt-top">
@@ -433,7 +499,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
 
       <div className="pl-bt-layout">
         <div className="pl-bt-stage">
-          <div className={`pl-card pl-bt-chart-card ${full ? "is-full" : ""}`} role={full ? "dialog" : undefined} aria-modal={full || undefined} aria-label={full ? `${inst.id} ${tf}` : undefined}>
+          <div className={`pl-card pl-bt-chart-card ${full ? "is-full" : ""} ${floatCtl ? "has-float" : ""}`} role={full ? "dialog" : undefined} aria-modal={full || undefined} aria-label={full ? `${inst.id} ${tf}` : undefined}>
             {full && bar && (
               <div className="pl-bt-fs-bar">
                 <b>{inst.id} · {tf}</b>
@@ -446,7 +512,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
               </div>
             )}
             {loadErr ? <Empty>{loadErr}</Empty> : !bar ? <div className="pl-shimmer" style={{ height: 460, borderRadius: 14 }} /> : (
-              <div className={full ? "pl-bt-fs-chart" : undefined}>
+              <div ref={cardRef} className={`pl-bt-chart-wrap ${full ? "pl-bt-fs-chart" : ""}`}>
                 <ChartBoundary fallback={
                   <ReplayChart candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel}
                     onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} />
@@ -454,15 +520,10 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                   <ReplayChartTV candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel}
                     onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} riskAmount={riskAmount} />
                 </ChartBoundary>
+                {floatCtl && controls}
               </div>
             )}
-            <div className="pl-bt-controls">
-              <button type="button" className={`pl-bt-play ${playing ? "is-on" : ""}`} onClick={() => setPlaying((p) => !p)} disabled={!bar || atEnd} aria-label={playing ? tr("Pause") : tr("Play")}>{playing ? "❚❚" : "▶"}</button>
-              <button type="button" className="pl-bt-ctl" onClick={() => step(1)} disabled={!bar || atEnd}>+1 {tr("bar")}</button>
-              <button type="button" className="pl-bt-ctl" onClick={() => step(10)} disabled={!bar || atEnd}>+10</button>
-              <button type="button" className="pl-bt-ctl" onClick={() => step(Math.max(1, Math.round(DAY / spec.seconds)))} disabled={!bar || atEnd || tf === "D1"}>+1 {tr("day")}</button>
-              <Segmented label={__t("Speed")} options={["1×", "2×", "4×", "8×"] as const} value={speed} onChange={setSpeed} />
-            </div>
+            {!floatCtl && controls}
             <div className="pl-bt-timeline">
               <span>{bar ? when(bar.t, tf, true) : "—"}</span>
               <em>{progress ? `${tr("Day")} ${Math.floor(progress / DAY) + 1} ${tr("of the replay")}` : tr("Start")}</em>
