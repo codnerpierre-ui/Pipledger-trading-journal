@@ -1760,5 +1760,11 @@
  "· Fcst {0}": "· Prev. {0}",
  "· Prev {0}": "· Ant. {0}",
  "· Actual {0}": "· Real {0}",
- "Actual {0}": "Real {0}"
+ "Actual {0}": "Real {0}",
+ "Economic data charts": "Gráficos de datos económicos",
+ "This series is published for the US only.": "Esta serie solo se publica para EE. UU.",
+ "No data for this range.": "No hay datos para este periodo.",
+ "PPI y/y": "IPP a/a",
+ "Producer prices for final demand, change on a year earlier. An early read on inflation.": "Precios de producción (demanda final), variación interanual. Un adelanto de la inflación.",
+ "Official statistics (BIS, Eurostat, ONS, Statistics Canada, ABS, OECD and FRED), with the latest releases from the economic calendar. Pick each chart's indicator from its title. Core CPI, core PCE, PPI, payrolls, retail sales and jobless claims are US series.": "Estadísticas oficiales (BPI, Eurostat, ONS, Statistics Canada, ABS, OCDE y FRED), con las últimas publicaciones del calendario económico. Elige el indicador de cada gráfico en su título. IPC subyacente, PCE subyacente, IPP, nóminas, ventas minoristas y solicitudes de desempleo son series de EE. UU."
 }

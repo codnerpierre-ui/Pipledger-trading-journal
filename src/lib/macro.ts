@@ -22,13 +22,14 @@ export const AREAS: Record<MacroCcy, { bis: string; oecd: string; name: string; 
   CHF: { bis: "CH", oecd: "CHE", name: "Switzerland", bank: "Swiss National Bank" },
 };
 
-export type IndicatorKey = "rate" | "cpi" | "unemployment" | "gdp" | "coreCpi" | "corePce" | "nfp" | "retail" | "claims";
+export type IndicatorKey = "rate" | "cpi" | "unemployment" | "gdp" | "coreCpi" | "corePce" | "ppi" | "nfp" | "retail" | "claims";
 
 export const INDICATORS: Record<IndicatorKey, { label: string; unit: "%" | "K"; chart: "line" | "bars"; higherIs: "hawkish" | "dovish" | "good" | "bad"; help: string }> = {
   rate: { label: "Policy rate", unit: "%", chart: "line", higherIs: "hawkish", help: "Central bank policy rate (end of period)." },
   cpi: { label: "Inflation (CPI y/y)", unit: "%", chart: "line", higherIs: "hawkish", help: "Consumer prices, change on a year earlier." },
   coreCpi: { label: "Core CPI y/y", unit: "%", chart: "line", higherIs: "hawkish", help: "CPI excluding food and energy, change on a year earlier." },
   corePce: { label: "Core PCE y/y", unit: "%", chart: "line", higherIs: "hawkish", help: "The Fed's preferred inflation gauge, excluding food and energy." },
+  ppi: { label: "PPI y/y", unit: "%", chart: "line", higherIs: "hawkish", help: "Producer prices for final demand, change on a year earlier. An early read on inflation." },
   unemployment: { label: "Unemployment rate", unit: "%", chart: "line", higherIs: "bad", help: "Share of the labour force out of work, seasonally adjusted." },
   gdp: { label: "GDP growth q/q", unit: "%", chart: "bars", higherIs: "good", help: "Real GDP, change on the previous quarter, seasonally adjusted." },
   nfp: { label: "Non-farm payrolls", unit: "K", chart: "bars", higherIs: "good", help: "Jobs added in the month, thousands." },
@@ -351,4 +352,27 @@ export function newer(a: Point[] | null | undefined, b: Point[] | null | undefin
   if (!la) return lb ? b! : undefined;
   if (!lb) return a!;
   return lb > la ? b! : a!;
+}
+
+/** A period as a time on a chart (ms): a month at its middle, a quarter at its middle month, a day as is. */
+export function periodTime(p: string): number | null {
+  const q = /^(\d{4})-Q([1-4])$/.exec(p);
+  if (q) return Date.UTC(Number(q[1]), (Number(q[2]) - 1) * 3 + 1, 15);
+  const m = /^(\d{4})-(\d{2})$/.exec(p);
+  if (m) return Date.UTC(Number(m[1]), Number(m[2]) - 1, 15);
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p);
+  if (d) return Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]));
+  return null;
+}
+
+/** Long history with the latest readings on top (same period: the latest wins), oldest first. */
+export function mergeSeries(history: Point[] | undefined, latest: Point[] | undefined): Point[] {
+  const byPeriod = new Map<string, number>();
+  for (const p of history ?? []) byPeriod.set(p.period, p.value);
+  for (const p of latest ?? []) byPeriod.set(p.period, p.value);
+  return [...byPeriod]
+    .map(([period, value]) => ({ period, value, t: periodTime(period) }))
+    .filter((p): p is Point & { t: number } => p.t != null)
+    .sort((a, b) => a.t - b.t)
+    .map(({ period, value }) => ({ period, value }));
 }

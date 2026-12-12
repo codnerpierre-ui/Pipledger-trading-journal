@@ -201,3 +201,18 @@ describe("missing observations", () => {
   });
 });
 
+
+describe("periodTime and mergeSeries", () => {
+  it("places months, quarters and days on a time axis", async () => {
+    const { periodTime } = await import("./macro");
+    expect(periodTime("2026-03")).toBe(Date.UTC(2026, 2, 15));
+    expect(periodTime("2026-Q3")).toBe(Date.UTC(2026, 7, 15));
+    expect(periodTime("2026-12-05")).toBe(Date.UTC(2026, 11, 5));
+    expect(periodTime("x")).toBe(null);
+  });
+  it("lets the latest readings win and keeps time order", async () => {
+    const { mergeSeries } = await import("./macro");
+    const out = mergeSeries([{ period: "2026-01", value: 1 }, { period: "2026-02", value: 2 }], [{ period: "2026-02", value: 2.5 }, { period: "2026-03", value: 3 }]);
+    expect(out).toEqual([{ period: "2026-01", value: 1 }, { period: "2026-02", value: 2.5 }, { period: "2026-03", value: 3 }]);
+  });
+});
