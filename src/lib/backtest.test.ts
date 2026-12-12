@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aggregate, fillInBar, orderKind, backtestStats, cleanTrades, hitInBar, parseYahooOhlc, pipsOf, pnlOf, rMultiple, type BtTrade } from "./backtest";
+import { trimSpikes, aggregate, fillInBar, orderKind, backtestStats, cleanTrades, hitInBar, parseYahooOhlc, pipsOf, pnlOf, rMultiple, type BtTrade } from "./backtest";
 
 const buy: BtTrade = { id: "a", side: "buy", entry: 1.1, sl: 1.095, sl0: 1.095, tp: 1.11, risk: 100, openT: 0 };
 const sell: BtTrade = { id: "b", side: "sell", entry: 1.1, sl: 1.105, sl0: 1.105, tp: 1.09, risk: 100, openT: 0 };
@@ -76,5 +76,18 @@ describe("backtest", () => {
     expect(orderKind("buy", 1.105, 1.1, 0.0001)).toBe("stop");
     expect(orderKind("sell", 1.105, 1.1, 0.0001)).toBe("limit");
     expect(orderKind("sell", 1.095, 1.1, 0.0001)).toBe("stop");
+  });
+});
+
+
+describe("trimSpikes", () => {
+  it("cuts a bad-tick wick back to the bar and leaves normal bars alone", () => {
+    const c = Array.from({ length: 30 }, (_, i) => ({ t: i, o: 77, h: 77.3, l: 76.8, c: 77.1 }));
+    c[10] = { t: 10, o: 77, h: 128, l: 76.9, c: 77.2 };
+    c[12] = { t: 12, o: 77, h: 77.2, l: 40, c: 77.1 };
+    const out = trimSpikes(c.map((k) => ({ ...k })));
+    expect(out[10].h).toBe(77.2);
+    expect(out[12].l).toBe(77);
+    expect(out[0]).toEqual({ t: 0, o: 77, h: 77.3, l: 76.8, c: 77.1 });
   });
 });

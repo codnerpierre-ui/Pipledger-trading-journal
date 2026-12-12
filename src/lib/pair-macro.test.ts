@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CalEvent } from "./econ-calendar";
 import type { MacroData } from "./macro";
-import { chartEvents, pairLean, pairRows, pairSides } from "./pair-macro";
+import { chartEvents, eventCurrencies, pairLean, pairRows, pairSides } from "./pair-macro";
 
 describe("pairSides", () => {
   it("splits currency pairs and gold, not indices", () => {
@@ -51,5 +51,15 @@ describe("pairRows and pairLean", () => {
     const rows = pairRows("XAU", "USD", data, { XAU: 100, USD: 9 });
     expect(rows.find((r) => r.key === "rate")?.base).toBe(null);
     expect(rows.find((r) => r.key === "cot")?.edge).toBe("base");
+  });
+});
+
+describe("eventCurrencies", () => {
+  it("covers pairs, gold, oil and indices", () => {
+    expect(eventCurrencies("EURUSD")).toEqual(["EUR", "USD"]);
+    expect(eventCurrencies("XAUUSD")).toEqual(["USD"]);
+    expect(eventCurrencies("USOIL")).toEqual(["USD"]);
+    expect(eventCurrencies("GER40")).toEqual(["EUR"]);
+    expect(eventCurrencies("FOO")).toEqual([]);
   });
 });
