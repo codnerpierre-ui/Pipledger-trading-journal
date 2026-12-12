@@ -1685,5 +1685,8 @@
  "Date and price range": "Rango de fechas y precios",
  "Risk $": "Riesgo $",
  "Tap the third point": "Toca el tercer punto",
- "Draw with your finger": "Dibuja con el dedo"
+ "Draw with your finger": "Dibuja con el dedo",
+ "Drag to move the replay buttons": "Arrastra para mover los botones de reproducción",
+ "Put the replay buttons under the chart": "Poner los botones bajo el gráfico",
+ "Float the replay buttons over the chart": "Hacer flotar los botones sobre el gráfico"
 }
