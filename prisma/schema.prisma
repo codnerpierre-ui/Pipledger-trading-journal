@@ -165,6 +165,23 @@ model CalendarActual {
   @@index([releasedAt])
 }
 
+// A bank's view or trade on currencies, rates or gold, picked out of the headline feeds
+// by the background job (see lib/bank-calls.ts), so the Macro page can show the last weeks.
+model BankCall {
+  id          String   @id // source:link of the headline
+  bank        String
+  text        String
+  link        String
+  source      String
+  currencies  String[]
+  pair        String? // e.g. "EURUSD" when the headline is a trade on a pair
+  side        String? // "long" or "short"
+  publishedAt DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([publishedAt])
+}
+
 // A manual replay backtest: the user steps through past candles and places trades.
 model BacktestSession {
   id           String   @id @default(cuid())
