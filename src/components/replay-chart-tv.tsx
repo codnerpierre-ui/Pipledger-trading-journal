@@ -12,7 +12,8 @@ import {
   type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type SeriesMarker, type SeriesType, type Time, type UTCTimestamp,
 } from "lightweight-charts";
 import { BT_TIMEFRAMES, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
-import { DRAW_COLORS, FIB_LEVELS, LINE_DASHES, LINE_WIDTHS, barPos, barTime, dashArray, fibPrice, isPosition, twoPoint, type Drawing, type Pt } from "@/lib/drawings";
+import { DRAW_COLORS, FIB_EXT_LEVELS, FIB_LEVELS, LINE_DASHES, LINE_WIDTHS, MAX_BRUSH_POINTS, barPos, barTime, dashArray, fibExtPrice, fibPrice, isPosition, threePoint, twoPoint, type Drawing, type Pt } from "@/lib/drawings";
+import { pipValueUsd } from "@/lib/pips";
 import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, rsi, sma, stochastic, type ChartStyle, type Series, type Studies } from "@/lib/indicators";
 import { useSize } from "./dashboard/ui";
 import { useT, useTheme } from "./prefs";
@@ -20,6 +21,7 @@ import { STUDIES_KEY, STUDY_COLORS, STYLES, ic, newId, when, type HandleId, type
 
 type Drag =
   | { kind: "draft"; x0: number; y0: number }
+  | { kind: "brush"; pts: Pt[]; X: number; Y: number }
   | { kind: "level"; id: string; which: Level }
   | { kind: "handle"; id: string; which: HandleId }
   | { kind: "note"; x0: number; y0: number }
@@ -57,18 +59,36 @@ const TV_ICONS: Record<string, ReactNode> = {
   eye: tvi(<><path d="M3 14s4-7 11-7 11 7 11 7-4 7-11 7S3 14 3 14z" /><circle cx="14" cy="14" r="3" /></>),
   eyeOff: tvi(<><path d="M3 14s4-7 11-7c2 0 3.8.6 5.3 1.5M25 14s-4 7-11 7c-2 0-3.8-.6-5.3-1.5" /><path d="M5 23L23 5" /></>),
   trash: tvi(<><path d="M6 8h16M11 8V5.5h6V8M8 8l1 15h10l1-15" /><path d="M12 12v7M16 12v7" /></>),
+  extended: tvi(<><path d="M3 22L25 6" /><circle cx="10" cy="17" r="2" /><circle cx="18" cy="11.2" r="2" /></>),
+  hray: tvi(<><path d="M9 14h16" /><circle cx="7" cy="14" r="2" /></>),
+  cross: tvi(<><path d="M3 14h22M14 3v22" /><circle cx="14" cy="14" r="2" fill="currentColor" stroke="none" /></>),
+  info: tvi(<><path d="M5 22L19 8" /><circle cx="5" cy="22" r="1.8" /><circle cx="19" cy="8" r="1.8" /><rect x="16" y="15" width="9" height="7" rx="1.5" /></>),
+  arrow: tvi(<><path d="M5 23L22 6" /><path d="M14 6h8v8" /></>),
+  channel: tvi(<><path d="M3 17L19 5M9 23L25 11" /><path d="M6 20L22 8" strokeDasharray="2 2.5" /></>),
+  fibext: tvi(<><path d="M3 7h22M3 12h22M3 17h22M3 23h22" /><path d="M5 23l6-10 5 6" strokeDasharray="2 2" /></>),
+  ellipse: tvi(<><ellipse cx="14" cy="14" rx="10" ry="7" /></>),
+  triangle: tvi(<><path d="M5 22L13 6l10 13z" /></>),
+  brush: tvi(<><path d="M4 21c3 0 3-4 6-4s2 3 5 3 4-6 9-11" /></>),
+  pricelabel: tvi(<><path d="M5 9h13l5 5-5 5H5z" /><path d="M8 14h7" /></>),
+  arrowup: tvi(<><path d="M14 5l7 8h-4v9h-6v-9H7z" fill="#089981" fillOpacity="0.4" stroke="#089981" /></>),
+  arrowdown: tvi(<><path d="M14 23l7-8h-4V6h-6v9H7z" fill="#f23645" fillOpacity="0.4" stroke="#f23645" /></>),
+  daterange: tvi(<><path d="M6 5v18M22 5v18M8 14h12M17 11l3 3-3 3" /></>),
+  datepricerange: tvi(<><rect x="5" y="6" width="18" height="16" rx="1" /><path d="M14 9v10M11 16l3 3 3-3M9 14h10" /></>),
   gear: tvi(<><circle cx="14" cy="14" r="3.2" /><path d="M14 3.5v3M14 21.5v3M3.5 14h3M21.5 14h3M6.6 6.6l2.1 2.1M19.3 19.3l2.1 2.1M6.6 21.4l2.1-2.1M19.3 8.7l2.1-2.1" /></>),
 };
 const TOOL_LABEL: Record<Tool, string> = {
   cursor: "Cross", trend: "Trend line", ray: "Ray", hline: "Horizontal line", vline: "Vertical line", fib: "Fib retracement",
   rect: "Rectangle", long: "Long position", short: "Short position", measure: "Price range", text: "Text",
+  extended: "Extended line", hray: "Horizontal ray", cross: "Cross line", info: "Info line", arrow: "Arrow",
+  channel: "Parallel channel", fibext: "Trend-based Fib extension", ellipse: "Ellipse", triangle: "Triangle", brush: "Brush",
+  pricelabel: "Price label", arrowup: "Arrow mark up", arrowdown: "Arrow mark down", daterange: "Date range", datepricerange: "Date and price range",
 };
 const GROUPS: { id: string; label: string; tools: Tool[] }[] = [
-  { id: "lines", label: "Trend line tools", tools: ["trend", "ray", "hline", "vline"] },
-  { id: "fib", label: "Fibonacci tools", tools: ["fib"] },
-  { id: "shapes", label: "Geometric shapes", tools: ["rect"] },
-  { id: "predict", label: "Prediction and measurement", tools: ["long", "short", "measure"] },
-  { id: "text", label: "Annotation tools", tools: ["text"] },
+  { id: "lines", label: "Trend line tools", tools: ["trend", "ray", "info", "extended", "arrow", "hline", "hray", "vline", "cross", "channel"] },
+  { id: "fib", label: "Fibonacci tools", tools: ["fib", "fibext"] },
+  { id: "shapes", label: "Geometric shapes", tools: ["brush", "rect", "ellipse", "triangle"] },
+  { id: "predict", label: "Prediction and measurement", tools: ["long", "short", "measure", "daterange", "datepricerange"] },
+  { id: "text", label: "Annotation tools", tools: ["text", "pricelabel", "arrowup", "arrowdown"] },
 ];
 
 /** How the chart looks: background, grid and candle colours. Kept on this device. */
@@ -116,7 +136,7 @@ function tickLabel(t: number, type: number, tf: BtTimeframe, timeZone: string) {
   return f({ hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
-export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone = "UTC" }: {
+export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone = "UTC", riskAmount }: {
   candles: Candle[];
   ci: number;
   trades: BtTrade[];
@@ -131,6 +151,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   onFullscreen?: () => void;
   focus?: { key: string; t0: number; t1: number } | null;
   timeZone?: string;
+  /** $ the session risks per trade, for the position tools' amounts. */
+  riskAmount?: number;
 }) {
   const tr = useT();
   const mode = useTheme();
@@ -521,8 +543,10 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const ya = y(d.a.p);
     if (d.type === "hline") return [["a", Math.min(Math.max(xa, 12), w - 12), ya]];
     if (d.type === "vline") return [["a", xa, h / 2]];
-    if (d.type === "text") return [["a", xa, ya]];
+    if (d.type === "brush") return [];
+    if (!d.b) return [["a", xa, ya]];
     const xb = xOf(d.b!);
+    if (d.c) return [["a", xa, ya], ["b", xb, y(d.b.p)], ["c", xOf(d.c), y(d.c.p)]];
     if (isPosition(d.type)) {
       const l = Math.min(xa, xb);
       return [["a", l, ya], ["b", Math.max(xb, xa, l + 24), ya], ["sl", l, y(d.sl!)], ["tp", l, y(d.tp!)]];
@@ -550,7 +574,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     return text.trim().slice(0, 120);
   };
   const dragHandle = (xd: Drawing, which: HandleId, pt: Pt): Drawing => {
-    if (!isPosition(xd.type)) return which === "a" || which === "b" ? { ...xd, [which]: pt } : xd;
+    if (!isPosition(xd.type)) return which === "a" || which === "b" || which === "c" ? { ...xd, [which]: pt } : xd;
     const long = xd.type === "long";
     const gap = inst.pip / 10;
     if (which === "b") return { ...xd, b: { t: pt.t, p: xd.a.p } };
@@ -574,8 +598,18 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       setDragging(true);
       if (tool === "long" || tool === "short") { finish(newPosition(tool, X, Y)); return; }
       if (tool === "text") { drag.current = { kind: "note", x0: X, y0: Y }; return; }
-      if (!twoPoint(tool)) { finish({ id: newId(), type: tool, a: pt, color }); return; }
-      if (draft) { finish({ ...draft, b: pt }); return; }
+      if (tool === "brush") {
+        drag.current = { kind: "brush", pts: [pt], X, Y };
+        setDraft({ id: newId(), type: "brush", a: pt, b: pt, pts: [pt], color });
+        return;
+      }
+      if (!twoPoint(tool)) { finish({ id: newId(), type: tool, a: pt, color: tool === "arrowup" ? "#089981" : tool === "arrowdown" ? "#f23645" : color }); return; }
+      if (draft) {
+        // Three-point tools: the second tap fixes b, the third c.
+        if (threePoint(tool) && !draft.c) setDraft({ ...draft, b: pt, c: pt });
+        else finish(draft.c ? { ...draft, c: pt } : { ...draft, b: pt });
+        return;
+      }
       setDraft({ id: newId(), type: tool, a: pt, b: pt, color });
       drag.current = { kind: "draft", x0: X, y0: Y };
       return;
@@ -599,11 +633,20 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const { X, Y } = local(e);
     const d = drag.current;
     if (!d) {
-      if (draft && e.pointerType === "mouse") setDraft({ ...draft, b: ptAt(X, Y) });
+      if (draft && e.pointerType === "mouse") setDraft(draft.c ? { ...draft, c: ptAt(X, Y) } : { ...draft, b: ptAt(X, Y) });
       return;
     }
     const pt = ptAt(X, Y);
-    if (d.kind === "draft") setDraft((dr) => (dr ? { ...dr, b: pt } : dr));
+    if (d.kind === "brush") {
+      if (Math.hypot(X - d.X, Y - d.Y) < 3 || d.pts.length >= MAX_BRUSH_POINTS) return;
+      d.pts.push(pt);
+      d.X = X;
+      d.Y = Y;
+      const pts = [...d.pts];
+      setDraft((dr) => (dr ? { ...dr, pts, b: pt } : dr));
+      return;
+    }
+    if (d.kind === "draft") setDraft((dr) => (dr ? (dr.c ? { ...dr, c: pt } : { ...dr, b: pt }) : dr));
     else if (d.kind === "level") onLevel?.(d.id, d.which, pt.p);
     else if (d.kind === "handle") setDrawings((ds) => ds.map((q) => (q.id === d.id ? dragHandle(q, d.which, pt) : q)));
     else if (d.kind === "move") {
@@ -613,7 +656,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       const pos = isPosition(o.type);
       const shift = (p: Pt): Pt => ({ t: barTime(times, barPos(times, p.t, step) + dPos, step), p: pos ? rnd(p.p + dp) : p.p + dp });
       setDrawings((ds) => ds.map((q) => (q.id === d.id ? {
-        ...q, a: shift(o.a), ...(o.b ? { b: shift(o.b) } : {}),
+        ...q, a: shift(o.a), ...(o.b ? { b: shift(o.b) } : {}), ...(o.c ? { c: shift(o.c) } : {}), ...(o.pts ? { pts: o.pts.map(shift) } : {}),
         ...(pos ? { sl: rnd(o.sl! + dp), tp: rnd(o.tp! + dp) } : {}),
       } : q)));
     }
@@ -621,7 +664,15 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const onUp = (e: ReactPointerEvent<SVGSVGElement>) => {
     const { X, Y } = local(e);
     const d = drag.current;
-    if (d?.kind === "draft" && draft && Math.hypot(X - d.x0, Y - d.y0) > 8) finish({ ...draft, b: ptAt(X, Y) });
+    if (d?.kind === "draft" && draft && !draft.c && Math.hypot(X - d.x0, Y - d.y0) > 8) {
+      // Dragged out the first leg: done, or on to the third point.
+      if (threePoint(draft.type)) setDraft({ ...draft, b: ptAt(X, Y), c: ptAt(X, Y) });
+      else finish({ ...draft, b: ptAt(X, Y) });
+    }
+    if (d?.kind === "brush") {
+      if (d.pts.length >= 2) finish({ ...(draft ?? { id: newId(), type: "brush", color }), a: d.pts[0], b: d.pts[d.pts.length - 1], pts: d.pts } as Drawing);
+      else setDraft(null);
+    }
     drag.current = null;
     setDragging(false);
     if (d?.kind === "note") {
@@ -654,6 +705,48 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
 
   /* ── Drawings ─────────────────────────────────────────────────────── */
 
+  /** A small filled label box, TradingView-style. */
+  const tag = (cx: number, cy: number, lines: string[], bg: string, fg = "#fff", key?: string) => {
+    const wTag = Math.max(...lines.map((l) => l.length)) * 6.4 + 14;
+    const hTag = lines.length * 14 + 6;
+    const lx = Math.min(Math.max(cx - wTag / 2, 2), Math.max(2, w - wTag - 2));
+    return (
+      <g key={key} pointerEvents="none">
+        <rect x={lx} y={cy - hTag / 2} width={wTag} height={hTag} rx={4} fill={bg} />
+        {lines.map((l, i) => <text key={i} x={lx + wTag / 2} y={cy - hTag / 2 + 14 + i * 14} textAnchor="middle" className="pl-tvc-tagtext" fill={fg}>{l}</text>)}
+      </g>
+    );
+  };
+  const barsBetween = (a: Pt, b: Pt) => Math.round(barPos(times, b.t, step) - barPos(times, a.t, step));
+  const spanText = (n: number) => {
+    const sec = Math.abs(n) * step;
+    const dd = Math.floor(sec / 86400);
+    const hh = Math.floor((sec % 86400) / 3600);
+    const mm = Math.floor((sec % 3600) / 60);
+    return [dd ? `${dd}d` : "", hh ? `${hh}h` : "", !dd && mm ? `${mm}m` : ""].filter(Boolean).join(" ") || "0m";
+  };
+  const money2 = (v: number) => `${v < 0 ? "-" : ""}${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+  /**
+   * What a long/short position drawing did once the replay passed it: from its entry bar
+   * to its right edge (or now), did price reach the target or the stop first?
+   */
+  const outcome = (d: Drawing) => {
+    const long = d.type === "long";
+    const i0 = Math.max(0, Math.ceil(barPos(times, d.a.t, step)));
+    const i1 = Math.min(ci, Math.floor(barPos(times, d.b!.t, step)));
+    if (i0 > ci) return null;
+    for (let i = i0; i <= i1; i++) {
+      const k = candles[i];
+      const hitSl = long ? k.l <= d.sl! : k.h >= d.sl!;
+      const hitTp = long ? k.h >= d.tp! : k.l <= d.tp!;
+      if (hitSl) return { closed: true, win: false, i, price: d.sl! }; // a bar touching both counts as the stop
+      if (hitTp) return { closed: true, win: true, i, price: d.tp! };
+    }
+    const last = candles[Math.max(i0, i1)];
+    return { closed: false, win: long ? last.c >= d.a.p : last.c <= d.a.p, i: Math.max(i0, i1), price: last.c };
+  };
+
   const hitAttrs = (d: Drawing, ghost: boolean) => (ghost || locked ? {} : { "data-hit": "drawing", "data-id": d.id });
   const renderDrawing = (d: Drawing, ghost = false) => {
     const isSel = !ghost && d.id === selected;
@@ -671,6 +764,106 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     else if (d.type === "ray") { const [ex, ey] = rayEnd(xa, ya, xb, yb); body = <>{hitLine(xa, ya, ex, ey)}<line x1={xa} y1={ya} x2={ex} y2={ey} {...common} /></>; }
     else if (d.type === "rect") body = <rect x={Math.min(xa, xb)} y={Math.min(ya, yb)} width={Math.abs(xb - xa)} height={Math.abs(yb - ya)} {...common} fill={d.color} fillOpacity={0.12} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
     else if (d.type === "text") body = <text x={xa} y={ya} className="pl-rc-note pl-tvc-hitfill" fill={d.color} fontSize={isSel ? 14 : 13} {...hitAttrs(d, ghost)}>{d.text}</text>;
+    else if (d.type === "extended" && d.b) {
+      const [ex1, ey1] = rayEnd(xb, yb, xa, ya);
+      const [ex2, ey2] = rayEnd(xa, ya, xb, yb);
+      body = <>{hitLine(ex1, ey1, ex2, ey2)}<line x1={ex1} y1={ey1} x2={ex2} y2={ey2} {...common} /></>;
+    }
+    else if (d.type === "hray") body = <>{hitLine(xa, ya, w, ya)}<line x1={xa} x2={w} y1={ya} y2={ya} {...common} /></>;
+    else if (d.type === "cross") body = <>{hitLine(0, ya, w, ya)}{hitLine(xa, 0, xa, h)}<line x1={0} x2={w} y1={ya} y2={ya} {...common} /><line x1={xa} x2={xa} y1={0} y2={h} {...common} /></>;
+    else if (d.type === "arrow" && d.b) body = <>{hitLine(xa, ya, xb, yb)}<line x1={xa} y1={ya} x2={xb} y2={yb} {...common} markerEnd="url(#pl-tvc-arrowhead)" style={{ color: d.color }} /></>;
+    else if (d.type === "info" && d.b) {
+      const dp = d.b.p - d.a.p;
+      const n = barsBetween(d.a, d.b);
+      const angle = Math.round((Math.atan2(ya - yb, xb - xa) * 180) / Math.PI);
+      body = (
+        <>
+          {hitLine(xa, ya, xb, yb)}<line x1={xa} y1={ya} x2={xb} y2={yb} {...common} />
+          {tag(xb, yb + (yb > ya ? 30 : -30), [`${dp >= 0 ? "+" : "−"}${fmt(Math.abs(dp))} (${pips(dp)} pips, ${((dp / d.a.p) * 100).toFixed(2)}%)`, `${Math.abs(n)} bars, ${spanText(n)} · ${angle}°`], "rgba(30,34,45,0.92)")}
+        </>
+      );
+    }
+    else if (d.type === "channel" && d.b && d.c) {
+      // The c point sets the parallel line's offset from the a→b line.
+      const slope = (yb - ya) / ((xb - xa) || 1);
+      const off = y(d.c.p) - (ya + slope * (xOf(d.c) - xa));
+      const pts = `${xa},${ya} ${xb},${yb} ${xb},${yb + off} ${xa},${ya + off}`;
+      body = (
+        <>
+          <polygon points={pts} fill={d.color} fillOpacity={0.1} stroke="none" className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
+          <line x1={xa} y1={ya} x2={xb} y2={yb} {...common} />
+          <line x1={xa} y1={ya + off} x2={xb} y2={yb + off} {...common} />
+          <line x1={xa} y1={ya + off / 2} x2={xb} y2={yb + off / 2} stroke={d.color} strokeWidth={1} strokeDasharray="4 4" opacity={0.7} />
+        </>
+      );
+    }
+    else if (d.type === "fibext" && d.b) {
+      const c = d.c ?? d.b;
+      const xc = xOf(c);
+      const r = Math.max(xc + 60, xb + 60);
+      body = (
+        <>
+          <polyline points={`${xa},${ya} ${xb},${yb} ${xc},${y(c.p)}`} fill="none" stroke={d.color} strokeDasharray="3 4" strokeWidth={1} />
+          {d.c && FIB_EXT_LEVELS.map((lv, i) => {
+            const yy = y(fibExtPrice(d.a, d.b!, c, lv));
+            const y2 = i + 1 < FIB_EXT_LEVELS.length ? y(fibExtPrice(d.a, d.b!, c, FIB_EXT_LEVELS[i + 1])) : yy;
+            return (
+              <g key={lv}>
+                {i + 1 < FIB_EXT_LEVELS.length && <rect x={xc} width={r - xc} y={Math.min(yy, y2)} height={Math.abs(y2 - yy)} fill={d.color} fillOpacity={i % 2 ? 0.05 : 0.1} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />}
+                <line x1={xc} x2={r} y1={yy} y2={yy} stroke={d.color} strokeWidth={d.width ?? 1} strokeDasharray={dashArray(d.dash, d.width ?? 1)} />
+                <text x={xc + 4} y={yy - 3} className="pl-rc-fibtext" fill={d.color}>{lv} ({fmt(fibExtPrice(d.a, d.b!, c, lv))})</text>
+              </g>
+            );
+          })}
+        </>
+      );
+    }
+    else if (d.type === "ellipse" && d.b) body = <ellipse cx={(xa + xb) / 2} cy={(ya + yb) / 2} rx={Math.abs(xb - xa) / 2} ry={Math.abs(yb - ya) / 2} {...common} fill={d.color} fillOpacity={0.12} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
+    else if (d.type === "triangle" && d.b) {
+      const c = d.c ?? d.b;
+      body = <polygon points={`${xa},${ya} ${xb},${yb} ${xOf(c)},${y(c.p)}`} {...common} fill={d.color} fillOpacity={0.12} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
+    }
+    else if (d.type === "brush" && d.pts) {
+      const path = d.pts.map((q, i) => `${i ? "L" : "M"}${xOf(q).toFixed(1)},${y(q.p).toFixed(1)}`).join("");
+      body = <><path d={path} className="pl-tvc-hitline" {...hitAttrs(d, ghost)} /><path d={path} {...common} strokeLinejoin="round" strokeLinecap="round" /></>;
+    }
+    else if (d.type === "pricelabel") {
+      const label = fmt(d.a.p);
+      const tw = label.length * 7 + 14;
+      body = (
+        <g className="pl-tvc-hitfill" {...hitAttrs(d, ghost)}>
+          <path d={`M${xa},${ya} l8,-12 h${tw} v-20 h${-tw} z`} fill={d.color} transform={`translate(0,0)`} opacity={0.95} />
+          <text x={xa + 8 + tw / 2} y={ya - 18} textAnchor="middle" className="pl-tvc-tagtext" fill="#fff">{label}</text>
+        </g>
+      );
+    }
+    else if (d.type === "arrowup" || d.type === "arrowdown") {
+      const up = d.type === "arrowup";
+      const sz = 11;
+      const path = up
+        ? `M${xa},${ya} l${sz},${sz + 2} h${-sz / 2} v${sz} h${-sz} v${-sz} h${-sz / 2} z`
+        : `M${xa},${ya} l${sz},${-sz - 2} h${-sz / 2} v${-sz} h${-sz} v${sz} h${-sz / 2} z`;
+      body = <path d={path} fill={d.color} stroke={d.color} strokeWidth={1} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
+    }
+    else if ((d.type === "daterange" || d.type === "datepricerange") && d.b) {
+      const l = Math.min(xa, xb);
+      const r = Math.max(xa, xb);
+      const t = d.type === "daterange" ? 0 : Math.min(ya, yb);
+      const b = d.type === "daterange" ? h : Math.max(ya, yb);
+      const n = barsBetween(d.a, d.b);
+      const dp = d.b.p - d.a.p;
+      const lines = d.type === "daterange"
+        ? [`${Math.abs(n)} bars, ${spanText(n)}`]
+        : [`${dp >= 0 ? "+" : "−"}${fmt(Math.abs(dp))} (${((dp / d.a.p) * 100).toFixed(2)}%) ${pips(dp)} pips`, `${Math.abs(n)} bars, ${spanText(n)}`];
+      body = (
+        <>
+          <rect x={l} y={t} width={r - l} height={b - t} fill="#2962ff" fillOpacity={0.12} stroke="#2962ff" strokeWidth={1} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
+          <line x1={xa} x2={xb} y1={(t + b) / 2} y2={(t + b) / 2} stroke="#2962ff" strokeWidth={1.4} markerEnd="url(#pl-tvc-arrowhead)" style={{ color: "#2962ff" }} />
+          {d.type === "datepricerange" && <line x1={(l + r) / 2} x2={(l + r) / 2} y1={ya} y2={yb} stroke="#2962ff" strokeWidth={1.4} markerEnd="url(#pl-tvc-arrowhead)" style={{ color: "#2962ff" }} />}
+          {tag((l + r) / 2, Math.min(h - 20, b + 22), lines, "#2962ff")}
+        </>
+      );
+    }
     else if (d.type === "measure" && d.b) {
       const up = d.b.p >= d.a.p;
       const l = Math.min(xa, xb);
@@ -698,6 +891,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         </g>
       );
     } else if (isPosition(d.type) && d.b) {
+      // TradingView's long/short position: target and stop zones, their prices, pips, % and
+      // amount, and once the replay has run past it, what happened.
       const long = d.type === "long";
       const l = Math.min(xa, xb);
       const r = Math.max(xa, xb, l + 24);
@@ -707,21 +902,35 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       const reward = Math.abs(d.tp! - d.a.p);
       const rr = reward / (risk || 1);
       const pct = (v: number) => `${((Math.abs(v - d.a.p) / d.a.p) * 100).toFixed(2)}%`;
+      const amount = d.risk ?? riskAmount ?? null;
+      const perLotPip = pipValueUsd(inst.id, 1, d.a.p);
+      const qty = amount && perLotPip ? Math.floor((amount / ((risk / inst.pip) * perLotPip)) * 100) / 100 : null;
+      const res = ghost ? null : outcome(d);
       const cx = (l + r) / 2;
-      const tpText = compact ? `${tr("Target")} ${pips(reward)}` : tr(`Target ${fmt(d.tp!)} · ${pips(reward)} pips · ${pct(d.tp!)}`);
-      const slText = compact ? `${tr("Stop")} ${pips(risk)}` : tr(`Stop ${fmt(d.sl!)} · ${pips(risk)} pips · ${pct(d.sl!)}`);
+      const tpLines = [`Target: ${fmt(d.tp!)} (${pips(reward)}) ${pct(d.tp!)}${amount ? `, Amount: ${money2(amount * rr)}` : ""}`];
+      const slLines = [`Stop: ${fmt(d.sl!)} (${pips(risk)}) ${pct(d.sl!)}${amount ? `, Amount: ${money2(amount)}` : ""}`];
+      const pnl = res && amount ? (res.closed ? (res.win ? amount * rr : -amount) : ((long ? res.price - d.a.p : d.a.p - res.price) / (risk || 1)) * amount) : null;
+      const mid = [
+        res ? `${res.closed ? "Closed" : "Open"} P&L: ${pnl != null ? money2(pnl) : `${(((long ? res.price - d.a.p : d.a.p - res.price) / (risk || 1))).toFixed(2)}R`}` : null,
+        qty != null ? `Qty: ${qty}` : null,
+        `Risk/Reward Ratio: ${rr.toFixed(2)}`,
+      ].filter(Boolean) as string[];
+      const xe = res ? Math.min(r, x(res.i)) : l;
+      const ye = res ? y(res.price) : ya;
       body = (
-        <g className="pl-rc-pos">
-          <rect x={l} width={r - l} y={Math.min(yt, ya)} height={Math.abs(yt - ya)} className="pl-rc-pos-tp pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
-          <rect x={l} width={r - l} y={Math.min(ys, ya)} height={Math.abs(ys - ya)} className="pl-rc-pos-sl pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
-          <line x1={l} x2={r} y1={ya} y2={ya} className="pl-rc-pos-entry" />
-          {(isSel || r - l > 90) && (
+        <g className="pl-tvc-pos">
+          <rect x={l} width={r - l} y={Math.min(yt, ya)} height={Math.abs(yt - ya)} fill="rgba(8,153,129,0.2)" className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
+          <rect x={l} width={r - l} y={Math.min(ys, ya)} height={Math.abs(ys - ya)} fill="rgba(242,54,69,0.2)" className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
+          {res && xe > l && <rect x={l} width={xe - l} y={Math.min(ya, ye)} height={Math.abs(ye - ya)} fill={res.win ? "rgba(8,153,129,0.35)" : "rgba(242,54,69,0.35)"} pointerEvents="none" />}
+          {res && xe > l && <line x1={l} y1={ya} x2={xe} y2={ye} stroke="#787b86" strokeWidth={1} strokeDasharray="4 3" pointerEvents="none" />}
+          <line x1={l} x2={r} y1={ya} y2={ya} stroke="#787b86" strokeWidth={1} />
+          {(isSel || ghost || r - l > 70) && (
             <>
-              <text x={cx} y={long ? yt - 6 : yt + 14} textAnchor="middle" className="pl-rc-pos-text is-tp">{tpText}</text>
-              <text x={cx} y={long ? ys + 14 : ys - 6} textAnchor="middle" className="pl-rc-pos-text is-sl">{slText}</text>
+              {tag(cx, long ? yt - 14 : yt + 14, tpLines, "#089981")}
+              {tag(cx, long ? ys + 14 : ys - 14, slLines, "#f23645")}
+              {tag(cx, ya, mid, res ? (res.win ? "#089981" : "#f23645") : "rgba(30,34,45,0.92)")}
             </>
           )}
-          <text x={cx} y={ya + (long ? 13 : -5)} textAnchor="middle" className="pl-rc-pos-text is-rr">{`${long ? tr("Long") : tr("Short")} · R:R ${rr.toFixed(2)}`}</text>
         </g>
       );
     } else if (d.type === "fib" && d.b) {
@@ -806,11 +1015,18 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     if (patch.color) setColor(patch.color); // new drawings take the last colour picked
     if (sel) setDrawings((ds) => ds.map((d) => (d.id === sel.id ? { ...d, ...patch } : d)));
   };
-  const lineLike = sel && !isPosition(sel.type) && sel.type !== "text" && sel.type !== "measure";
+  const lineLike = sel && !isPosition(sel.type) && !["text", "measure", "pricelabel", "arrowup", "arrowdown", "daterange", "datepricerange"].includes(sel.type);
   // TradingView-style floating bar for the selected drawing: colour, thickness, style, delete.
   const editBar = sel && tool === "cursor" && !dragging ? (
     <div className="pl-tvc-edit" role="toolbar" aria-label={tr("Drawing settings")}>
-      {!isPosition(sel.type) && sel.type !== "measure" && DRAW_COLORS.map((c) => (
+      {sel && isPosition(sel.type) && (
+        <label className="pl-tvc-risk">
+          <span>{tr("Risk $")}</span>
+          <input type="number" inputMode="decimal" min={1} step="any" placeholder={riskAmount ? String(Math.round(riskAmount)) : "100"} value={sel.risk ?? ""}
+            onChange={(e) => { const v = Number(e.target.value); restyle({ risk: v > 0 ? v : undefined }); }} />
+        </label>
+      )}
+      {!isPosition(sel.type) && !["measure", "daterange", "datepricerange"].includes(sel.type) && DRAW_COLORS.map((c) => (
         <button key={c} type="button" className={`pl-tvc-swatch ${sel.color === c ? "is-on" : ""}`} style={{ background: c }} aria-label={c} onClick={() => restyle({ color: c })} />
       ))}
       {lineLike && <span className="pl-rc-sep" />}
@@ -916,6 +1132,9 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
               <marker id="pl-tvc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
                 <path d="M0,0L10,5L0,10z" fill="context-stroke" />
               </marker>
+              <marker id="pl-tvc-arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+                <path d="M0,0L10,5L0,10z" fill="currentColor" />
+              </marker>
               <linearGradient id="pl-tvc-future" x1="0" x2="1">
                 <stop offset="0" stopColor="rgb(var(--pl-ink))" stopOpacity="0" />
                 <stop offset="1" stopColor="rgb(var(--pl-ink))" stopOpacity="0.05" />
@@ -956,7 +1175,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         )}
         {tool !== "cursor" && (
           <div className="pl-rc-hint">
-            {draft ? tr("Tap the second point")
+            {draft?.c ? tr("Tap the third point") : tool === "brush" ? tr("Draw with your finger") : draft ? tr("Tap the second point")
               : isPosition(tool) ? tr("Tap where you want to enter")
               : tool === "text" ? tr("Tap where the note goes")
               : twoPoint(tool) ? tr("Tap or drag on the chart to draw")
