@@ -116,6 +116,8 @@ export function ForexCalendar({ favorites }: { favorites: string[] }) {
     }
     return [...map.entries()];
   }, [shown, tz]);
+  // The free weekly feed only carries the current week; next week's file appears over the weekend.
+  const nextWeekMissing = range === "Next week" && !!nowMs && load.state === "ready" && !events.some((e) => inRange(e, "Next week", nowMs, tz));
   const upcoming = nowMs ? nextEvent(events.filter((e) => ccys.length === 0 || ccys.includes(e.currency)), now) : null;
 
   const toggleImpact = (k: Impact) => setImpacts((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]));
@@ -167,6 +169,11 @@ export function ForexCalendar({ favorites }: { favorites: string[] }) {
         <div className="pl-ffcal">{Array.from({ length: 8 }, (_, i) => <div key={i} className="pl-news-skel pl-shimmer" style={{ height: 44 }} />)}</div>
       ) : load.state === "error" ? (
         <Empty>{<T>{load.message}</T>}</Empty>
+      ) : nextWeekMissing ? (
+        <Empty>
+          <T>{"Next week's events aren't published yet. They usually appear over the weekend, by Sunday."}</T>{" "}
+          <T>{"Meanwhile, the TradingView view shows the upcoming schedule."}</T>
+        </Empty>
       ) : days.length === 0 ? (
         <Empty><T>{"No events match these filters."}</T></Empty>
       ) : (
