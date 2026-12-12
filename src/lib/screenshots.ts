@@ -6,7 +6,10 @@ export const MAX_SCREENSHOTS = 6;
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 /** Longest side after the browser shrinks an image. 1920 keeps chart candles sharp. */
 export const MAX_DIMENSION = 1920;
-/** Screenshots a single user can keep in total, so one account can't fill the database. */
+/**
+ * Screenshots a single user can keep in total while images are stored in the
+ * database, so one account can't fill it. With object storage there is no limit.
+ */
 export const MAX_SCREENSHOTS_PER_USER = 600;
 
 export const CAPTIONS = [

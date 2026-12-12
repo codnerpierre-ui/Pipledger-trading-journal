@@ -8,7 +8,8 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { Prisma } from "@/generated/prisma/client";
 import { parseTradeForm, type FieldErrors, type TradeInput } from "@/lib/trade-form";
-import { syncTradeScreenshots } from "@/lib/screenshot-store";
+import { syncTradeScreenshots, screenshotKeys } from "@/lib/screenshot-store";
+import { deleteObjects } from "@/lib/object-store";
 
 // Every action checks the signed-in user and only touches their own trades.
 
@@ -58,7 +59,9 @@ export async function updateTrade(id: string, prev: TradeFormState, formData: Fo
 
 export async function deleteTrade(id: string): Promise<void> {
   const user = await requireUser("/trades");
+  const keys = await screenshotKeys({ tradeId: id, userId: user.id });
   await db.trade.deleteMany({ where: { id, userId: user.id } });
+  await deleteObjects(keys);
   revalidatePath("/trades");
   revalidatePath("/");
   redirect("/trades");
