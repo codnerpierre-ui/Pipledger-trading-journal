@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
 import { BT_TIMEFRAMES, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
-import { DRAW_COLORS, FIB_LEVELS, barPos, barTime, fibPrice, isPosition, twoPoint, type Drawing, type DrawingType, type Pt } from "@/lib/drawings";
+import { CLASSIC_TYPES, DRAW_COLORS, FIB_LEVELS, barPos, barTime, fibPrice, isPosition, twoPoint, type Drawing, type DrawingType, type Pt } from "@/lib/drawings";
 import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, rsi, sma, stochastic, type ChartStyle, type Series, type Studies } from "@/lib/indicators";
 import { niceTicks } from "./dashboard/charts";
 import { useSize } from "./dashboard/ui";
@@ -19,7 +19,7 @@ export function when(t: number, tf: BtTimeframe, withYear = false, timeZone = "U
 
 export type Tool = "cursor" | DrawingType;
 export type Level = "sl" | "tp";
-export type HandleId = "a" | "b" | "sl" | "tp";
+export type HandleId = "a" | "b" | "c" | "sl" | "tp";
 export interface PlannedOrder { side: "buy" | "sell"; entry: number; sl: number; tp: number }
 type Drag =
   | { kind: "pan"; x0: number; off0: number; moved: boolean; touch: boolean; X: number; Y: number }
@@ -64,7 +64,7 @@ function distToSegment(px: number, py: number, ax: number, ay: number, bx: numbe
   return Math.hypot(px - (ax + k * dx), py - (ay + k * dy));
 }
 
-export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, setDrawings, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone = "UTC" }: {
+export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings: allDrawings, setDrawings, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone = "UTC" }: {
   candles: Candle[];
   ci: number;
   trades: BtTrade[];
@@ -87,6 +87,8 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings, s
 }) {
   const __t = useT();
   const tr = useT();
+  // Tools only the TradingView-engine chart draws are kept but not shown here.
+  const drawings = useMemo(() => allDrawings.filter((d) => CLASSIC_TYPES.has(d.type)), [allDrawings]);
   const [ref, size] = useSize<HTMLDivElement>();
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [bars, setBars] = useState(120);

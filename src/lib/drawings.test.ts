@@ -26,6 +26,14 @@ describe("chart drawings", () => {
     expect(cleanDrawings([{ id: "a", type: "trend", a: { t: 1, p: 2 }, color: "red" }])).toBeNull();
     expect(cleanDrawings([{ id: "w", type: "hline", a: { t: 1, p: 2 }, color: "#ffffff", width: 3, dash: "dotted" }])).toEqual([{ id: "w", type: "hline", a: { t: 1, p: 2 }, color: "#ffffff", width: 3, dash: "dotted" }]);
     expect(cleanDrawings([{ id: "w", type: "hline", a: { t: 1, p: 2 }, color: "#ffffff", width: 9, dash: "wavy" }])).toEqual([{ id: "w", type: "hline", a: { t: 1, p: 2 }, color: "#ffffff" }]);
+    // three-point tools need c; brushes need their points
+    const A = { t: 1, p: 2 }, B = { t: 2, p: 3 }, C = { t: 3, p: 2.5 };
+    expect(cleanDrawings([{ id: "c", type: "channel", a: A, b: B, color: "#ffffff" }])).toBeNull();
+    expect(cleanDrawings([{ id: "c", type: "channel", a: A, b: B, c: C, color: "#ffffff" }])).toEqual([{ id: "c", type: "channel", a: A, b: B, c: C, color: "#ffffff" }]);
+    expect(cleanDrawings([{ id: "p", type: "brush", a: A, b: B, pts: [A, B, C], color: "#ffffff" }])![0].pts!.length).toBe(3);
+    expect(cleanDrawings([{ id: "p", type: "brush", a: A, b: B, pts: [A], color: "#ffffff" }])).toBeNull();
+    expect(cleanDrawings([{ id: "u", type: "arrowup", a: A, color: "#ffffff" }])).toEqual([{ id: "u", type: "arrowup", a: A, color: "#ffffff" }]);
+    expect(cleanDrawings([{ id: "l", type: "long", a: A, b: B, sl: 1.5, tp: 3, risk: 250, color: "#ffffff" }])![0].risk).toBe(250);
     expect(cleanDrawings([{ id: "a", type: "fib", a: { t: 1, p: 2 }, b: { t: 2, p: 3 }, color: "javascript:" }])?.[0].color).toBe("#38bdf8");
     expect(cleanDrawings({})).toBeNull();
     expect(cleanDrawings([{ id: "p", type: "long", a: { t: 1, p: 1.1 }, b: { t: 9, p: 1.1 }, sl: 1.09, tp: 1.12, color: "#ffffff" }])?.[0]).toMatchObject({ sl: 1.09, tp: 1.12 });

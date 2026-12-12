@@ -452,7 +452,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                     onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} />
                 }>
                   <ReplayChartTV candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel}
-                    onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} />
+                    onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} riskAmount={riskAmount} />
                 </ChartBoundary>
               </div>
             )}
