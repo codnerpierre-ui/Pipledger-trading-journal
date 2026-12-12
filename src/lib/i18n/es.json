@@ -1785,5 +1785,18 @@
  "Keep Premium": "Mantener Premium",
  "When the trial ends your account moves to Free. Nothing is deleted.": "Cuando termine la prueba, tu cuenta pasa a Free. No se borra nada.",
  "Your free trial has ended": "Tu prueba gratuita ha terminado",
- "Your free trial ends tomorrow": "Tu prueba gratuita termina mañana"
+ "Your free trial ends tomorrow": "Tu prueba gratuita termina mañana",
+ "Tap Share": "Toca Compartir",
+ "in Safari's toolbar.": "en la barra de Safari.",
+ "Choose \"Add to Home Screen\", then Add.": "Elige \"Añadir a pantalla de inicio\" y luego Añadir.",
+ "Install PipLedger": "Instalar PipLedger",
+ "Open it from your home screen like an app, full screen, with alerts.": "Ábrelo desde la pantalla de inicio como una app, a pantalla completa y con alertas.",
+ "Install": "Instalar",
+ "Install the app": "Instalar la app",
+ "PipLedger is installed on this device. Open it from your home screen or app list.": "PipLedger está instalado en este dispositivo. Ábrelo desde la pantalla de inicio o la lista de apps.",
+ "Add PipLedger to your phone, tablet or computer: its own icon, full screen without the browser bar, quick shortcuts and alerts.": "Añade PipLedger a tu teléfono, tableta u ordenador: su propio icono, pantalla completa sin la barra del navegador, accesos rápidos y alertas.",
+ "In Chrome, open the ⋮ menu and choose \"Install app\" or \"Add to Home screen\".": "En Chrome, abre el menú ⋮ y elige \"Instalar app\" o \"Añadir a pantalla de inicio\".",
+ "In Safari, tap Share, then \"Add to Home Screen\".": "En Safari, toca Compartir y luego \"Añadir a pantalla de inicio\".",
+ "Computer": "Ordenador",
+ "In Chrome or Edge, click the install icon at the right of the address bar.": "En Chrome o Edge, haz clic en el icono de instalar a la derecha de la barra de direcciones."
 }

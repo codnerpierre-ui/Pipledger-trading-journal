@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Nav } from "@/components/nav";
 import { SiteFooter } from "@/components/site-footer";
 import { PREFS_SCRIPT } from "@/components/prefs";
+import { InstallBanner } from "@/components/install-app";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -20,7 +21,10 @@ export const metadata: Metadata = {
   description: "Forex trading journal: track trades, build discipline, grow your edge.",
   appleWebApp: { capable: true, title: "PipLedger", statusBarStyle: "black-translucent" },
   icons: { apple: "/apple-touch-icon.png" },
+  applicationName: "PipLedger",
 };
+
+export const viewport: Viewport = { themeColor: "#060709", viewportFit: "cover" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -37,6 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Nav />
         {children}
         <SiteFooter />
+        <InstallBanner />
       </body>
     </html>
   );
