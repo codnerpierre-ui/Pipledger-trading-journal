@@ -23,7 +23,7 @@ function useMacroHistory(): Load {
   useEffect(() => {
     let alive = true;
     const get = (u: string) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    Promise.all([get("/api/macro/history"), get("/api/macro")]).then(([h, l]) => {
+    Promise.all([get("/api/macro/history?v=2"), get("/api/macro")]).then(([h, l]) => {
       if (!alive) return;
       const hist = (h?.data ?? null) as MacroData | null;
       const latest = (l?.data ?? null) as MacroData | null;
