@@ -178,11 +178,13 @@ async function fred(id: string, from: string): Promise<Point[]> {
 }
 
 /** Everything the Macro page shows, for all eight currencies. */
-export async function macroData(): Promise<{ data: MacroData; sources: { name: string; ok: boolean }[]; errors: Record<string, string>; fresh: string[] }> {
-  const start = since(30);
+export async function macroData(opts: { months?: number; history?: boolean } = {}): Promise<{ data: MacroData; sources: { name: string; ok: boolean }[]; errors: Record<string, string>; fresh: string[] }> {
+  // The Macro page needs the last couple of years; the economic data charts (history) go back a decade.
+  const start = since(opts.months ?? 30);
+  const tail = (pts: Point[], n: number) => (opts.history ? pts : pts.slice(-n));
   const calendar = safe("Economic calendar", loadCalendar());
   const stored = safe("Stored releases", storedReleases());
-  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usUnemp, usGdp, usRate, euUnemp, euHicp, euGdp, ukUnemp, ukGdp, ca, auUnemp, auGdp, jpUnemp, jpGdp, chUnemp, chGdp, nzUnemp] = await Promise.all([
+  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usPpi, usUnemp, usGdp, usRate, euUnemp, euHicp, euGdp, ukUnemp, ukGdp, ca, auUnemp, auGdp, jpUnemp, jpGdp, chUnemp, chGdp, nzUnemp] = await Promise.all([
     safe("BIS policy rates", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/M.${bisAreas}/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
     safe("BIS policy rates (daily)", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${bisAreas}/all?lastNObservations=1&format=csv`).then(parseSdmxCsv)),
     safe("BIS CPI", text(`https://stats.bis.org/api/v1/data/WS_LONG_CPI/M.${bisAreas}.771/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
@@ -199,7 +201,8 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
     safe("FRED core PCE", fred("PCEPILFE", `${Number(start.slice(0, 4)) - 1}${start.slice(4)}-01`)),
     safe("FRED payrolls", fred("PAYEMS", `${start}-01`)),
     safe("FRED retail sales", fred("RSAFS", `${start}-01`)),
-    safe("FRED jobless claims", fred("ICSA", `${since(12)}-01`)),
+    safe("FRED PPI", fred("PPIFIS", `${Number(start.slice(0, 4)) - 1}${start.slice(4)}-01`)),
+    safe("FRED jobless claims", fred("ICSA", `${opts.history ? start : since(12)}-01`)),
     safe("FRED unemployment", fred("UNRATE", `${start}-01`)),
     safe("FRED GDP", fred("A191RL1Q225SBEA", `${Number(start.slice(0, 4)) - 1}-01-01`)),
     safe("FRED fed funds target", fred("DFEDTARU", `${start}-01`)),
@@ -237,29 +240,29 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
     if (c !== "USD") put(c, "cpi", cpi?.get(bis), "BIS consumer prices");
     if (c === "USD") continue;
     put(c, "unemployment", unemp?.get(oecd) ?? unempQ?.get(oecd), "OECD labour statistics");
-    put(c, "gdp", gdp?.get(oecd)?.slice(-12), "OECD quarterly national accounts");
+    put(c, "gdp", (gdp?.get(oecd) ? tail(gdp.get(oecd)!, 12) : undefined), "OECD quarterly national accounts");
   }
   // National statistics offices publish sooner than the OECD sets.
   put("GBP", "unemployment", ukUnemp ?? undefined, "Office for National Statistics");
-  put("GBP", "gdp", ukGdp?.slice(-12), "Office for National Statistics");
+  put("GBP", "gdp", (ukGdp ? tail(ukGdp, 12) : undefined), "Office for National Statistics");
   put("CAD", "unemployment", ca?.get(2062815)?.map((p) => ({ period: p.period.slice(0, 7), value: p.value })), "Statistics Canada");
-  put("CAD", "gdp", ca?.get(62305752) ? qoq(ca.get(62305752)!).slice(-12) : undefined, "Statistics Canada");
+  put("CAD", "gdp", ca?.get(62305752) ? tail(qoq(ca.get(62305752)!), 12) : undefined, "Statistics Canada");
   put("AUD", "unemployment", auUnemp ?? undefined, "Australian Bureau of Statistics");
   // Whichever is more recent: the OECD set or the national / FRED series.
   const prefer = (c: MacroCcy, key: IndicatorKey, pts: Point[] | null | undefined, source: string) => {
     const best = newer(data[c][key]?.points, pts ?? undefined);
     if (best && best !== data[c][key]?.points) put(c, key, best, source);
   };
-  prefer("AUD", "gdp", auGdp?.slice(-12), "Australian Bureau of Statistics");
+  prefer("AUD", "gdp", (auGdp ? tail(auGdp, 12) : undefined), "Australian Bureau of Statistics");
   prefer("JPY", "unemployment", jpUnemp?.map((p) => ({ period: p.period.slice(0, 7), value: p.value })), "OECD harmonised rate via FRED");
-  prefer("JPY", "gdp", jpGdp ? qoq(jpGdp).slice(-12) : undefined, "Cabinet Office via FRED");
+  prefer("JPY", "gdp", jpGdp ? tail(qoq(jpGdp), 12) : undefined, "Cabinet Office via FRED");
   prefer("CHF", "unemployment", chUnemp?.map((p) => ({ period: toQuarter(p.period), value: p.value })), "OECD harmonised rate via FRED");
-  prefer("CHF", "gdp", chGdp ? qoq(chGdp).slice(-12) : undefined, "SECO via FRED (Eurostat)");
+  prefer("CHF", "gdp", chGdp ? tail(qoq(chGdp), 12) : undefined, "SECO via FRED (Eurostat)");
   prefer("NZD", "unemployment", nzUnemp?.map((p) => ({ period: toQuarter(p.period), value: p.value })), "OECD harmonised rate via FRED");
   // Euro area: Eurostat publishes sooner than the OECD sets.
   put("EUR", "unemployment", euUnemp ?? undefined, "Eurostat");
-  put("EUR", "gdp", euGdp?.slice(-12), "Eurostat");
-  put("EUR", "cpi", euHicp?.slice(-25), "Eurostat HICP (latest month is the flash estimate)");
+  put("EUR", "gdp", (euGdp ? tail(euGdp, 12) : undefined), "Eurostat");
+  put("EUR", "cpi", (euHicp ? tail(euHicp, 25) : undefined), "Eurostat HICP (latest month is the flash estimate)");
   // US: FRED is quicker than the international sets.
   // Fed funds: the upper bound of the target range (how traders quote it), month-end values plus today's.
   if (usRate?.length) {
@@ -268,12 +271,13 @@ export async function macroData(): Promise<{ data: MacroData; sources: { name: s
     put("USD", "rate", [...monthly].map(([period, value]) => ({ period, value })), "Federal Reserve via FRED (target range upper bound)");
   }
   put("USD", "unemployment", usUnemp?.map((p) => ({ period: p.period.slice(0, 7), value: p.value })), "BLS via FRED");
-  put("USD", "gdp", usGdp?.map((p) => ({ period: `${p.period.slice(0, 4)}-Q${Math.floor(Number(p.period.slice(5, 7)) / 3) + 1}`, value: p.value })).slice(-12), "BEA via FRED (annualised)");
-  put("USD", "cpi", usCpi ? yoy(usCpi).slice(-25) : (cpi?.get("US") ?? undefined), usCpi ? "BLS via FRED" : "BIS consumer prices");
-  put("USD", "coreCpi", usCore ? yoy(usCore).slice(-25) : undefined, "BLS via FRED");
-  put("USD", "corePce", usPce ? yoy(usPce).slice(-25) : undefined, "BEA via FRED");
-  put("USD", "nfp", usNfp ? diff(usNfp).slice(-25) : undefined, "BLS via FRED");
-  put("USD", "retail", usRetail ? mom(usRetail).slice(-25) : undefined, "Census Bureau via FRED");
+  put("USD", "gdp", usGdp?.map((p) => ({ period: `${p.period.slice(0, 4)}-Q${Math.floor(Number(p.period.slice(5, 7)) / 3) + 1}`, value: p.value })).slice(opts.history ? 0 : -12), "BEA via FRED (annualised)");
+  put("USD", "cpi", usCpi ? tail(yoy(usCpi), 25) : (cpi?.get("US") ?? undefined), usCpi ? "BLS via FRED" : "BIS consumer prices");
+  put("USD", "coreCpi", usCore ? tail(yoy(usCore), 25) : undefined, "BLS via FRED");
+  put("USD", "corePce", usPce ? tail(yoy(usPce), 25) : undefined, "BEA via FRED");
+  put("USD", "nfp", usNfp ? tail(diff(usNfp), 25) : undefined, "BLS via FRED");
+  put("USD", "ppi", usPpi ? tail(yoy(usPpi), 25) : undefined, "BLS via FRED (final demand)");
+  put("USD", "retail", usRetail ? tail(mom(usRetail), 25) : undefined, "Census Bureau via FRED");
   put("USD", "claims", usClaims ? usClaims.map((p) => ({ period: p.period, value: p.value / 1000 })) : undefined, "Department of Labor via FRED");
 
   // Releases and rate decisions the official series haven't caught up with yet.

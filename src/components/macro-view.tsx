@@ -9,13 +9,14 @@ import { Card, Empty, useSize } from "./dashboard/ui";
 import { HedgeFundChart, HedgeFundTable, useFunds } from "./hedge-funds";
 import { MomentumScanner } from "./momentum-scanner";
 import { BankTrades } from "./bank-trades";
+import { EconCharts } from "./econ-charts";
 import { summarize } from "@/lib/cot-funds";
 import "./dashboard/dashboard.css";
 import { T, useT } from "./prefs";
 
 type Load = { state: "loading" } | { state: "error" } | { state: "ready"; data: MacroData; sources: { name: string; ok: boolean }[]; fetchedAt: string };
 
-const ORDER: IndicatorKey[] = ["rate", "cpi", "coreCpi", "corePce", "unemployment", "gdp", "nfp", "retail", "claims"];
+const ORDER: IndicatorKey[] = ["rate", "cpi", "coreCpi", "corePce", "ppi", "unemployment", "gdp", "nfp", "retail", "claims"];
 
 const fmt = (key: IndicatorKey, v: number) => {
   const u = INDICATORS[key].unit;
@@ -144,6 +145,8 @@ export function MacroView({ favorites }: { favorites: string[] }) {
   const [ccy, setCcy] = useState<MacroCcy>(first);
   const [sel, setSel] = useState<IndicatorKey>("cpi");
   const funds = useFunds();
+  // The economic data charts compare the selected currency with another (USD, or EUR for the dollar).
+  const [econB, setEconB] = useState<MacroCcy>(first === "USD" ? "EUR" : "USD");
   const fundRow = funds.state === "ready" ? funds.rows.find((r) => r.key === ccy) : undefined;
   // Each currency's COT index (0–100), for the scanner's smart bias.
   const cotIndex = useMemo(
@@ -296,6 +299,8 @@ export function MacroView({ favorites }: { favorites: string[] }) {
           )}
         </Card>
       </div>
+
+      <EconCharts a={ccy} b={econB === ccy ? (ccy === "USD" ? "EUR" : "USD") : econB} onA={setCcy} onB={setEconB} />
 
       {fundRow && (
         <Card title={__t(`Hedge funds · ${ccy}`)} info={__t("Weekly net positions over the past year from the CFTC Commitments of Traders report: hedge funds (Leveraged Funds) as bars and asset managers (pension and mutual funds) as the line. Funds tend to ride trends; extremes warn of crowded trades.")}>
