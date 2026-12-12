@@ -6,6 +6,8 @@ import type { Drawing } from "@/lib/drawings";
 import { LIVE_TF, LIVE_TFS, chartInstrument, historyFrom, pickTimeframe, toChartTrade, type JournalTradeLite } from "@/lib/live-chart";
 import { Segmented } from "./dashboard/ui";
 import { ReplayChart, when } from "./replay-chart";
+import { ReplayChartTV } from "./replay-chart-tv";
+import { ChartBoundary } from "./chart-boundary";
 import { T, useLang, useT, useTheme, useTimeZone } from "./prefs";
 import { TradingViewWidget } from "./tradingview-widget";
 
@@ -232,12 +234,22 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
           err && !candles.length ? <div className="pl-live-empty"><T>{err}</T></div> : <div className="pl-shimmer" style={{ height: full ? "100%" : 460, borderRadius: 14, flex: full ? 1 : undefined }} />
         ) : (
           <div className={full ? "pl-bt-fs-chart" : undefined}>
-            <ReplayChart
-              key={`${symbol}:${tf}`}
-              candles={candles} ci={ci} trades={chartTrades} inst={inst} tf={tf} startT={0}
-              drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
-              fill={full} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
-            />
+            {/* The same TradingView-style chart as the backtest; the classic chart takes over if it fails. */}
+            <ChartBoundary fallback={
+              <ReplayChart
+                key={`${symbol}:${tf}`}
+                candles={candles} ci={ci} trades={chartTrades} inst={inst} tf={tf} startT={0}
+                drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
+                fill={full} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
+              />
+            }>
+              <ReplayChartTV
+                key={`${symbol}:${tf}`}
+                candles={candles} ci={ci} trades={chartTrades} inst={inst} tf={tf} startT={0}
+                drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
+                fill={full} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
+              />
+            </ChartBoundary>
           </div>
         )}
       </div>
