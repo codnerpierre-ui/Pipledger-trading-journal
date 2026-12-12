@@ -7,6 +7,9 @@ import { CURRENCY_FLAGS } from "@/lib/market";
 import { niceTicks } from "./dashboard/charts";
 import { Card, Empty, useSize } from "./dashboard/ui";
 import { HedgeFundChart, HedgeFundTable, useFunds } from "./hedge-funds";
+import { MomentumScanner } from "./momentum-scanner";
+import { BankTrades } from "./bank-trades";
+import { summarize } from "@/lib/cot-funds";
 import "./dashboard/dashboard.css";
 import { T, useT } from "./prefs";
 
@@ -142,6 +145,11 @@ export function MacroView({ favorites }: { favorites: string[] }) {
   const [sel, setSel] = useState<IndicatorKey>("cpi");
   const funds = useFunds();
   const fundRow = funds.state === "ready" ? funds.rows.find((r) => r.key === ccy) : undefined;
+  // Each currency's COT index (0–100), for the scanner's smart bias.
+  const cotIndex = useMemo(
+    () => (funds.state === "ready" ? Object.fromEntries(funds.rows.map((r) => [r.key, summarize(r)?.index ?? null])) : {}),
+    [funds],
+  );
 
   useEffect(() => {
     let alive = true;
@@ -207,6 +215,10 @@ export function MacroView({ favorites }: { favorites: string[] }) {
       </Card>
 
       <HedgeFundTable load={funds} selected={ccy} onSelect={(k) => (MACRO_CCYS as readonly string[]).includes(k) && setCcy(k as MacroCcy)} />
+
+      <MomentumScanner cotIndex={cotIndex} focus={ccy} />
+
+      <BankTrades focus={ccy} />
 
       <div className="pl-chips pl-macro-ccys" role="tablist" aria-label={__t("Currency")}>
         {MACRO_CCYS.map((c) => (

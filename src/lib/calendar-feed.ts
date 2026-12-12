@@ -20,8 +20,19 @@ async function getJson(url: string, headers: Record<string, string> = {}) {
   return res.json();
 }
 
-/** Recent headlines from FinancialJuice and InvestingLive (failures give an empty list). */
-async function recentHeadlines(): Promise<SquawkItem[]> {
+/**
+ * Recent headlines from FinancialJuice and InvestingLive (failures give an empty list).
+ * Kept for two minutes, so the background jobs that read them share one download.
+ */
+let headlineCache: { at: number; items: SquawkItem[] } | null = null;
+export async function recentHeadlines(): Promise<SquawkItem[]> {
+  if (headlineCache && Date.now() - headlineCache.at < 120_000) return headlineCache.items;
+  const items = await downloadHeadlines();
+  if (items.length) headlineCache = { at: Date.now(), items };
+  return items;
+}
+
+async function downloadHeadlines(): Promise<SquawkItem[]> {
   // InvestingLive's central bank feed carries the rate decision headlines.
   const feeds = [...SQUAWK_SOURCES.map((s) => ({ s, url: s.url as string })), { s: SQUAWK_SOURCES[1], url: "https://investinglive.com/feed/centralbank" }];
   const lists = await Promise.all(
