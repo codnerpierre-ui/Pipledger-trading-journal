@@ -17,9 +17,9 @@ export function when(t: number, tf: BtTimeframe, withYear = false, timeZone = "U
   return `${date} ${d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz })}`;
 }
 
-type Tool = "cursor" | DrawingType;
-type Level = "sl" | "tp";
-type HandleId = "a" | "b" | "sl" | "tp";
+export type Tool = "cursor" | DrawingType;
+export type Level = "sl" | "tp";
+export type HandleId = "a" | "b" | "sl" | "tp";
 export interface PlannedOrder { side: "buy" | "sell"; entry: number; sl: number; tp: number }
 type Drag =
   | { kind: "pan"; x0: number; off0: number; moved: boolean; touch: boolean; X: number; Y: number }
@@ -30,8 +30,8 @@ type Drag =
   | { kind: "move"; id: string; pos0: number; p0: number; orig: Drawing }
   | { kind: "pinch"; d0: number; bars0: number };
 
-const ic = (d: ReactNode) => <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>;
-const TOOLS: { id: Tool; label: string; icon: ReactNode }[] = [
+export const ic = (d: ReactNode) => <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>;
+export const TOOLS: { id: Tool; label: string; icon: ReactNode }[] = [
   { id: "cursor", label: "Move / pan", icon: ic(<path d="M5 3l10 6-4.5 1.2L8.5 15z" />) },
   { id: "trend", label: "Trend line", icon: ic(<><path d="M4 16L16 4" /><circle cx="4" cy="16" r="1.6" /><circle cx="16" cy="4" r="1.6" /></>) },
   { id: "ray", label: "Ray", icon: ic(<><path d="M4 15L18 5" /><circle cx="4" cy="15" r="1.6" /><circle cx="10" cy="10.7" r="1.6" /></>) },
@@ -45,10 +45,10 @@ const TOOLS: { id: Tool; label: string; icon: ReactNode }[] = [
   { id: "text", label: "Text note", icon: ic(<path d="M4 5h12M10 5v11M7.5 16h5" />) },
 ];
 
-const newId = () => Math.random().toString(36).slice(2, 10);
-const STUDIES_KEY = "pl-chart-studies";
-const STUDY_COLORS = { ema1: "#f59e0b", ema2: "#a78bfa", sma: "#38bdf8", bb: "#94a3b8", rsi: "#a78bfa", macd: "#38bdf8", signal: "#f59e0b", stochK: "#38bdf8", stochD: "#f59e0b", atr: "#f472b6" };
-const STYLES: { id: ChartStyle; label: string }[] = [
+export const newId = () => Math.random().toString(36).slice(2, 10);
+export const STUDIES_KEY = "pl-chart-studies";
+export const STUDY_COLORS = { ema1: "#f59e0b", ema2: "#a78bfa", sma: "#38bdf8", bb: "#94a3b8", rsi: "#a78bfa", macd: "#38bdf8", signal: "#f59e0b", stochK: "#38bdf8", stochD: "#f59e0b", atr: "#f472b6" };
+export const STYLES: { id: ChartStyle; label: string }[] = [
   { id: "candles", label: "Candles" },
   { id: "heikin", label: "Heikin Ashi" },
   { id: "bars", label: "Bars" },

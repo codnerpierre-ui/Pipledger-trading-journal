@@ -8,6 +8,8 @@ import {
 import { Card, Empty, Segmented } from "./dashboard/ui";
 import { useT, T } from "./prefs";
 import { ReplayChart, when, type PlannedOrder } from "./replay-chart";
+import { ReplayChartTV } from "./replay-chart-tv";
+import { ChartBoundary } from "./chart-boundary";
 import type { Drawing } from "@/lib/drawings";
 import "./dashboard/dashboard.css";
 
@@ -445,8 +447,13 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
             )}
             {loadErr ? <Empty>{loadErr}</Empty> : !bar ? <div className="pl-shimmer" style={{ height: 460, borderRadius: 14 }} /> : (
               <div className={full ? "pl-bt-fs-chart" : undefined}>
-                <ReplayChart candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel}
-                  onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} />
+                <ChartBoundary fallback={
+                  <ReplayChart candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel}
+                    onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} />
+                }>
+                  <ReplayChartTV candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel}
+                    onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} />
+                </ChartBoundary>
               </div>
             )}
             <div className="pl-bt-controls">

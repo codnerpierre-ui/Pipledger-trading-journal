@@ -2351,3 +2351,20 @@ html[data-theme="ivory"] .pl-kpi-label { color: #2a2318; }
 .pl-guard-lots { display: grid; gap: 3px; margin-top: 10px; }
 .pl-guard-lots b { font: 700 22px var(--pl-mono); letter-spacing: -0.02em; }
 .pl-guard-lots span, .pl-guard-lots em { font-size: 12px; color: var(--pl-muted); font-style: normal; }
+
+/* Backtest chart on TradingView Lightweight Charts ----------------------------- */
+.pl-tvc-chart { min-height: 260px; }
+.pl-tvc-host { position: absolute; inset: 0; }
+.pl-tvc-legend { top: 6px; left: 10px; z-index: 3; }
+.pl-tvc-layer { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; overflow: hidden; touch-action: none; }
+.pl-tvc-layer.is-active { pointer-events: all; }
+.pl-tvc-layer.is-drawing { cursor: crosshair; }
+.pl-tvc-layer .pl-tvc-hitfill { pointer-events: visiblePainted; cursor: move; }
+.pl-tvc-layer .pl-tvc-hitline { stroke: transparent; stroke-width: 16; fill: none; pointer-events: stroke; cursor: move; }
+.pl-tvc-layer .pl-tvc-hitline.is-level { cursor: ns-resize; }
+.pl-tvc-layer .pl-rc-handle { cursor: grab; }
+.pl-tvc-done { stroke-width: 1.2; stroke-dasharray: 4 3; }
+.pl-tvc-done.is-win { stroke: #089981; }
+.pl-tvc-done.is-loss { stroke: #f23645; }
+.pl-tvc .pl-bt-zone.is-tp { fill: rgba(8, 153, 129, 0.12); }
+.pl-tvc .pl-bt-zone.is-sl { fill: rgba(242, 54, 69, 0.12); }
