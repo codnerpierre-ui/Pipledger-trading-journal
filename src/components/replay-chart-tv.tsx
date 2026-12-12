@@ -16,7 +16,7 @@ import { DRAW_COLORS, FIB_LEVELS, LINE_DASHES, LINE_WIDTHS, barPos, barTime, das
 import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, rsi, sma, stochastic, type ChartStyle, type Series, type Studies } from "@/lib/indicators";
 import { useSize } from "./dashboard/ui";
 import { useT, useTheme } from "./prefs";
-import { STUDIES_KEY, STUDY_COLORS, STYLES, TOOLS, ic, newId, when, type HandleId, type Level, type PlannedOrder, type Tool } from "./replay-chart";
+import { STUDIES_KEY, STUDY_COLORS, STYLES, ic, newId, when, type HandleId, type Level, type PlannedOrder, type Tool } from "./replay-chart";
 
 type Drag =
   | { kind: "draft"; x0: number; y0: number }
@@ -35,6 +35,60 @@ const LINE_DASHED = 2 as never; // LINE_DASHED
 const TICK_YEAR = 0; // TickMarkType.Year
 const TICK_MONTH = 1;
 const TICK_DAY = 2;
+
+/* Toolbar: tools in groups, like TradingView's left panel. */
+const tvi = (d: ReactNode) => <svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>;
+const TV_ICONS: Record<string, ReactNode> = {
+  cursor: tvi(<><path d="M14 4v20M4 14h20" /><circle cx="14" cy="14" r="2.2" fill="currentColor" stroke="none" /></>),
+  trend: tvi(<><path d="M6.5 21.5l15-15" /><circle cx="5.5" cy="22.5" r="2" /><circle cx="22.5" cy="5.5" r="2" /></>),
+  ray: tvi(<><path d="M6.5 20.5L25 8" /><circle cx="5.5" cy="21.2" r="2" /><circle cx="13" cy="16.2" r="2" /></>),
+  hline: tvi(<><path d="M3 14h8.5M16.5 14H25" /><circle cx="14" cy="14" r="2.2" /></>),
+  vline: tvi(<><path d="M14 3v8.5M14 16.5V25" /><circle cx="14" cy="14" r="2.2" /></>),
+  fib: tvi(<><path d="M3 6h22M3 11h22M3 15.5h22M3 22h22" /><path d="M5 22L23 6" strokeDasharray="2 2.5" /></>),
+  rect: tvi(<><rect x="6" y="8" width="16" height="12" rx="1" /><circle cx="6" cy="8" r="1.8" fill="currentColor" stroke="none" /><circle cx="22" cy="20" r="1.8" fill="currentColor" stroke="none" /></>),
+  long: tvi(<><rect x="5" y="5" width="18" height="9" fill="#089981" fillOpacity="0.35" stroke="#089981" /><rect x="5" y="14" width="18" height="7" fill="#f23645" fillOpacity="0.3" stroke="#f23645" /><path d="M14 12V7M11.5 9.5L14 7l2.5 2.5" /></>),
+  short: tvi(<><rect x="5" y="6" width="18" height="7" fill="#f23645" fillOpacity="0.3" stroke="#f23645" /><rect x="5" y="13" width="18" height="9" fill="#089981" fillOpacity="0.35" stroke="#089981" /><path d="M14 15v5M11.5 17.5L14 20l2.5-2.5" /></>),
+  measure: tvi(<><path d="M14 4v20M9 9l5-5 5 5M9 19l5 5 5-5" /></>),
+  text: tvi(<><path d="M7 7h14M14 7v15M11 22h6" /></>),
+  magnet: tvi(<><path d="M8 5v9a6 6 0 0 0 12 0V5" /><path d="M8 5h4v9a2 2 0 0 0 4 0V5h4" /><path d="M8 9h4M16 9h4" /></>),
+  stay: tvi(<><path d="M6 22l2-6 10-10 4 4-10 10z" /><path d="M16 8l4 4" /><rect x="17" y="18" width="7" height="6" rx="1" /><path d="M18.5 18v-1.5a2 2 0 0 1 4 0V18" /></>),
+  lock: tvi(<><rect x="7" y="13" width="14" height="10" rx="2" /><path d="M10 13V9.5a4 4 0 0 1 8 0V13" /></>),
+  unlock: tvi(<><rect x="7" y="13" width="14" height="10" rx="2" /><path d="M10 13V9.5a4 4 0 0 1 7.6-1.6" /></>),
+  eye: tvi(<><path d="M3 14s4-7 11-7 11 7 11 7-4 7-11 7S3 14 3 14z" /><circle cx="14" cy="14" r="3" /></>),
+  eyeOff: tvi(<><path d="M3 14s4-7 11-7c2 0 3.8.6 5.3 1.5M25 14s-4 7-11 7c-2 0-3.8-.6-5.3-1.5" /><path d="M5 23L23 5" /></>),
+  trash: tvi(<><path d="M6 8h16M11 8V5.5h6V8M8 8l1 15h10l1-15" /><path d="M12 12v7M16 12v7" /></>),
+  gear: tvi(<><circle cx="14" cy="14" r="3.2" /><path d="M14 3.5v3M14 21.5v3M3.5 14h3M21.5 14h3M6.6 6.6l2.1 2.1M19.3 19.3l2.1 2.1M6.6 21.4l2.1-2.1M19.3 8.7l2.1-2.1" /></>),
+};
+const TOOL_LABEL: Record<Tool, string> = {
+  cursor: "Cross", trend: "Trend line", ray: "Ray", hline: "Horizontal line", vline: "Vertical line", fib: "Fib retracement",
+  rect: "Rectangle", long: "Long position", short: "Short position", measure: "Price range", text: "Text",
+};
+const GROUPS: { id: string; label: string; tools: Tool[] }[] = [
+  { id: "lines", label: "Trend line tools", tools: ["trend", "ray", "hline", "vline"] },
+  { id: "fib", label: "Fibonacci tools", tools: ["fib"] },
+  { id: "shapes", label: "Geometric shapes", tools: ["rect"] },
+  { id: "predict", label: "Prediction and measurement", tools: ["long", "short", "measure"] },
+  { id: "text", label: "Annotation tools", tools: ["text"] },
+];
+
+/** How the chart looks: background, grid and candle colours. Kept on this device. */
+interface Look { bg: string | null; grid: boolean; upBody: string; downBody: string; upBorder: string; downBorder: string; upWick: string; downWick: string }
+const LOOK_KEY = "pl-chart-look";
+const DEFAULT_LOOK: Look = { bg: null, grid: true, upBody: "#089981", downBody: "#f23645", upBorder: "#089981", downBorder: "#f23645", upWick: "#089981", downWick: "#f23645" };
+const isHex = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+function cleanLook(raw: unknown): Look {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const out = { ...DEFAULT_LOOK };
+  for (const k of ["upBody", "downBody", "upBorder", "downBorder", "upWick", "downWick"] as const) if (isHex(o[k])) out[k] = o[k] as string;
+  out.bg = isHex(o.bg) ? (o.bg as string) : null;
+  out.grid = o.grid !== false;
+  return out;
+}
+/** Is a background colour light (then the scales need dark text)? */
+const isLight = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150;
+};
 
 // TradingView's own colours.
 const UP = "#089981";
@@ -94,6 +148,25 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const [draft, setDraft] = useState<Drawing | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [flyout, setFlyout] = useState<string | null>(null);
+  const [groupTool, setGroupTool] = useState<Record<string, Tool>>({});
+  const [magnet, setMagnet] = useState(false);
+  const [stay, setStay] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [look, setLookState] = useState<Look>(DEFAULT_LOOK);
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(LOOK_KEY);
+      if (raw) { const v = cleanLook(JSON.parse(raw)); const id = setTimeout(() => setLookState(v), 0); return () => clearTimeout(id); }
+    } catch {}
+  }, []);
+  const setLook = (patch: Partial<Look> | null) => setLookState((l) => {
+    const next = patch ? { ...l, ...patch } : DEFAULT_LOOK;
+    try { window.localStorage.setItem(LOOK_KEY, JSON.stringify(next)); } catch {}
+    return next;
+  });
   const [dragging, setDragging] = useState(false);
   const [geoTick, setGeoTick] = useState(0);
   const [pane, setPane] = useState({ w: 0, h: 0 });
@@ -153,6 +226,9 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   };
 
   /* ── The chart itself ─────────────────────────────────────────────── */
+
+  const [seriesVersion, setSeriesVersion] = useState(0);
+  const dataLen = useRef(-1);
 
   const dark = mode !== "light";
   const colors = useMemo(() => ({
@@ -215,14 +291,30 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const chart = chartRef.current;
     if (!chart) return;
     chart.applyOptions({
-      layout: { textColor: colors.text },
-      grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
+      layout: {
+        textColor: look.bg ? (isLight(look.bg) ? "#131722" : "#b2b5be") : colors.text,
+        background: { type: SOLID, color: look.bg ?? "transparent" },
+      },
+      grid: {
+        vertLines: { visible: look.grid, color: look.bg ? (isLight(look.bg) ? "rgba(42,46,57,0.07)" : "rgba(242,242,242,0.07)") : colors.grid },
+        horzLines: { visible: look.grid, color: look.bg ? (isLight(look.bg) ? "rgba(42,46,57,0.07)" : "rgba(242,242,242,0.07)") : colors.grid },
+      },
       rightPriceScale: { borderColor: colors.border },
       timeScale: { borderColor: colors.border, tickMarkFormatter: (t: Time, type: number) => tickLabel(t as number, type, tf, timeZone) },
       crosshair: { vertLine: { color: colors.cross, labelBackgroundColor: dark ? "#363a45" : "#131722" }, horzLine: { color: colors.cross, labelBackgroundColor: dark ? "#363a45" : "#131722" } },
       localization: { timeFormatter: (t: Time) => when(t as number, tf, true, timeZone) },
     });
-  }, [colors, dark, tf, timeZone]);
+  }, [colors, dark, tf, timeZone, look]);
+
+  // Candle colours on the price series.
+  useEffect(() => {
+    const m = mainRef.current;
+    if (!m) return;
+    if (style === "candles" || style === "heikin")
+      m.applyOptions({ upColor: look.upBody, downColor: look.downBody, borderUpColor: look.upBorder, borderDownColor: look.downBorder, wickUpColor: look.upWick, wickDownColor: look.downWick } as never);
+    else if (style === "bars") m.applyOptions({ upColor: look.upBody, downColor: look.downBody } as never);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [look, seriesVersion]);
 
   // The price series and the studies: rebuilt when the style or the set of studies changes.
   const studyKey = `${style}|${["ema1", "ema2", "sma", "bb", "rsi", "macd", "stoch", "atr"].map((k) => (studies[k as keyof Studies] as { on: boolean }).on ? k : "").join(",")}|${inst.digits}`;
@@ -274,8 +366,6 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     setSeriesVersion((v) => v + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [studyKey, paneH]);
-  const [seriesVersion, setSeriesVersion] = useState(0);
-  const dataLen = useRef(-1);
 
   // Study panes get a fixed height once the chart has its new size; the price pane takes the rest.
   useEffect(() => {
@@ -393,7 +483,18 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const posAt = (X: number) => (chart ? (chart.timeScale().coordinateToLogical(X) as number | null) ?? 0 : 0);
   const priceAt = (Y: number) => (main ? (main.coordinateToPrice(Y) as number | null) ?? live.c : live.c);
   const xOf = (p: Pt) => x(barPos(times, p.t, step));
-  const ptAt = (X: number, Y: number): Pt => ({ t: barTime(times, posAt(X), step), p: priceAt(Y) });
+  /** Chart point under the pointer; with the magnet on, the price snaps to the bar's open, high, low or close. */
+  const ptAt = (X: number, Y: number): Pt => {
+    const pos = posAt(X);
+    let p = priceAt(Y);
+    const i = Math.round(pos);
+    if (magnet && i >= 0 && i <= ci) {
+      const k = candles[i];
+      const best = [k.o, k.h, k.l, k.c].map((v) => ({ v, d: Math.abs(y(v) - Y) })).sort((a, b) => a.d - b.d)[0];
+      if (best.d < 60) p = best.v;
+    }
+    return { t: barTime(times, pos, step), p };
+  };
   const slot = Math.max(1, x(1) - x(0));
   const bars = Math.max(20, w / slot);
 
@@ -405,6 +506,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const finish = (d: Drawing) => {
     setDrawings((ds) => [...ds, d]);
     setDraft(null);
+    if (stay) return; // keep drawing with the same tool
     setSelected(d.id);
     setTool("cursor");
   };
@@ -552,7 +654,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
 
   /* ── Drawings ─────────────────────────────────────────────────────── */
 
-  const hitAttrs = (d: Drawing, ghost: boolean) => (ghost ? {} : { "data-hit": "drawing", "data-id": d.id });
+  const hitAttrs = (d: Drawing, ghost: boolean) => (ghost || locked ? {} : { "data-hit": "drawing", "data-id": d.id });
   const renderDrawing = (d: Drawing, ghost = false) => {
     const isSel = !ghost && d.id === selected;
     const xa = xOf(d.a);
@@ -700,7 +802,10 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   };
 
   const futureX = x(ci) + slot / 2;
-  const restyle = (patch: Partial<Drawing>) => { if (sel) setDrawings((ds) => ds.map((d) => (d.id === sel.id ? { ...d, ...patch } : d))); };
+  const restyle = (patch: Partial<Drawing>) => {
+    if (patch.color) setColor(patch.color); // new drawings take the last colour picked
+    if (sel) setDrawings((ds) => ds.map((d) => (d.id === sel.id ? { ...d, ...patch } : d)));
+  };
   const lineLike = sel && !isPosition(sel.type) && sel.type !== "text" && sel.type !== "measure";
   // TradingView-style floating bar for the selected drawing: colour, thickness, style, delete.
   const editBar = sel && tool === "cursor" && !dragging ? (
@@ -736,33 +841,45 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
 
   return (
     <div className={`pl-rc pl-tvc ${fill ? "is-fill" : ""}`}>
-      <div className="pl-rc-tools" role="toolbar" aria-label={tr("Drawing tools")} style={fill ? undefined : { maxHeight: height }}>
-        {TOOLS.map((t) => (
-          <button key={t.id} type="button" className={tool === t.id ? "is-on" : ""} aria-pressed={tool === t.id} title={tr(t.label)} aria-label={tr(t.label)}
-            onClick={() => { setTool(t.id); setDraft(null); if (t.id !== "cursor") setSelected(null); }}>
-            {t.icon}
-          </button>
-        ))}
-        <button type="button" className={studiesOpen ? "is-on" : ""} aria-pressed={studiesOpen} title={tr("Indicators")} aria-label={tr("Indicators")} onClick={() => setStudiesOpen((o) => !o)}>
-          <span className="pl-rc-fx">ƒx</span>
+      <div className="pl-rc-tools pl-tvc-tools" role="toolbar" aria-label={tr("Drawing tools")} style={fill ? undefined : { maxHeight: height }}>
+        <button type="button" className={tool === "cursor" ? "is-on" : ""} aria-pressed={tool === "cursor"} title={tr("Cross")} aria-label={tr("Cross")}
+          onClick={() => { setTool("cursor"); setDraft(null); setFlyout(null); }}>
+          {TV_ICONS.cursor}
         </button>
+        {GROUPS.map((g) => {
+          const current = groupTool[g.id] ?? g.tools[0];
+          const active = g.tools.includes(tool);
+          const shown = active ? tool : current;
+          const multi = g.tools.length > 1;
+          return (
+            <div key={g.id} className="pl-tvc-group">
+              <button type="button" className={`${active ? "is-on" : ""} ${multi ? "has-more" : ""}`} aria-pressed={active} aria-haspopup={multi ? "menu" : undefined} aria-expanded={multi ? flyout === g.id : undefined}
+                title={tr(multi ? g.label : TOOL_LABEL[shown])} aria-label={tr(multi ? g.label : TOOL_LABEL[shown])}
+                onClick={() => {
+                  if (multi) { setFlyout((f) => (f === g.id ? null : g.id)); return; }
+                  setTool(shown); setDraft(null); setSelected(null); setFlyout(null);
+                }}>
+                {TV_ICONS[shown]}
+              </button>
+              {flyout === g.id && (
+                <div className="pl-tvc-flyout" role="menu" aria-label={tr(g.label)}>
+                  <b>{tr(g.label)}</b>
+                  {g.tools.map((tl) => (
+                    <button key={tl} type="button" role="menuitem" className={tool === tl ? "is-on" : ""}
+                      onClick={() => { setTool(tl); setGroupTool((m) => ({ ...m, [g.id]: tl })); setDraft(null); setSelected(null); setFlyout(null); }}>
+                      {TV_ICONS[tl]}<span>{tr(TOOL_LABEL[tl])}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
         <span className="pl-rc-sep" />
-        <div className="pl-rc-colors">
-          {DRAW_COLORS.map((c) => (
-            <button key={c} type="button" className={`pl-rc-color ${(sel?.color ?? color) === c ? "is-on" : ""}`} style={{ background: c }} aria-label={c}
-              onClick={() => { setColor(c); if (sel) setDrawings((ds) => ds.map((d) => (d.id === sel.id ? { ...d, color: c } : d))); }} />
-          ))}
-        </div>
-        <span className="pl-rc-sep" />
-        {sel?.type === "text" && (
-          <button type="button" title={tr("Edit note")} aria-label={tr("Edit note")}
-            onClick={() => { const text = editNote(sel); if (text) setDrawings((ds) => ds.map((d) => (d.id === sel.id ? { ...d, text } : d))); }}>
-            {ic(<><path d="M4 16l1-4 8-8 3 3-8 8z" /><path d="M11.5 5.5l3 3" /></>)}
-          </button>
-        )}
-        <button type="button" disabled={!sel} title={tr("Delete drawing")} aria-label={tr("Delete drawing")} onClick={() => { if (sel) { setDrawings((ds) => ds.filter((d) => d.id !== sel.id)); setSelected(null); } }}>
-          {ic(<><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10" /></>)}
-        </button>
+        <button type="button" className={magnet ? "is-toggle" : ""} aria-pressed={magnet} title={tr("Magnet: snap to open, high, low, close")} aria-label={tr("Magnet: snap to open, high, low, close")} onClick={() => setMagnet((v) => !v)}>{TV_ICONS.magnet}</button>
+        <button type="button" className={stay ? "is-toggle" : ""} aria-pressed={stay} title={tr("Stay in drawing mode")} aria-label={tr("Stay in drawing mode")} onClick={() => setStay((v) => !v)}>{TV_ICONS.stay}</button>
+        <button type="button" className={locked ? "is-toggle" : ""} aria-pressed={locked} title={tr(locked ? "Unlock all drawings" : "Lock all drawings")} aria-label={tr(locked ? "Unlock all drawings" : "Lock all drawings")} onClick={() => { setLocked((v) => !v); setSelected(null); }}>{locked ? TV_ICONS.lock : TV_ICONS.unlock}</button>
+        <button type="button" className={hidden ? "is-toggle" : ""} aria-pressed={hidden} title={tr(hidden ? "Show all drawings" : "Hide all drawings")} aria-label={tr(hidden ? "Show all drawings" : "Hide all drawings")} onClick={() => { setHidden((v) => !v); setSelected(null); }}>{hidden ? TV_ICONS.eyeOff : TV_ICONS.eye}</button>
         <button type="button" disabled={drawings.length === 0} className={confirmClear ? "is-danger" : ""} title={confirmClear ? tr("Tap again to clear all drawings") : tr("Clear all drawings")} aria-label={tr("Clear all drawings")}
           onClick={() => {
             if (!confirmClear) { setConfirmClear(true); setTimeout(() => setConfirmClear(false), 3000); return; }
@@ -770,7 +887,14 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             setSelected(null);
             setConfirmClear(false);
           }}>
-          {confirmClear ? <b>✓</b> : ic(<><path d="M4 4l12 12M16 4L4 16" /></>)}
+          {confirmClear ? <b>✓</b> : TV_ICONS.trash}
+        </button>
+        <span className="pl-rc-sep" />
+        <button type="button" className={studiesOpen ? "is-on" : ""} aria-pressed={studiesOpen} title={tr("Indicators")} aria-label={tr("Indicators")} onClick={() => { setStudiesOpen((o) => !o); setSettingsOpen(false); }}>
+          <span className="pl-rc-fx">ƒx</span>
+        </button>
+        <button type="button" className={settingsOpen ? "is-on" : ""} aria-pressed={settingsOpen} title={tr("Chart settings")} aria-label={tr("Chart settings")} onClick={() => { setSettingsOpen((o) => !o); setStudiesOpen(false); }}>
+          {TV_ICONS.gear}
         </button>
       </div>
 
@@ -826,7 +950,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
               if (v == null) return null;
               return <line key={`${t.id}-${which}`} x1={0} x2={w} y1={y(v)} y2={y(v)} className="pl-tvc-hitline is-level" data-hit="level" data-id={t.id} data-which={which} />;
             }))}
-            {drawings.map((d) => renderDrawing(d))}
+            {!hidden && drawings.map((d) => renderDrawing(d))}
             {draft && renderDrawing(draft, true)}
           </svg>
         )}
@@ -841,6 +965,34 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         )}
         {placeBtn}
         {editBar}
+        {settingsOpen && (
+          <div className="pl-rc-studies pl-tvc-settings" role="dialog" aria-label={tr("Chart settings")}>
+            <div className="pl-rc-studies-head"><b>{tr("Chart settings")}</b><button type="button" onClick={() => setSettingsOpen(false)} aria-label={tr("Close")}>✕</button></div>
+            <b>{tr("Candles")}</b>
+            {([["Body", "upBody", "downBody"], ["Borders", "upBorder", "downBorder"], ["Wick", "upWick", "downWick"]] as const).map(([label, up, down]) => (
+              <div key={label} className="pl-tvc-set-row">
+                <span>{tr(label)}</span>
+                <label className="pl-tvc-colorpick" title={tr("Up")}><input type="color" value={look[up]} onChange={(e) => setLook({ [up]: e.target.value })} aria-label={`${tr(label)} ${tr("Up")}`} /></label>
+                <label className="pl-tvc-colorpick" title={tr("Down")}><input type="color" value={look[down]} onChange={(e) => setLook({ [down]: e.target.value })} aria-label={`${tr(label)} ${tr("Down")}`} /></label>
+              </div>
+            ))}
+            <div className="pl-tvc-set-row is-presets">
+              {([["#089981", "#f23645"], ["#26a69a", "#ef5350"], ["#22c55e", "#ef4444"], ["#ffffff", "#000000"], ["#2962ff", "#ff9800"]] as const).map(([u, d]) => (
+                <button key={u + d} type="button" className="pl-tvc-preset" title={tr("Use these colours")} aria-label={`${u} / ${d}`}
+                  onClick={() => setLook({ upBody: u, upBorder: u === "#ffffff" ? "#787b86" : u, upWick: u === "#ffffff" ? "#787b86" : u, downBody: d, downBorder: d, downWick: d })}>
+                  <i style={{ background: u }} /><i style={{ background: d }} />
+                </button>
+              ))}
+            </div>
+            <b>{tr("Background")}</b>
+            <div className="pl-tvc-set-row">
+              <label className="pl-rc-study"><input type="checkbox" checked={look.bg == null} onChange={(e) => setLook({ bg: e.target.checked ? null : dark ? "#131722" : "#ffffff" })} /><span>{tr("Follow the theme")}</span></label>
+              {look.bg != null && <label className="pl-tvc-colorpick"><input type="color" value={look.bg} onChange={(e) => setLook({ bg: e.target.value })} aria-label={tr("Background colour")} /></label>}
+            </div>
+            <label className="pl-rc-study"><input type="checkbox" checked={look.grid} onChange={(e) => setLook({ grid: e.target.checked })} /><span>{tr("Grid lines")}</span></label>
+            <button type="button" className="pl-btn pl-tvc-reset" onClick={() => setLook(null)}>{tr("Reset to default")}</button>
+          </div>
+        )}
         {studiesOpen && (
           <div className="pl-rc-studies" role="dialog" aria-label={tr("Indicators")}>
             <div className="pl-rc-studies-head"><b>{tr("Chart type")}</b><button type="button" onClick={() => setStudiesOpen(false)} aria-label={tr("Close")}>✕</button></div>

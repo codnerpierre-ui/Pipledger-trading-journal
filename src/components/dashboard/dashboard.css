@@ -2376,3 +2376,29 @@ html[data-theme="ivory"] .pl-kpi-label { color: #2a2318; }
 .pl-tvc-edit > .pl-tvc-swatch.is-on { box-shadow: 0 0 0 2px rgb(var(--pl-surface)), 0 0 0 4px var(--pl-strong); background-clip: padding-box; }
 .pl-tvc-edit .pl-rc-sep { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--pl-line-2); }
 .pl-tvc-auto { font: 700 13px var(--pl-mono) !important; }
+
+/* TradingView-style toolbar */
+.pl-tvc-tools { gap: 2px; padding: 4px 3px; border-radius: 10px; }
+.pl-tvc-tools > button, .pl-tvc-group > button { display: grid; place-items: center; width: 40px; height: 38px; border-radius: 6px; border: 0; background: none; color: var(--pl-muted); cursor: pointer; position: relative; }
+.pl-tvc-tools > button:hover:not(:disabled), .pl-tvc-group > button:hover { color: var(--pl-strong); background: rgb(var(--pl-ink) / 0.07); }
+.pl-tvc-tools > button.is-on, .pl-tvc-group > button.is-on { color: #2962ff; background: rgba(41, 98, 255, 0.14); }
+.pl-tvc-tools > button.is-toggle { color: #2962ff; }
+.pl-tvc-group > button.has-more::after { content: ""; position: absolute; right: 3px; bottom: 3px; border: 3px solid transparent; border-right-color: currentColor; border-bottom-color: currentColor; opacity: 0.7; }
+.pl-tvc-group { position: relative; }
+.pl-tvc-flyout { position: absolute; left: calc(100% + 8px); top: -4px; z-index: 20; min-width: 210px; display: grid; gap: 2px; padding: 6px; border-radius: 10px; border: 1px solid var(--pl-line-2); background: rgb(var(--pl-surface) / 0.98); box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.7); }
+.pl-tvc-flyout > b { padding: 4px 8px 6px; font: 700 10.5px var(--pl-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--pl-muted); }
+.pl-tvc-flyout > button { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border: 0; border-radius: 7px; background: none; color: var(--pl-strong); font: 500 13.5px inherit; font-family: inherit; text-align: left; cursor: pointer; }
+.pl-tvc-flyout > button:hover { background: rgb(var(--pl-ink) / 0.07); }
+.pl-tvc-flyout > button.is-on { color: #2962ff; background: rgba(41, 98, 255, 0.12); }
+.pl-rc.pl-tvc .pl-rc-tools { overflow: visible; }
+.pl-tvc-settings .pl-tvc-set-row { display: flex; align-items: center; gap: 10px; }
+.pl-tvc-set-row > span { flex: 1; color: var(--pl-muted); }
+.pl-tvc-set-row.is-presets { flex-wrap: wrap; gap: 6px; }
+.pl-tvc-colorpick { display: inline-grid; width: 34px; height: 26px; border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--pl-line-2); cursor: pointer; }
+.pl-tvc-colorpick input { width: 48px; height: 40px; margin: -7px; border: 0; padding: 0; background: none; cursor: pointer; }
+.pl-tvc-preset { display: flex; gap: 3px; padding: 5px; border-radius: 7px; border: 1px solid var(--pl-line-2); background: none; cursor: pointer; }
+.pl-tvc-preset i { width: 14px; height: 14px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.4); }
+.pl-tvc-reset { justify-self: start; }
+@media (max-width: 640px) {
+  .pl-tvc-flyout { left: 0; top: calc(100% + 6px); }
+}
