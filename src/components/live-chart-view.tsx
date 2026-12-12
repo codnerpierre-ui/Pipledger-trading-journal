@@ -8,6 +8,8 @@ import { Segmented } from "./dashboard/ui";
 import { ReplayChart, when } from "./replay-chart";
 import { ReplayChartTV } from "./replay-chart-tv";
 import { ChartBoundary } from "./chart-boundary";
+import { PairMacroPanel } from "./pair-macro-panel";
+import { pairSides, type ChartEvent } from "@/lib/pair-macro";
 import { T, useLang, useT, useTheme, useTimeZone } from "./prefs";
 import { TradingViewWidget } from "./tradingview-widget";
 
@@ -18,12 +20,13 @@ const tone = (v: number | null) => (v == null ? "" : v > 0 ? "pl-up" : v < 0 ? "
 
 type Focus = { key: string; t0: number; t1: number };
 
-export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initialDrawings }: {
+export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initialDrawings, premium = false }: {
   trades: JournalTradeLite[];
   initialSymbol: string;
   initialTf: BtTimeframe;
   focusId: string | null;
   initialDrawings: Drawing[];
+  premium?: boolean;
 }) {
   const tr = useT();
   const tz = useTimeZone();
@@ -33,6 +36,8 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const [err, setErr] = useState<string | null>(null);
   const [updated, setUpdated] = useState<number | null>(null);
   const [showTrades, setShowTrades] = useState(true);
+  const [showEvents, setShowEvents] = useState(true);
+  const [events, setEvents] = useState<ChartEvent[]>([]);
   const [full, setFull] = useState(false);
   const [mode, setMode] = useState<"pl" | "tv">("pl");
   const theme = useTheme();
@@ -82,6 +87,22 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
     load();
     return () => { alive = false; clearTimeout(timer); };
   }, [symbol, tf, reach, spec.refreshMs]);
+
+  // Economic events for the pair's currencies, marked on the chart and listed under it.
+  const sides = pairSides(symbol);
+  useEffect(() => {
+    let alive = true;
+    setEvents([]);
+    if (!pairSides(symbol)) return;
+    const load = () =>
+      fetch(`/api/chart/events?symbol=${symbol}`)
+        .then((r) => (r.ok ? r.json() : { events: [] }))
+        .then((j) => alive && setEvents(Array.isArray(j.events) ? j.events : []))
+        .catch(() => {});
+    load();
+    const id = setInterval(load, 5 * 60_000);
+    return () => { alive = false; clearInterval(id); };
+  }, [symbol]);
 
   // Drawings belong to a market: fetch them when it changes, save a moment after they change.
   useEffect(() => {
@@ -193,6 +214,11 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
       <button type="button" className={`pl-live-toggle ${showTrades ? "is-on" : ""}`} aria-pressed={showTrades} onClick={() => setShowTrades((v) => !v)}>
         <span aria-hidden>◆</span> <T>{"My trades"}</T>{mine.length ? ` (${mine.length})` : ""}
       </button>
+      {sides && (
+        <button type="button" className={`pl-live-toggle ${showEvents ? "is-on" : ""}`} aria-pressed={showEvents} onClick={() => setShowEvents((v) => !v)}>
+          <span aria-hidden>⚑</span> <T>{"Events"}</T>
+        </button>
+      )}
       <span className={`pl-live-status ${err ? "is-error" : stale ? "is-closed" : "is-live"}`}>
         {err ? <T>{err}</T>
           : !last ? <T>{"Loading…"}</T>
@@ -248,6 +274,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
                 candles={candles} ci={ci} trades={chartTrades} inst={inst} tf={tf} startT={0}
                 drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
                 fill={full} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
+                events={showEvents ? events : undefined}
               />
             </ChartBoundary>
           </div>
@@ -255,6 +282,8 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
       </div>
 
       {mode === "tv" && !full && <p className="pl-live-none"><T>{"TradingView's chart uses TradingView data and keeps its own drawings. Your journal trades show on the PipLedger chart."}</T></p>}
+
+      {!full && mode === "pl" && sides && <PairMacroPanel key={symbol} base={sides[0]} quote={sides[1]} events={events} premium={premium} timeZone={tz} />}
 
       {!full && mode === "pl" && (
         <section className="pl-card pl-live-trades">
