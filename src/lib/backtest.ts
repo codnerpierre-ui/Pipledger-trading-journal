@@ -53,7 +53,26 @@ export function parseYahooOhlc(json: unknown): Candle[] {
     if (out.length && ts[i] <= out[out.length - 1].t) continue;
     out.push({ t: ts[i], o, h: Math.max(h, o, c), l: Math.min(l, o, c), c });
   }
-  return out;
+  return trimSpikes(out);
+}
+
+/**
+ * Bad ticks: the free feed sometimes reports a high or low far outside the bar (a wick
+ * 20 times the usual bar range and over 2% away), which squashes the chart's price scale
+ * and can trigger alerts. Such wicks are cut back to the bar's body.
+ */
+export function trimSpikes(c: Candle[]): Candle[] {
+  if (c.length < 20) return c;
+  const ranges = c.map((k) => k.h - k.l).filter((r) => r > 0).sort((a, b) => a - b);
+  const typical = ranges[Math.floor(ranges.length / 2)] ?? 0;
+  if (typical <= 0) return c;
+  for (const k of c) {
+    const top = Math.max(k.o, k.c);
+    const bottom = Math.min(k.o, k.c);
+    if (k.h - top > Math.max(20 * typical, 0.02 * top)) k.h = top;
+    if (bottom - k.l > Math.max(20 * typical, 0.02 * bottom)) k.l = bottom;
+  }
+  return c;
 }
 
 /** Merge bars into bigger buckets (e.g. H1 into H4), aligned to UTC midnight. */

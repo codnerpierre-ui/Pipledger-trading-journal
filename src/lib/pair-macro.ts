@@ -27,6 +27,15 @@ export function pairSides(symbol: string): [string, string] | null {
   return null;
 }
 
+/** Currencies whose economic events move a market: both sides of a pair, USD for gold, oil, US indices and bitcoin, EUR for the DAX. */
+export function eventCurrencies(symbol: string): string[] {
+  const sides = pairSides(symbol);
+  if (sides) return sides.filter((c) => isMacro(c));
+  if (symbol === "GER40") return ["EUR"];
+  if (["XAGUSD", "USOIL", "SPX500", "NAS100", "US30", "BTCUSD"].includes(symbol)) return ["USD"];
+  return [];
+}
+
 /** Releases important enough to mark on a chart, for stored releases that carry no impact rating. */
 export const MAJOR_RELEASE = /\b(cpi|inflation|non-?farm|payrolls|unemployment rate|gdp|retail sales|interest rate|rate decision|rate statement|cash rate|bank rate|policy rate|official bank rate|pmi|employment change|claimant count|core pce|pce price)\b/i;
 

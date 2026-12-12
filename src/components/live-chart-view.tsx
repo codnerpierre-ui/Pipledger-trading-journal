@@ -10,7 +10,7 @@ import { ReplayChartTV } from "./replay-chart-tv";
 import { ChartBoundary } from "./chart-boundary";
 import { PairMacroPanel } from "./pair-macro-panel";
 import { EconCharts } from "./econ-charts";
-import { pairSides, type ChartEvent } from "@/lib/pair-macro";
+import { eventCurrencies, pairSides, type ChartEvent } from "@/lib/pair-macro";
 import { T, useLang, useT, useTheme, useTimeZone } from "./prefs";
 import { TradingViewWidget } from "./tradingview-widget";
 
@@ -91,10 +91,11 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
 
   // Economic events for the pair's currencies, marked on the chart and listed under it.
   const sides = pairSides(symbol);
+  const evCcys = eventCurrencies(symbol);
   useEffect(() => {
     let alive = true;
     setEvents([]);
-    if (!pairSides(symbol)) return;
+    if (eventCurrencies(symbol).length === 0) return;
     const load = () =>
       fetch(`/api/chart/events?symbol=${symbol}`)
         .then((r) => (r.ok ? r.json() : { events: [] }))
@@ -215,7 +216,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
       <button type="button" className={`pl-live-toggle ${showTrades ? "is-on" : ""}`} aria-pressed={showTrades} onClick={() => setShowTrades((v) => !v)}>
         <span aria-hidden>◆</span> <T>{"My trades"}</T>{mine.length ? ` (${mine.length})` : ""}
       </button>
-      {sides && (
+      {evCcys.length > 0 && (
         <button type="button" className={`pl-live-toggle ${showEvents ? "is-on" : ""}`} aria-pressed={showEvents} onClick={() => setShowEvents((v) => !v)}>
           <span aria-hidden>⚑</span> <T>{"Events"}</T>
         </button>
@@ -285,7 +286,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
       {mode === "tv" && !full && <p className="pl-live-none"><T>{"TradingView's chart uses TradingView data and keeps its own drawings. Your journal trades show on the PipLedger chart."}</T></p>}
 
       {!full && mode === "pl" && sides && <PairMacroPanel key={symbol} base={sides[0]} quote={sides[1]} events={events} premium={premium} timeZone={tz} />}
-      {!full && mode === "pl" && sides && premium && <EconCharts a={sides[0]} b={sides[1]} />}
+      {!full && mode === "pl" && premium && evCcys.length > 0 && <EconCharts a={sides ? sides[0] : evCcys[0]} b={sides ? sides[1] : evCcys[0] === "USD" ? "EUR" : "USD"} />}
 
       {!full && mode === "pl" && (
         <section className="pl-card pl-live-trades">
