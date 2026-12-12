@@ -126,7 +126,8 @@ model Session {
 }
 
 // A chart screenshot attached to a trade. Images are compressed in the browser
-// (max 1920px, WebP/JPEG) and stored in the database so they stay private.
+// (max 1920px, WebP/JPEG). With object storage set up (S3_* settings) the file
+// lives in a private bucket under `key`; otherwise the bytes are kept in `data`.
 // tradeId is null between upload and saving the trade form; stale ones are cleaned up.
 model Screenshot {
   id        String   @id @default(cuid())
@@ -135,7 +136,8 @@ model Screenshot {
   tradeId   String?
   trade     Trade?   @relation(fields: [tradeId], references: [id], onDelete: Cascade)
   mime      String // image/webp, image/jpeg or image/png
-  data      Bytes
+  data      Bytes?
+  key       String? // object key in the bucket, when the file is stored there
   width     Int?
   height    Int?
   size      Int // bytes

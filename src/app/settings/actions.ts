@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { screenshotKeys } from "@/lib/screenshot-store";
+import { deleteObjects } from "@/lib/object-store";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
@@ -38,7 +40,9 @@ export async function deleteMyAccount(confirm: string): Promise<{ error?: string
       return { error: "Couldn't cancel your subscription. Cancel it under Manage billing, then try again." };
     }
   }
+  const keys = await screenshotKeys({ userId: user.id });
   await db.user.delete({ where: { id: user.id } });
+  await deleteObjects(keys);
   (await cookies()).delete(SESSION_COOKIE);
   redirect("/");
 }
