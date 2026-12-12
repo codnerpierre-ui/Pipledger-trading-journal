@@ -6,7 +6,8 @@ import { AREAS, INDICATORS, MACRO_CCYS, isStale, periodLabel, snapshot, type Ind
 import { CURRENCY_FLAGS } from "@/lib/market";
 import { niceTicks } from "./dashboard/charts";
 import { Card, Empty, useSize } from "./dashboard/ui";
-import { HedgeFundChart, HedgeFundTable, useFunds } from "./hedge-funds";
+import { useFunds } from "./hedge-funds";
+import { CotSection } from "./cot-section";
 import { MomentumScanner } from "./momentum-scanner";
 import { BankTrades } from "./bank-trades";
 import { EconCharts } from "./econ-charts";
@@ -147,7 +148,6 @@ export function MacroView({ favorites }: { favorites: string[] }) {
   const funds = useFunds();
   // The economic data charts compare the selected currency with another (USD, or EUR for the dollar).
   const [econB, setEconB] = useState<MacroCcy>(first === "USD" ? "EUR" : "USD");
-  const fundRow = funds.state === "ready" ? funds.rows.find((r) => r.key === ccy) : undefined;
   // Each currency's COT index (0–100), for the scanner's smart bias.
   const cotIndex = useMemo(
     () => (funds.state === "ready" ? Object.fromEntries(funds.rows.map((r) => [r.key, summarize(r)?.index ?? null])) : {}),
@@ -217,7 +217,7 @@ export function MacroView({ favorites }: { favorites: string[] }) {
         </div>
       </Card>
 
-      <HedgeFundTable load={funds} selected={ccy} onSelect={(k) => (MACRO_CCYS as readonly string[]).includes(k) && setCcy(k as MacroCcy)} />
+      <CotSection selected={ccy} onSelect={(k) => (MACRO_CCYS as readonly string[]).includes(k) && setCcy(k as MacroCcy)} />
 
       <MomentumScanner cotIndex={cotIndex} focus={ccy} />
 
@@ -301,12 +301,6 @@ export function MacroView({ favorites }: { favorites: string[] }) {
       </div>
 
       <EconCharts a={ccy} b={econB === ccy ? (ccy === "USD" ? "EUR" : "USD") : econB} onA={setCcy} onB={setEconB} />
-
-      {fundRow && (
-        <Card title={__t(`Hedge funds · ${ccy}`)} info={__t("Weekly net positions over the past year from the CFTC Commitments of Traders report: hedge funds (Leveraged Funds) as bars and asset managers (pension and mutual funds) as the line. Funds tend to ride trends; extremes warn of crowded trades.")}>
-          <HedgeFundChart key={ccy} row={fundRow} />
-        </Card>
-      )}
 
       <p className="pl-news-foot">
         <T>{"Sources:"}</T>{" "}<a href="https://data.bis.org" target="_blank" rel="noopener noreferrer"><T>{"BIS"}</T></a> <T>{"(policy rates, consumer prices),"}</T>{" "}
