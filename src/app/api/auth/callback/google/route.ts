@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { startTrial } from "@/lib/trial";
 import { createSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { appOrigin, exchangeCode, fetchProfile, googleConfig, redirectUri, type GoogleProfile } from "@/lib/google";
@@ -58,6 +59,8 @@ async function upsertUser(p: GoogleProfile): Promise<string> {
   }
   const firstUser = (await db.user.count()) === 0;
   const user = await db.user.create({ data: { googleId: p.sub, email: p.email, name: p.name, image: p.picture } });
+  // Every new account starts with 7 days of Premium; after that it's on Free unless they buy.
+  await startTrial(p.email).catch((e) => console.error("trial", e));
   // The first person to sign in owns the trades and accounts logged before sign-in existed.
   if (firstUser) {
     await db.trade.updateMany({ where: { userId: null }, data: { userId: user.id } });

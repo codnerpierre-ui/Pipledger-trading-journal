@@ -4,6 +4,7 @@ import { captureActuals } from "@/lib/calendar-feed";
 import { sendNewsAlerts } from "@/lib/news-alerts-run";
 import { moveScreenshotsToStore } from "@/lib/screenshot-store";
 import { captureBankCalls } from "@/lib/bank-calls-run";
+import { trialReminders } from "@/lib/trial";
 
 /**
  * The background jobs, for an outside scheduler to call every few minutes:
@@ -13,9 +14,9 @@ import { captureBankCalls } from "@/lib/bank-calls-run";
  */
 async function run() {
   await connection();
-  const [alerts, calendar, news, files, banks] = await Promise.allSettled([sweepAlerts(), captureActuals(), sendNewsAlerts(), moveScreenshotsToStore(), captureBankCalls()]);
+  const [alerts, calendar, news, files, banks, trials] = await Promise.allSettled([sweepAlerts(), captureActuals(), sendNewsAlerts(), moveScreenshotsToStore(), captureBankCalls(), trialReminders()]);
   const out = (r: PromiseSettledResult<unknown>) => (r.status === "fulfilled" ? r.value : { error: String(r.reason).slice(0, 200) });
-  return Response.json({ alerts: out(alerts), calendar: out(calendar), news: out(news), files: out(files), banks: out(banks) }, { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ alerts: out(alerts), calendar: out(calendar), news: out(news), files: out(files), banks: out(banks), trials: out(trials) }, { headers: { "Cache-Control": "no-store" } });
 }
 export const GET = run;
 export const POST = run;

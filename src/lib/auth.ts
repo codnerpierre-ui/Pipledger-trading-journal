@@ -12,7 +12,7 @@ export const getUser = cache(async () => {
   const session = await db.session.findUnique({ where: { id: hashToken(token) }, include: { user: true } });
   if (!session || session.expiresAt < new Date()) return null;
   // Premium the owner gave this email, if any.
-  const grant = await db.premiumGrant.findUnique({ where: { email: session.user.email.toLowerCase() }, select: { expiresAt: true } });
+  const grant = await db.premiumGrant.findUnique({ where: { email: session.user.email.toLowerCase() }, select: { expiresAt: true, kind: true } });
   const user = await refreshPaypal(session.user);
   return { ...user, grant };
 });

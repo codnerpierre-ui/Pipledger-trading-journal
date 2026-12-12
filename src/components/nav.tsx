@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { getUser } from "@/lib/auth";
 import { isAdmin, isPremium } from "@/lib/plan";
+import { daysLeft, grantActive, isTrial } from "@/lib/grants";
 import { BrandLogo } from "./brand";
 import { NavLinks } from "./nav-links";
 import { AvatarButton, NavMenu } from "./nav-menu";
@@ -45,12 +46,19 @@ async function NavUserArea() {
     );
   }
   const initial = (user.displayName ?? user.name ?? user.email).slice(0, 1).toUpperCase();
+  // On the free trial (and not paying yet): days left, a tap away from upgrading.
+  const trialLeft = isTrial(user.grant) && grantActive(user.grant) && !user.stripeSubscriptionId && !user.paypalSubscriptionId && user.grant ? daysLeft(user.grant) : null;
   return (
     <>
       <NavMenu premium={isPremium(user)} admin={isAdmin(user.email)} />
       <Logo />
       <NavLinks premium={isPremium(user)} admin={isAdmin(user.email)} />
       <PrefsMenu />
+      {trialLeft != null && (
+        <Link href="/pricing" className="pl-trial-pill" title="Free trial">
+          <T>{`Trial · ${trialLeft}d left`}</T>
+        </Link>
+      )}
       <Link href="/trades/new" className="pl-nav-cta" aria-label="Log trade"><span aria-hidden>+</span><span className="pl-cta-label"><T>Log trade</T></span></Link>
       <AvatarButton image={user.image ?? null} initial={initial} />
       <AlertWatcher />
