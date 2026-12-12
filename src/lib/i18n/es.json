@@ -1688,5 +1688,7 @@
  "Draw with your finger": "Dibuja con el dedo",
  "Drag to move the replay buttons": "Arrastra para mover los botones de reproducción",
  "Put the replay buttons under the chart": "Poner los botones bajo el gráfico",
- "Float the replay buttons over the chart": "Hacer flotar los botones sobre el gráfico"
+ "Float the replay buttons over the chart": "Hacer flotar los botones sobre el gráfico",
+ "Next week's events aren't published yet. They usually appear over the weekend, by Sunday.": "Los eventos de la próxima semana aún no se han publicado. Suelen aparecer el fin de semana, a más tardar el domingo.",
+ "Meanwhile, the TradingView view shows the upcoming schedule.": "Mientras tanto, la vista de TradingView muestra el calendario próximo."
 }
