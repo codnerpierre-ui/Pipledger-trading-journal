@@ -12,7 +12,7 @@ import {
   type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type SeriesMarker, type SeriesType, type Time, type UTCTimestamp,
 } from "lightweight-charts";
 import { BT_TIMEFRAMES, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
-import { DRAW_COLORS, FIB_LEVELS, barPos, barTime, fibPrice, isPosition, twoPoint, type Drawing, type Pt } from "@/lib/drawings";
+import { DRAW_COLORS, FIB_LEVELS, LINE_DASHES, LINE_WIDTHS, barPos, barTime, dashArray, fibPrice, isPosition, twoPoint, type Drawing, type Pt } from "@/lib/drawings";
 import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, rsi, sma, stochastic, type ChartStyle, type Series, type Studies } from "@/lib/indicators";
 import { useSize } from "./dashboard/ui";
 import { useT, useTheme } from "./prefs";
@@ -173,7 +173,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       rightPriceScale: { borderVisible: true, scaleMargins: { top: 0.1, bottom: 0.08 } },
       timeScale: { rightOffset: 12, barSpacing: 8, timeVisible: true, secondsVisible: false, borderVisible: true, shiftVisibleRangeOnNewBar: true },
       handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
-      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+      // Vertical touch drags must reach the chart, or the price scale can't be stretched on a tablet.
+      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
     });
     chartRef.current = chart;
     if (process.env.NODE_ENV !== "production") (window as unknown as { __plChart?: IChartApi }).__plChart = chart;
@@ -558,7 +559,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const ya = y(d.a.p);
     const xb = d.b ? xOf(d.b) : xa;
     const yb = d.b ? y(d.b.p) : ya;
-    const common = { stroke: d.color, strokeWidth: isSel ? 2.2 : 1.6, fill: "none" };
+    const lw = d.width ?? 1.6;
+    const common = { stroke: d.color, strokeWidth: isSel ? lw + 0.6 : lw, strokeDasharray: dashArray(d.dash, lw), fill: "none" };
     const hitLine = (x1: number, y1: number, x2: number, y2: number) => <line x1={x1} y1={y1} x2={x2} y2={y2} className="pl-tvc-hitline" {...hitAttrs(d, ghost)} />;
     let body: ReactNode = null;
     if (d.type === "hline") body = <>{hitLine(0, ya, w, ya)}<line x1={0} x2={w} y1={ya} y2={ya} {...common} /></>;
@@ -634,7 +636,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             const yy = y(fibPrice(d.a, d.b!, lv));
             return (
               <g key={lv}>
-                <line x1={l} x2={r} y1={yy} y2={yy} stroke={d.color} strokeWidth={lv === 0.5 || lv === 0.618 ? 1.5 : 1} />
+                <line x1={l} x2={r} y1={yy} y2={yy} stroke={d.color} strokeWidth={(d.width ?? 1) * (lv === 0.5 || lv === 0.618 ? 1.5 : 1)} strokeDasharray={dashArray(d.dash, d.width ?? 1)} />
                 <text x={l + 4} y={yy - 3} className="pl-rc-fibtext" fill={d.color}>{lv} ({fmt(fibPrice(d.a, d.b!, lv))})</text>
               </g>
             );
@@ -698,6 +700,38 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   };
 
   const futureX = x(ci) + slot / 2;
+  const restyle = (patch: Partial<Drawing>) => { if (sel) setDrawings((ds) => ds.map((d) => (d.id === sel.id ? { ...d, ...patch } : d))); };
+  const lineLike = sel && !isPosition(sel.type) && sel.type !== "text" && sel.type !== "measure";
+  // TradingView-style floating bar for the selected drawing: colour, thickness, style, delete.
+  const editBar = sel && tool === "cursor" && !dragging ? (
+    <div className="pl-tvc-edit" role="toolbar" aria-label={tr("Drawing settings")}>
+      {!isPosition(sel.type) && sel.type !== "measure" && DRAW_COLORS.map((c) => (
+        <button key={c} type="button" className={`pl-tvc-swatch ${sel.color === c ? "is-on" : ""}`} style={{ background: c }} aria-label={c} onClick={() => restyle({ color: c })} />
+      ))}
+      {lineLike && <span className="pl-rc-sep" />}
+      {lineLike && LINE_WIDTHS.map((n) => (
+        <button key={n} type="button" className={(sel.width ?? 1) === n ? "is-on" : ""} title={`${n}px`} aria-label={`${tr("Thickness")} ${n}`} onClick={() => restyle({ width: n })}>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><line x1="4" x2="20" y1="12" y2="12" stroke="currentColor" strokeWidth={n} strokeLinecap="round" /></svg>
+        </button>
+      ))}
+      {lineLike && <span className="pl-rc-sep" />}
+      {lineLike && LINE_DASHES.map((ds) => (
+        <button key={ds} type="button" className={(sel.dash ?? "solid") === ds ? "is-on" : ""} title={tr(ds === "solid" ? "Solid" : ds === "dashed" ? "Dashed" : "Dotted")} aria-label={tr(ds === "solid" ? "Solid" : ds === "dashed" ? "Dashed" : "Dotted")} onClick={() => restyle({ dash: ds })}>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><line x1="3" x2="21" y1="12" y2="12" stroke="currentColor" strokeWidth="2" strokeDasharray={dashArray(ds, 2)} /></svg>
+        </button>
+      ))}
+      {sel.type === "text" && (
+        <button type="button" title={tr("Edit note")} aria-label={tr("Edit note")}
+          onClick={() => { const text = editNote(sel); if (text) restyle({ text }); }}>
+          {ic(<><path d="M4 16l1-4 8-8 3 3-8 8z" /><path d="M11.5 5.5l3 3" /></>)}
+        </button>
+      )}
+      <span className="pl-rc-sep" />
+      <button type="button" className="is-danger" title={tr("Delete drawing")} aria-label={tr("Delete drawing")} onClick={() => { setDrawings((ds) => ds.filter((d) => d.id !== sel.id)); setSelected(null); }}>
+        {ic(<><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10" /></>)}
+      </button>
+    </div>
+  ) : null;
   const drawingLayer = tool !== "cursor" || dragging;
 
   return (
@@ -806,6 +840,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
           </div>
         )}
         {placeBtn}
+        {editBar}
         {studiesOpen && (
           <div className="pl-rc-studies" role="dialog" aria-label={tr("Indicators")}>
             <div className="pl-rc-studies-head"><b>{tr("Chart type")}</b><button type="button" onClick={() => setStudiesOpen(false)} aria-label={tr("Close")}>✕</button></div>
@@ -827,6 +862,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         <div className="pl-rc-zoom pl-tvc-zoom" style={{ right: Math.max(8, size.width - w + 8), bottom: Math.max(8, (fill ? size.height : height) - h + 8) }}>
           <button type="button" onClick={() => zoom(1.25)} aria-label={tr("Zoom out")}>−</button>
           <button type="button" onClick={() => zoom(0.8)} aria-label={tr("Zoom in")}>+</button>
+          <button type="button" className="pl-tvc-auto" onClick={() => chartRef.current?.priceScale("right").applyOptions({ autoScale: true })} title={tr("Fit prices to the screen")} aria-label={tr("Fit prices to the screen")}>A</button>
           {scrolledBack && <button type="button" className="is-latest" onClick={() => chartRef.current?.timeScale().scrollToRealTime()} aria-label={tr("Go to the latest candle")}>⇥</button>}
           {onFullscreen && (
             <button type="button" onClick={onFullscreen} aria-label={fill ? tr("Exit full screen") : tr("Full screen")} title={fill ? tr("Exit full screen") : tr("Full screen")}>

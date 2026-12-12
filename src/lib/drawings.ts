@@ -12,7 +12,17 @@ export interface Drawing {
   sl?: number; // positions
   tp?: number; // positions
   text?: string; // text notes
+  width?: LineWidth; // line thickness, px
+  dash?: LineDash;
 }
+
+export type LineWidth = 1 | 2 | 3 | 4;
+export type LineDash = "solid" | "dashed" | "dotted";
+export const LINE_WIDTHS: LineWidth[] = [1, 2, 3, 4];
+export const LINE_DASHES: LineDash[] = ["solid", "dashed", "dotted"];
+/** SVG dash pattern for a line style at a given width. */
+export const dashArray = (dash: LineDash | undefined, width: number) =>
+  dash === "dashed" ? `${width * 4} ${width * 3}` : dash === "dotted" ? `${width} ${width * 2.5}` : undefined;
 
 export const DRAWING_TYPES: DrawingType[] = ["trend", "ray", "hline", "vline", "rect", "fib", "long", "short", "measure", "text"];
 export const isPosition = (t: DrawingType) => t === "long" || t === "short";
@@ -82,6 +92,8 @@ export function cleanDrawings(raw: unknown): Drawing[] | null {
       if (typeof r.text !== "string" || !r.text.trim()) return null;
       d.text = r.text.slice(0, 120);
     }
+    if (LINE_WIDTHS.includes(r.width as LineWidth)) d.width = r.width as LineWidth;
+    if (LINE_DASHES.includes(r.dash as LineDash)) d.dash = r.dash as LineDash;
     out.push(d);
   }
   return out;

@@ -1634,5 +1634,11 @@
  "{name}: half the loss room used": "{name}: mitad del margen usado",
  "Prop rules guardian: daily loss and max drawdown room, risk per trade, lot size calculator and alerts": "Guardián de reglas prop: margen diario y drawdown máx., riesgo por operación, calculadora de lotes y alertas",
  "Prop rules guardian: daily loss room, risk per trade, lot sizes and alerts.": "Guardián de reglas prop: margen diario, riesgo por operación, lotes y alertas.",
- "News alerts for open trades: a push before high impact releases on your open symbols": "Alertas de noticias para operaciones abiertas: un aviso antes de publicaciones de alto impacto en tus símbolos abiertos"
+ "News alerts for open trades: a push before high impact releases on your open symbols": "Alertas de noticias para operaciones abiertas: un aviso antes de publicaciones de alto impacto en tus símbolos abiertos",
+ "Drawing settings": "Ajustes del dibujo",
+ "Thickness": "Grosor",
+ "Solid": "Continua",
+ "Dashed": "Discontinua",
+ "Dotted": "Punteada",
+ "Fit prices to the screen": "Ajustar precios a la pantalla"
 }
