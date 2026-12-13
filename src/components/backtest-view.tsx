@@ -413,7 +413,9 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
     // target and the drawing becomes the trade, so there aren't two positions on the chart.
     const drawn = drawnPosition(side);
     if (drawn && (side === "buy" ? drawn.sl! < bar.c && drawn.tp! > bar.c : drawn.sl! > bar.c && drawn.tp! < bar.c)) {
-      const t: BtTrade = { id: `${bar.t.toString(36)}${Math.random().toString(36).slice(2, 7)}`, side, entry: bar.c, sl: drawn.sl!, sl0: drawn.sl!, tp: drawn.tp!, risk: riskAmount, openT: bar.t };
+      // The position's own risk (its $, or its % of the account) when set in its settings.
+      const risk = drawn.risk ?? (drawn.riskPct ? Math.round((drawn.acct ?? stats.balance) * drawn.riskPct) / 100 : riskAmount);
+      const t: BtTrade = { id: `${bar.t.toString(36)}${Math.random().toString(36).slice(2, 7)}`, side, entry: bar.c, sl: drawn.sl!, sl0: drawn.sl!, tp: drawn.tp!, risk, openT: bar.t };
       setState((s) => ({ ...s, trades: [...s.trades, t] }));
       setDrawings((ds) => ds.filter((d) => d.id !== drawn.id));
       return;
@@ -436,7 +438,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
     if (o.side === "buy" ? !(below(o.sl) && !below(o.tp)) : !(!below(o.sl) && below(o.tp))) return;
     const t: BtTrade = {
       id: `${bar.t.toString(36)}${Math.random().toString(36).slice(2, 7)}`,
-      side: o.side, entry, sl: o.sl, sl0: o.sl, tp: o.tp, risk: riskAmount, openT: bar.t,
+      side: o.side, entry, sl: o.sl, sl0: o.sl, tp: o.tp, risk: o.risk ?? riskAmount, openT: bar.t,
       ...(kind === "market" ? {} : { pending: kind }),
     };
     setState((s) => ({ ...s, trades: [...s.trades, t] }));
@@ -531,7 +533,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                     onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} />
                 }>
                   <ReplayChartTV candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel}
-                    onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} riskAmount={riskAmount} />
+                    onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} riskAmount={riskAmount} accountSize={stats.balance} />
                 </ChartBoundary>
                 {floatCtl && controls}
               </div>

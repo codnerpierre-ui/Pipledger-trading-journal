@@ -2550,3 +2550,26 @@ html.light .pl-plan-trial { color: #0e7490; }
 /* "A" lit while prices fit the screen (TradingView style); dragging up/down turns it off */
 .pl-tvc-auto.is-on { color: #2962ff !important; }
 html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
+
+/* Long/short position settings (TradingView's Inputs / Style dialog) */
+.pl-tvc-posset { width: min(330px, calc(100% - 8px)); }
+.pl-tvc-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--pl-line-2); margin: -2px 0 4px; }
+.pl-tvc-tabs button { all: unset; cursor: pointer; padding: 7px 12px; font-size: 13px; font-weight: 600; color: var(--pl-muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.pl-tvc-tabs button.is-on { color: var(--pl-strong); border-bottom-color: #2962ff; }
+.pl-tvc-form { display: grid; gap: 8px; }
+.pl-tvc-form > label, .pl-tvc-pair > label { display: grid; gap: 4px; font-size: 12px; color: var(--pl-muted); }
+.pl-tvc-form input[type="number"], .pl-tvc-form select { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--pl-line-2); background: rgb(var(--pl-ink) / 0.04); color: var(--pl-strong); font: 500 13px var(--pl-mono, ui-monospace), monospace; }
+.pl-tvc-set-row select { width: auto; }
+.pl-tvc-inline { display: grid; grid-template-columns: 1fr 64px; gap: 6px; }
+.pl-tvc-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pl-tvc-sub { font-size: 12px; color: var(--pl-strong); margin-top: 2px; }
+.pl-tvc-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; padding: 8px 10px; border-radius: 10px; background: rgb(var(--pl-ink) / 0.05); font-size: 12px; color: var(--pl-muted); }
+.pl-tvc-summary b { color: var(--pl-strong); font-variant-numeric: tabular-nums; }
+.pl-tvc-range { display: grid; gap: 4px; font-size: 12px; color: var(--pl-muted); }
+.pl-tvc-range b { color: var(--pl-strong); }
+.pl-tvc-range input { width: 100%; accent-color: #2962ff; }
+.pl-tvc-wbtn { all: unset; cursor: pointer; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--pl-muted); }
+.pl-tvc-wbtn.is-on { background: rgb(var(--pl-ink) / 0.12); color: var(--pl-strong); }
+.pl-tvc-set-row .pl-seg button { font-size: 11.5px; padding: 5px 8px; }
+.pl-tvc-set-row.is-actions { justify-content: space-between; margin-top: 4px; }
+.pl-tvc-set-row.is-actions .pl-btn { padding: 7px 12px; font-size: 12.5px; }

@@ -21,6 +21,45 @@ export interface Drawing {
   width?: LineWidth; // line thickness, px
   dash?: LineDash;
   risk?: number; // positions: $ risked, when set by hand
+  riskPct?: number; // positions: % of the account risked (used when no $ amount is set)
+  acct?: number; // positions: account size for the % risk and the stats
+  ps?: PosStyle; // positions: TradingView-style look
+}
+
+/** How a long/short position looks (its settings dialog). Anything left out uses POS_DEFAULT. */
+export interface PosStyle {
+  tp?: string; // target zone and tag colour
+  sl?: string; // stop zone and tag colour
+  op?: number; // zone opacity, 0.05–0.8
+  line?: string; // entry line colour
+  lw?: LineWidth; // entry line width
+  txt?: string; // label text colour
+  fs?: number; // label font size, 9–18
+  labels?: "always" | "selected" | "never";
+  compact?: boolean; // one-line stats
+}
+export const POS_DEFAULT: Required<PosStyle> = { tp: "#089981", sl: "#f23645", op: 0.2, line: "#787b86", lw: 1, txt: "#ffffff", fs: 11, labels: "always", compact: false };
+/** A position's full style: its own settings over the defaults (and the trader's saved defaults). */
+export const posStyle = (ps?: PosStyle, saved?: PosStyle | null): Required<PosStyle> => ({ ...POS_DEFAULT, ...(saved ?? {}), ...(ps ?? {}) });
+/** "#rrggbb" with an alpha, as rgba(). */
+export function hexA(hex: string, a: number): string {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (!m) return `rgba(128,128,128,${a})`;
+  return `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${Math.round(a * 100) / 100})`;
+}
+const HEX = /^#[0-9a-f]{6}$/i;
+/** Keep only valid style fields (from storage or a request). */
+export function cleanPosStyle(raw: unknown): PosStyle | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const out: PosStyle = {};
+  for (const k of ["tp", "sl", "line", "txt"] as const) if (typeof r[k] === "string" && HEX.test(r[k] as string)) out[k] = r[k] as string;
+  if (typeof r.op === "number" && r.op >= 0.05 && r.op <= 0.8) out.op = Math.round(r.op * 100) / 100;
+  if ([1, 2, 3, 4].includes(r.lw as number)) out.lw = r.lw as LineWidth;
+  if (typeof r.fs === "number" && r.fs >= 9 && r.fs <= 18) out.fs = Math.round(r.fs);
+  if (r.labels === "always" || r.labels === "selected" || r.labels === "never") out.labels = r.labels;
+  if (typeof r.compact === "boolean") out.compact = r.compact;
+  return Object.keys(out).length ? out : undefined;
 }
 
 export type LineWidth = 1 | 2 | 3 | 4;
@@ -124,6 +163,12 @@ export function cleanDrawings(raw: unknown): Drawing[] | null {
     }
     if (LINE_WIDTHS.includes(r.width as LineWidth)) d.width = r.width as LineWidth;
     if (isPosition(type) && num(r.risk) && r.risk > 0 && r.risk < 1e9) d.risk = r.risk;
+    if (isPosition(type) && num(r.riskPct) && r.riskPct > 0 && r.riskPct <= 100) d.riskPct = r.riskPct;
+    if (isPosition(type) && num(r.acct) && r.acct > 0 && r.acct < 1e10) d.acct = r.acct;
+    if (isPosition(type)) {
+      const ps = cleanPosStyle(r.ps);
+      if (ps) d.ps = ps;
+    }
     if (LINE_DASHES.includes(r.dash as LineDash)) d.dash = r.dash as LineDash;
     out.push(d);
   }

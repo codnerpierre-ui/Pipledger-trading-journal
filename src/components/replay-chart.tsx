@@ -20,7 +20,7 @@ export function when(t: number, tf: BtTimeframe, withYear = false, timeZone = "U
 export type Tool = "cursor" | DrawingType;
 export type Level = "sl" | "tp";
 export type HandleId = "a" | "b" | "c" | "sl" | "tp";
-export interface PlannedOrder { side: "buy" | "sell"; entry: number; sl: number; tp: number }
+export interface PlannedOrder { side: "buy" | "sell"; entry: number; sl: number; tp: number; risk?: number }
 type Drag =
   | { kind: "pan"; x0: number; off0: number; moved: boolean; touch: boolean; X: number; Y: number }
   | { kind: "draft"; x0: number; y0: number }
