@@ -145,7 +145,7 @@ function NumField({ value, onCommit, step, min, label }: { value: number | null;
 
 const POS_KEY = "pl-pos-style";
 
-export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions }: {
+export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions, quickTrade }: {
   candles: Candle[];
   ci: number;
   trades: BtTrade[];
@@ -169,7 +169,16 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   /** Show the time left in the current bar under the last price (live chart, market open). */
   countdown?: boolean;
   /** Trades the trader can manage on the chart (live practice positions): tap to close, add or remove stop and target. */
-  tradeActions?: { editable: (id: string) => boolean; close: (id: string) => void; setLevel: (id: string, which: Level, price: number | null) => void };
+  tradeActions?: {
+    editable: (id: string) => boolean;
+    close: (id: string) => void;
+    setLevel: (id: string, which: Level, price: number | null) => void;
+    /** Trades that always keep a stop (backtest): a break-even button instead of removing it. */
+    keepStop?: boolean;
+    breakEven?: (id: string) => void;
+  };
+  /** One-tap Sell / Buy on the chart (backtest), with a short note of what an order uses. */
+  quickTrade?: { buy: () => void; sell: () => void; note?: string; disabled?: boolean };
 }) {
   const tr = useT();
   const mode = useTheme();
@@ -1382,7 +1391,9 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     tradeBar = (
       <div className="pl-tvc-tradebar" style={{ left: Math.min(Math.max(4, (l + r) / 2 - 150), Math.max(4, w - 304)), top: ya + 26 < h - 60 ? ya + 26 : Math.max(4, ya - 74) }}>
         <span className={`pl-tvc-tradebar-side is-${t.side}`}>{tr(t.pending ? (long ? "Buy" : "Sell") : long ? "Long" : "Short")}{t.lots != null ? ` ${t.lots.toFixed(2)}` : ""}</span>
-        <button type="button" onClick={() => (hasSl ? tradeActions.setLevel(t.id, "sl", null) : addLevel("sl"))} className={hasSl ? "is-on is-sl" : ""}>{hasSl ? "✕ SL" : "+ SL"}</button>
+        {tradeActions.keepStop
+          ? (tradeActions.breakEven && !t.pending && <button type="button" className="is-on is-sl" disabled={t.sl === t.entry} onClick={() => tradeActions.breakEven!(t.id)} title={tr("Move the stop to the entry")}>BE</button>)
+          : <button type="button" onClick={() => (hasSl ? tradeActions.setLevel(t.id, "sl", null) : addLevel("sl"))} className={hasSl ? "is-on is-sl" : ""}>{hasSl ? "✕ SL" : "+ SL"}</button>}
         <button type="button" onClick={() => (hasTp ? tradeActions.setLevel(t.id, "tp", null) : addLevel("tp"))} className={hasTp ? "is-on is-tp" : ""}>{hasTp ? "✕ TP" : "+ TP"}</button>
         <button type="button" className="is-close" onClick={() => { tradeActions.close(t.id); setTradeSel(null); }}>{tr(t.pending ? "Cancel order" : "Close")}</button>
         <button type="button" className="is-x" aria-label={tr("Done")} onClick={() => setTradeSel(null)}>✓</button>
@@ -1561,6 +1572,13 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             <span>O <i>{fmt(legendBar.o)}</i></span><span>H <i>{fmt(legendBar.h)}</i></span><span>L <i>{fmt(legendBar.l)}</i></span><span>C <i>{fmt(legendBar.c)}</i></span>
           </>}
           {flatFeed && <span className="pl-rc-flat">{tr("Line: this feed has one price per bar")}</span>}
+          {quickTrade && (
+            <><i className="pl-tvc-quick-br" aria-hidden /><span className="pl-tvc-quick">
+              <button type="button" className="is-sell" disabled={quickTrade.disabled} onClick={quickTrade.sell}><small>{tr("Sell")}</small>{fmt(live.c)}</button>
+              {quickTrade.note && <em>{quickTrade.note}</em>}
+              <button type="button" className="is-buy" disabled={quickTrade.disabled} onClick={quickTrade.buy}><small>{tr("Buy")}</small>{fmt(live.c)}</button>
+            </span></>
+          )}
           {look.slStudies && overlayLegend.map((o) => <span key={o.label} className="pl-rc-study-leg" style={{ color: o.color }}>{o.label} <i>{o.value == null ? "—" : fmt(o.value)}</i></span>)}
         </div>
         {w > 0 && h > 0 && (
