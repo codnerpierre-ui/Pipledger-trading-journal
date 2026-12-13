@@ -13,9 +13,8 @@ const coin = (id: string, label: string, yahoo: string, pip: number, digits: num
 
 /** Markets for the live chart and the replay (Yahoo symbols; TradingView tickers for its widget). */
 export const BT_INSTRUMENTS: BtInstrument[] = [
-  ...[...fx(["EURUSD", "GBPUSD", "AUDUSD", "NZDUSD", "USDCAD", "USDCHF", "EURGBP", "EURCHF", "EURAUD", "EURNZD", "EURCAD", "GBPAUD", "GBPCAD", "GBPCHF", "GBPNZD",
-    "AUDCAD", "AUDCHF", "AUDNZD", "NZDCAD", "NZDCHF", "CADCHF", "USDSGD", "USDNOK", "USDSEK", "EURNOK", "EURSEK", "USDPLN", "EURPLN", "USDZAR", "USDMXN", "USDTRY", "USDCNH"], 0.0001, 5),
-].map((i) => (i.id === "USDCNH" ? { ...i, yahoo: "CNH=X" } : i)),
+  ...fx(["EURUSD", "GBPUSD", "AUDUSD", "NZDUSD", "USDCAD", "USDCHF", "EURGBP", "EURCHF", "EURAUD", "EURNZD", "EURCAD", "GBPAUD", "GBPCAD", "GBPCHF", "GBPNZD",
+    "AUDCAD", "AUDCHF", "AUDNZD", "NZDCAD", "NZDCHF", "CADCHF", "USDSGD", "USDNOK", "USDSEK", "EURNOK", "EURSEK", "USDPLN", "EURPLN", "USDZAR", "USDMXN", "USDTRY"], 0.0001, 5),
   ...fx(["USDJPY", "EURJPY", "GBPJPY", "AUDJPY", "NZDJPY", "CADJPY", "CHFJPY"], 0.01, 3),
   { id: "DXY", label: "US Dollar Index", yahoo: "DX-Y.NYB", pip: 0.01, digits: 3, group: "Indices", tv: "TVC:DXY" },
   { id: "SPX500", label: "S&P 500", yahoo: "^GSPC", pip: 1, digits: 2, group: "Indices", tv: "OANDA:SPX500USD" },
