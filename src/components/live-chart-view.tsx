@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BT_INSTRUMENTS, BT_TIMEFRAMES, orderKind, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
+import { BT_INSTRUMENTS, BT_TIMEFRAMES, TF_LABEL, orderKind, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
 import type { Drawing } from "@/lib/drawings";
-import { LIVE_TF, LIVE_TFS, chartInstrument, historyFrom, mergeTick, pickTimeframe, toChartTrade, type JournalTradeLite } from "@/lib/live-chart";
+import { LIVE_TF, chartInstrument, historyFrom, mergeTick, pickTimeframe, toChartTrade, type JournalTradeLite } from "@/lib/live-chart";
 import { lotsForRisk, pnlUsd } from "@/lib/paper";
 import { PaperTradePanel, usePaper, type PaperPrefill } from "./paper-trade";
 import { BrokerDialog, useBroker } from "./broker-connect";
-import { Segmented } from "./dashboard/ui";
+import { MarketButton, MarketSearch, TimeframePicker } from "./chart-pickers";
 import { ReplayChart, when } from "./replay-chart";
 import { ReplayChartTV } from "./replay-chart-tv";
 import { ChartBoundary } from "./chart-boundary";
@@ -17,7 +17,6 @@ import { eventCurrencies, pairSides, type ChartEvent } from "@/lib/pair-macro";
 import { T, useLang, useT, useTheme, useTimeZone } from "./prefs";
 import { TradingViewWidget } from "./tradingview-widget";
 
-const GROUPS = [...new Set(BT_INSTRUMENTS.map((i) => i.group))];
 const sec = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 const money = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const tone = (v: number | null) => (v == null ? "" : v > 0 ? "pl-up" : v < 0 ? "pl-down" : "");
@@ -58,6 +57,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const useBrokerFeed = !!broker?.connected && broker.useForChart;
   const [feed, setFeed] = useState<string | null>(null); // the broker's name while its prices show
   const [brokerOpen, setBrokerOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
     const r = new URLSearchParams(window.location.search).get("broker");
@@ -142,7 +142,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
         if (!r.ok) return;
         const j = await r.json();
         const m = Array.isArray(j.candles) ? (j.candles as Candle[]) : [];
-        if (alive && m.length) setCandles((cs) => mergeTick(cs, m[m.length - 1], step));
+        if (alive && m.length) setCandles((cs) => mergeTick(cs, m[m.length - 1], tf === "W1" || tf === "MN" ? 0 : step));
       } catch { /* the next full refresh catches up */ }
     }, feed ? 8000 : 5000);
     return () => { alive = false; clearInterval(id); };
@@ -304,22 +304,8 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
 
   const controls = (
     <div className="pl-live-bar">
-      <label className="pl-live-market">
-        <span className="sr-only"><T>{"Market"}</T></span>
-        <select className="pl-input" value={symbol} onChange={(e) => changeMarket(e.target.value)}>
-          {GROUPS.map((g) => (
-            <optgroup key={g} label={tr(g)}>
-              {BT_INSTRUMENTS.filter((i) => i.group === g).map((i) => <option key={i.id} value={i.id}>{i.id} · {tr(i.label)}</option>)}
-            </optgroup>
-          ))}
-          {extraPairs.length > 0 && (
-            <optgroup label={tr("From your journal")}>
-              {extraPairs.map((p) => <option key={p} value={p}>{p}</option>)}
-            </optgroup>
-          )}
-        </select>
-      </label>
-      <Segmented label="Timeframe" options={LIVE_TFS} value={tf} onChange={changeTf} />
+      <MarketButton inst={inst} onClick={() => setSearchOpen(true)} />
+      <TimeframePicker value={tf} onChange={changeTf} />
       {mode === "tv" ? (
         <button type="button" className="pl-btn pl-live-fs" onClick={() => setFull((f) => !f)} aria-label={full ? tr("Exit full screen") : tr("Full screen")}>{full ? "✕" : "⤢"}</button>
       ) : <>
@@ -372,7 +358,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
         </header>
       )}
 
-      <div className={`pl-card pl-bt-chart-card pl-live-card ${full ? "is-full" : ""}`} role={full ? "dialog" : undefined} aria-modal={full || undefined} aria-label={full ? `${inst.id} ${tf}` : undefined}>
+      <div className={`pl-card pl-bt-chart-card pl-live-card ${full ? "is-full" : ""}`} role={full ? "dialog" : undefined} aria-modal={full || undefined} aria-label={full ? `${inst.id} ${TF_LABEL[tf]}` : undefined}>
         {controls}
         {mode === "tv" ? (
           <TradingViewWidget symbol={symbol} tf={tf} theme={theme} timeZone={tz} locale={lang} />
@@ -439,6 +425,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
       )}
 
       {brokerOpen && <BrokerDialog onClose={() => setBrokerOpen(false)} />}
+      {searchOpen && <MarketSearch markets={BT_INSTRUMENTS} extras={extraPairs} current={symbol} onPick={changeMarket} onClose={() => setSearchOpen(false)} />}
       {notice && (
         <div className="pl-live-notice" role="status">
           <span><T>{notice}</T></span>

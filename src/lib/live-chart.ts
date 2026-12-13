@@ -6,11 +6,18 @@ const DAY = 86400;
 /** History loaded per timeframe (about 1,500–3,000 bars) and how often it refreshes. */
 export const LIVE_TF: Record<BtTimeframe, { lookbackDays: number; refreshMs: number; cacheSeconds: number }> = {
   M1: { lookbackDays: 2, refreshMs: 10_000, cacheSeconds: 5 },
+  M3: { lookbackDays: 4, refreshMs: 10_000, cacheSeconds: 5 },
   M5: { lookbackDays: 8, refreshMs: 15_000, cacheSeconds: 10 },
   M15: { lookbackDays: 21, refreshMs: 30_000, cacheSeconds: 20 },
+  M30: { lookbackDays: 40, refreshMs: 30_000, cacheSeconds: 20 },
+  M45: { lookbackDays: 55, refreshMs: 30_000, cacheSeconds: 20 },
   H1: { lookbackDays: 110, refreshMs: 30_000, cacheSeconds: 20 },
+  H2: { lookbackDays: 220, refreshMs: 45_000, cacheSeconds: 30 },
+  H3: { lookbackDays: 330, refreshMs: 45_000, cacheSeconds: 30 },
   H4: { lookbackDays: 450, refreshMs: 60_000, cacheSeconds: 45 },
   D1: { lookbackDays: 3650, refreshMs: 60_000, cacheSeconds: 60 },
+  W1: { lookbackDays: 365 * 20, refreshMs: 300_000, cacheSeconds: 300 },
+  MN: { lookbackDays: 365 * 30, refreshMs: 600_000, cacheSeconds: 600 },
 };
 export const LIVE_TFS = Object.keys(LIVE_TF) as BtTimeframe[];
 
@@ -39,9 +46,10 @@ export function historyFrom(tf: BtTimeframe, nowSec: number, focusSec?: number |
 export function mergeTick<C extends { t: number; o: number; h: number; l: number; c: number }>(cs: C[], k: C | undefined, step: number): C[] {
   const last = cs[cs.length - 1];
   if (!last || !k) return cs;
-  const t = Math.floor(k.t / step) * step;
+  // step <= 0 (weekly, monthly bars): only the current bar moves; the full refresh starts new ones.
+  const t = step > 0 ? Math.floor(k.t / step) * step : Math.max(last.t, k.t);
   if (t < last.t) return cs;
-  if (t === last.t) {
+  if (t === last.t || step <= 0) {
     if (k.c === last.c && k.h <= last.h && k.l >= last.l) return cs;
     return [...cs.slice(0, -1), { ...last, c: k.c, h: Math.max(last.h, k.h, k.c), l: Math.min(last.l, k.l, k.c) }];
   }
@@ -106,4 +114,4 @@ const TV_SYMBOLS: Record<string, string> = {
 };
 /** TradingView ticker for a chart market (CFD feeds the free widget can show). */
 export const tvSymbol = (id: string) => TV_SYMBOLS[id] ?? `OANDA:${id}`;
-export const TV_INTERVAL: Record<BtTimeframe, string> = { M1: "1", M5: "5", M15: "15", H1: "60", H4: "240", D1: "D" };
+export const TV_INTERVAL: Record<BtTimeframe, string> = { M1: "1", M3: "3", M5: "5", M15: "15", M30: "30", M45: "45", H1: "60", H2: "120", H3: "180", H4: "240", D1: "D", W1: "W", MN: "M" };

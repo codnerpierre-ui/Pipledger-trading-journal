@@ -11,7 +11,7 @@ import {
   BarSeries, CandlestickSeries, HistogramSeries, LineSeries, createChart, createSeriesMarkers, createTextWatermark,
   type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type SeriesMarker, type SeriesType, type Time, type UTCTimestamp,
 } from "lightweight-charts";
-import { BT_TIMEFRAMES, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
+import { BT_TIMEFRAMES, TF_LABEL, isDayTf, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
 import { DRAW_COLORS, FIB_EXT_LEVELS, FIB_LEVELS, LINE_DASHES, LINE_WIDTHS, MAX_BRUSH_POINTS, barPos, barTime, cleanPosStyle, dashArray, fibExtPrice, fibPrice, hexA, isPosition, posStyle, threePoint, twoPoint, type Drawing, type PosStyle, type Pt } from "@/lib/drawings";
 import { pipValueUsd } from "@/lib/pips";
 import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, rsi, sma, stochastic, type ChartStyle, type Series, type Studies } from "@/lib/indicators";
@@ -118,7 +118,7 @@ const lineData = (times: number[], sr: Series | undefined) => {
 
 /** Axis labels in the trader's time zone (daily bars stay in UTC days). */
 function tickLabel(t: number, type: number, tf: BtTimeframe, timeZone: string, hour12 = false) {
-  const tz = tf === "D1" ? "UTC" : timeZone;
+  const tz = isDayTf(tf) ? "UTC" : timeZone;
   const d = new Date(t * 1000);
   const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { ...o, timeZone: tz }).format(d);
   if (type === TICK_YEAR) return f({ year: "numeric" });
@@ -495,7 +495,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const color = dark ? "rgba(178,181,190,0.12)" : "rgba(19,23,34,0.08)";
     const wm = createTextWatermark(chart.panes()[0], {
       horzAlign: "center", vertAlign: "center",
-      lines: [{ text: inst.id, color, fontSize: 64, fontStyle: "bold" }, { text: `${inst.label} · ${tf}`, color, fontSize: 18 }],
+      lines: [{ text: inst.id, color, fontSize: 64, fontStyle: "bold" }, { text: `${inst.label} · ${TF_LABEL[tf]}`, color, fontSize: 18 }],
     });
     return () => wm.detach();
   }, [look.watermark, inst.id, inst.label, tf, dark, seriesVersion]);
@@ -747,13 +747,13 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       ctx.fillStyle = textCol;
       ctx.font = `600 ${Math.round(13 * k)}px system-ui, sans-serif`;
       ctx.textBaseline = "middle";
-      ctx.fillText(`${inst.id} · ${tf} · ${when(live.t, tf, true, timeZone, h12)} · O ${fmt(live.o)} H ${fmt(live.h)} L ${fmt(live.l)} C ${fmt(live.c)}`, 10 * k, head / 2);
+      ctx.fillText(`${inst.id} · ${TF_LABEL[tf]} · ${when(live.t, tf, true, timeZone, h12)} · O ${fmt(live.o)} H ${fmt(live.h)} L ${fmt(live.l)} C ${fmt(live.c)}`, 10 * k, head / 2);
       ctx.textAlign = "right";
       ctx.globalAlpha = 0.6;
       ctx.fillText("PipLedger", cv.width - 10 * k, head / 2);
       const blob = await new Promise<Blob | null>((res) => cv.toBlob(res, "image/png"));
       if (!blob) throw new Error("png");
-      const name = `PipLedger ${inst.id} ${tf} ${new Date().toISOString().slice(0, 10)}.png`;
+      const name = `PipLedger ${inst.id} ${TF_LABEL[tf]} ${new Date().toISOString().slice(0, 10)}.png`;
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = name;
@@ -1562,7 +1562,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       <div ref={ref} className="pl-chart pl-rc-chart pl-tvc-chart" style={fill ? undefined : { height }}>
         <div ref={hostRef} className="pl-tvc-host" />
         <div className={`pl-bt-legend pl-tvc-legend ${look.slBg ? "has-bg" : ""}`}>
-          {look.slSymbol && <><b>{inst.id}</b><span>{tf}</span></>}
+          {look.slSymbol && <><b>{inst.id}</b><span>{TF_LABEL[tf]}</span></>}
           {look.slChange && <>
             <strong className={chg >= 0 ? "pl-up" : "pl-down"}>{fmt(live.c)}</strong>
             <span className={chg >= 0 ? "pl-up" : "pl-down"}>{chg >= 0 ? "+" : ""}{((chg / prev.c) * 100).toFixed(2)}%</span>
@@ -1662,13 +1662,14 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         {editBar}
         {shotMsg && <div className="pl-tvc-toast" role="status">{shotMsg}</div>}
         {countdown && look.lastLabel && main && w > 0 && (() => {
-          const left = live.t + step - nowSec;
+          const left = tf === "MN" ? Math.floor(Date.UTC(new Date(live.t * 1000).getUTCFullYear(), new Date(live.t * 1000).getUTCMonth() + 1, 1) / 1000) - nowSec : live.t + step - nowSec;
           const yy = main.priceToCoordinate(live.c);
-          if (left <= 0 || left > step || yy == null || yy < 0 || yy > h) return null;
-          const hh = Math.floor(left / 3600);
+          if (left <= 0 || left > step * 1.2 || yy == null || yy < 0 || yy > h) return null;
+          const dd = Math.floor(left / 86400);
+          const hh = Math.floor((left % 86400) / 3600);
           const mm = Math.floor((left % 3600) / 60);
           const ss = left % 60;
-          const txt = `${hh ? `${String(hh).padStart(2, "0")}:` : ""}${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+          const txt = dd ? `${dd}d ${String(hh).padStart(2, "0")}h` : `${hh ? `${String(hh).padStart(2, "0")}:` : ""}${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
           const up = live.c >= live.o;
           // The last price label's colour, with text that stays readable on it (white candles too).
           const bg = up ? (look.bodyOn ? look.upBody : look.upBorder) : (look.bodyOn ? look.downBody : look.downBorder);
@@ -1705,7 +1706,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
           const ids = list.map((d) => d.id);
           const allOn = ids.length > 0 && ids.every((id) => objSel.includes(id));
           const sel = objSel.filter((id) => drawings.some((d) => d.id === id));
-          const when = (t: number) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: h12, timeZone: tf === "D1" ? "UTC" : timeZone }).format(t * 1000);
+          const when = (t: number) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: h12, timeZone: isDayTf(tf) ? "UTC" : timeZone }).format(t * 1000);
           const remove = (rm: string[]) => {
             setDrawings((ds) => ds.filter((d) => !rm.includes(d.id)));
             setObjSel((s0) => s0.filter((id) => !rm.includes(id)));

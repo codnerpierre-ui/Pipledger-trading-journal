@@ -47,4 +47,18 @@ describe("live chart", () => {
     expect(mergeTick(cs, { t: 60, o: 1, h: 1, l: 1, c: 1 }, H)).toBe(cs);
     expect(mergeTick(cs, undefined, H)).toBe(cs);
   });
+  it("has every timeframe on the live chart, merged from Yahoo bars where needed", async () => {
+    const { BT_TIMEFRAMES, TF_LABEL, toTimeframe } = await import("./backtest");
+    const { LIVE_TF, TV_INTERVAL } = await import("./live-chart");
+    const keys = Object.keys(BT_TIMEFRAMES).sort();
+    expect(Object.keys(LIVE_TF).sort()).toEqual(keys);
+    expect(Object.keys(TV_INTERVAL).sort()).toEqual(keys);
+    expect(Object.keys(TF_LABEL).sort()).toEqual(keys);
+    const m15 = [0, 900, 1800, 2700, 3600].map((t, i) => ({ t, o: 1 + i, h: 2 + i, l: i, c: 1.5 + i }));
+    expect(toTimeframe(m15, "M45")).toEqual([{ t: 0, o: 1, h: 4, l: 0, c: 3.5 }, { t: 2700, o: 4, h: 6, l: 3, c: 5.5 }]);
+    expect(toTimeframe(m15, "W1")).toBe(m15);
+    // Weekly / monthly: the latest minute only moves the current bar.
+    const wk = [{ t: 0, o: 1, h: 2, l: 0.5, c: 1.5 }];
+    expect(mergeTick(wk, { t: 900_000, o: 1.6, h: 2.5, l: 1.4, c: 2.2 }, 0)).toEqual([{ t: 0, o: 1, h: 2.5, l: 0.5, c: 2.2 }]);
+  });
 });

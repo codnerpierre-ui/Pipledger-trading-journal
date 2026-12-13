@@ -19,20 +19,39 @@ export const BT_INSTRUMENTS: BtInstrument[] = [
 export const BT_BY_ID = new Map(BT_INSTRUMENTS.map((i) => [i.id, i]));
 
 /**
- * Replay timeframes. `interval` is what Yahoo is asked for, `group` how many of
- * those bars make one bar here, `maxAgeDays` how far back Yahoo keeps that
- * interval, `spanDays` how much is loaded at once after the start.
+ * Chart timeframes. `interval` is what Yahoo is asked for; with `agg` those bars are merged into
+ * `seconds`-long bars (aligned to UTC midnight). `maxAgeDays` is how far back Yahoo keeps that
+ * interval, `spanDays` how much the replay loads at once after the start. Weekly and monthly
+ * bars come as they are (a month's `seconds` is only an average).
  */
 export const BT_TIMEFRAMES = {
-  M1: { interval: "1m", seconds: 60, maxAgeDays: 28, spanDays: 3 },
-  M5: { interval: "5m", seconds: 300, maxAgeDays: 59, spanDays: 6 },
-  M15: { interval: "15m", seconds: 900, maxAgeDays: 59, spanDays: 12 },
-  H1: { interval: "60m", seconds: 3600, maxAgeDays: 729, spanDays: 60 },
-  H4: { interval: "60m", seconds: 14400, maxAgeDays: 729, spanDays: 200 },
-  D1: { interval: "1d", seconds: 86400, maxAgeDays: 365 * 25, spanDays: 900 },
+  M1: { interval: "1m", seconds: 60, maxAgeDays: 28, spanDays: 3, agg: false },
+  M3: { interval: "1m", seconds: 180, maxAgeDays: 28, spanDays: 6, agg: true },
+  M5: { interval: "5m", seconds: 300, maxAgeDays: 59, spanDays: 6, agg: false },
+  M15: { interval: "15m", seconds: 900, maxAgeDays: 59, spanDays: 12, agg: false },
+  M30: { interval: "30m", seconds: 1800, maxAgeDays: 59, spanDays: 20, agg: false },
+  M45: { interval: "15m", seconds: 2700, maxAgeDays: 59, spanDays: 25, agg: true },
+  H1: { interval: "60m", seconds: 3600, maxAgeDays: 729, spanDays: 60, agg: false },
+  H2: { interval: "60m", seconds: 7200, maxAgeDays: 729, spanDays: 120, agg: true },
+  H3: { interval: "60m", seconds: 10800, maxAgeDays: 729, spanDays: 160, agg: true },
+  H4: { interval: "60m", seconds: 14400, maxAgeDays: 729, spanDays: 200, agg: true },
+  D1: { interval: "1d", seconds: 86400, maxAgeDays: 365 * 25, spanDays: 900, agg: true },
+  W1: { interval: "1wk", seconds: 604800, maxAgeDays: 365 * 25, spanDays: 3000, agg: false },
+  MN: { interval: "1mo", seconds: 2_629_800, maxAgeDays: 365 * 30, spanDays: 9000, agg: false },
 } as const;
 export type BtTimeframe = keyof typeof BT_TIMEFRAMES;
 export const isTimeframe = (v: unknown): v is BtTimeframe => typeof v === "string" && v in BT_TIMEFRAMES;
+/** Timeframes the replay offers (the live chart has them all). */
+export const REPLAY_TFS: BtTimeframe[] = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"];
+/** Daily and longer bars: shown by date, in UTC days. */
+export const isDayTf = (tf: BtTimeframe) => tf === "D1" || tf === "W1" || tf === "MN";
+/** Short labels, TradingView style: 1m, 45m, 2h, 1D, 1W, 1M. */
+export const TF_LABEL: Record<BtTimeframe, string> = { M1: "1m", M3: "3m", M5: "5m", M15: "15m", M30: "30m", M45: "45m", H1: "1h", H2: "2h", H3: "3h", H4: "4h", D1: "1D", W1: "1W", MN: "1M" };
+/** Yahoo bars to a timeframe's bars. */
+export function toTimeframe(candles: Candle[], tf: BtTimeframe): Candle[] {
+  const spec = BT_TIMEFRAMES[tf];
+  return spec.agg ? aggregate(candles, spec.seconds) : candles;
+}
 
 /** Bars of history shown before the start date, so the chart has context. */
 export const CONTEXT_BARS = 150;

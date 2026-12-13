@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
-import { BT_TIMEFRAMES, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
+import { BT_TIMEFRAMES, TF_LABEL, isDayTf, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
 import { CLASSIC_TYPES, DRAW_COLORS, FIB_LEVELS, barPos, barTime, fibPrice, isPosition, twoPoint, type Drawing, type DrawingType, type Pt } from "@/lib/drawings";
 import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, rsi, sma, stochastic, type ChartStyle, type Series, type Studies } from "@/lib/indicators";
 import { niceTicks } from "./dashboard/charts";
@@ -11,9 +11,10 @@ import { useT, T } from "./prefs";
 /** "Oct 9 21:00" (or "Oct 9, 2025" on daily charts), in UTC unless a time zone is given. Daily bars are UTC days. */
 export function when(t: number, tf: BtTimeframe, withYear = false, timeZone = "UTC", hour12 = false) {
   const d = new Date(t * 1000);
-  const tz = tf === "D1" ? "UTC" : timeZone;
-  const date = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: withYear || tf === "D1" ? "numeric" : undefined, timeZone: tz });
-  if (tf === "D1") return date;
+  const day = isDayTf(tf);
+  const tz = day ? "UTC" : timeZone;
+  const date = d.toLocaleDateString("en-US", { month: "short", day: tf === "MN" ? undefined : "numeric", year: withYear || day ? "numeric" : undefined, timeZone: tz });
+  if (day) return date;
   return `${date} ${d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12, timeZone: tz })}`;
 }
 
@@ -743,7 +744,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings: a
 
       <div ref={ref} className="pl-chart pl-rc-chart" style={fill ? undefined : { height }}>
         <div className="pl-bt-legend">
-          <b>{inst.id}</b><span>{tf}</span>
+          <b>{inst.id}</b><span>{TF_LABEL[tf]}</span>
           <strong className={chg >= 0 ? "pl-up" : "pl-down"}>{fmt(live.c)}</strong>
           <span className={chg >= 0 ? "pl-up" : "pl-down"}>{chg >= 0 ? "+" : ""}{((chg / prev.c) * 100).toFixed(2)}%</span>
           <em>{when(legendBar.t, tf, true, timeZone)}</em>
