@@ -5,7 +5,9 @@ export type DrawingType =
   | "trend" | "ray" | "hline" | "vline" | "rect" | "fib" | "long" | "short" | "measure" | "text"
   // More TradingView-style tools
   | "extended" | "hray" | "cross" | "info" | "arrow" | "channel" | "fibext" | "ellipse" | "triangle" | "brush"
-  | "pricelabel" | "arrowup" | "arrowdown" | "daterange" | "datepricerange";
+  | "pricelabel" | "arrowup" | "arrowdown" | "daterange" | "datepricerange"
+  // Forecasting and volume-based tools
+  | "forecast" | "barspattern" | "ghost" | "sector" | "avwap" | "vprofile" | "avprofile";
 export interface Pt { t: number; p: number }
 export interface Drawing {
   id: string;
@@ -92,6 +94,7 @@ export const DRAWING_TYPES: DrawingType[] = [
   "trend", "ray", "hline", "vline", "rect", "fib", "long", "short", "measure", "text",
   "extended", "hray", "cross", "info", "arrow", "channel", "fibext", "ellipse", "triangle", "brush",
   "pricelabel", "arrowup", "arrowdown", "daterange", "datepricerange",
+  "forecast", "barspattern", "ghost", "sector", "avwap", "vprofile", "avprofile",
 ];
 /** The tools the classic chart knows how to draw. */
 export const CLASSIC_TYPES = new Set<DrawingType>(["trend", "ray", "hline", "vline", "rect", "fib", "long", "short", "measure", "text"]);
@@ -102,10 +105,12 @@ export const DRAW_COLORS = ["#38bdf8", "#facc15", "#f472b6", "#4ade80", "#f87171
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 export const MAX_DRAWINGS = 300;
 
-const ONE_POINT = new Set<DrawingType>(["hline", "vline", "text", "hray", "cross", "pricelabel", "arrowup", "arrowdown"]);
-const THREE_POINT = new Set<DrawingType>(["channel", "fibext", "triangle"]);
+const ONE_POINT = new Set<DrawingType>(["hline", "vline", "text", "hray", "cross", "pricelabel", "arrowup", "arrowdown", "avwap", "avprofile"]);
+const THREE_POINT = new Set<DrawingType>(["channel", "fibext", "triangle", "barspattern", "sector"]);
+/** Freehand tools: a stroke of points (the brush, and the ghost feed's sketched path). */
+export const isStroke = (t: DrawingType) => t === "brush" || t === "ghost";
 /** Lines, rays, boxes and Fibonacci need two points; horizontal and vertical lines one. */
-export const twoPoint = (t: DrawingType) => !ONE_POINT.has(t) && !isPosition(t) && t !== "brush";
+export const twoPoint = (t: DrawingType) => !ONE_POINT.has(t) && !isPosition(t) && !isStroke(t);
 /** Channels, Fibonacci extensions and triangles take a third point. */
 export const threePoint = (t: DrawingType) => THREE_POINT.has(t);
 /** Price of a trend-based Fibonacci extension level: projects the a→b move from c. */
@@ -164,7 +169,7 @@ export function cleanDrawings(raw: unknown): Drawing[] | null {
     const color = typeof r.color === "string" && /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : DRAW_COLORS[0];
     const d: Drawing = twoPoint(type) || isPosition(type) ? { id: r.id, type, a, b: b!, color } : { id: r.id, type, a, color };
     if (threePoint(type)) d.c = c!;
-    if (type === "brush") {
+    if (isStroke(type)) {
       if (!Array.isArray(r.pts) || r.pts.length < 2 || r.pts.length > MAX_BRUSH_POINTS) return null;
       const pts = r.pts.map(pt);
       if (pts.some((q) => !q)) return null;
