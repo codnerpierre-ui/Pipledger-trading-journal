@@ -6,9 +6,9 @@
  * Drawings, position tools and trade zones are an SVG layer on top, placed with the
  * chart's own coordinate conversions. Same props as the classic ReplayChart.
  */
-import { useEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
 import {
-  BarSeries, CandlestickSeries, HistogramSeries, LineSeries, createChart, createSeriesMarkers,
+  BarSeries, CandlestickSeries, HistogramSeries, LineSeries, createChart, createSeriesMarkers, createTextWatermark,
   type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type SeriesMarker, type SeriesType, type Time, type UTCTimestamp,
 } from "lightweight-charts";
 import { BT_TIMEFRAMES, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
@@ -17,6 +17,8 @@ import { pipValueUsd } from "@/lib/pips";
 import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, rsi, sma, stochastic, type ChartStyle, type Series, type Studies } from "@/lib/indicators";
 import { useSize } from "./dashboard/ui";
 import { useT, useTheme } from "./prefs";
+import { DEFAULT_LOOK, cleanLook, cleanTemplates, isLight, lineStyleOf, pushHistory, redoHistory, saveTemplate, undoHistory, type History, type Look, type LookTemplate } from "@/lib/chart-look";
+import { ChartMenu, ChartSettings } from "./chart-settings";
 import { STUDIES_KEY, STUDY_COLORS, STYLES, ic, newId, when, type HandleId, type Level, type PlannedOrder, type Tool } from "./replay-chart";
 import type { ChartEvent } from "@/lib/pair-macro";
 
@@ -75,6 +77,8 @@ const TV_ICONS: Record<string, ReactNode> = {
   arrowdown: tvi(<><path d="M14 23l7-8h-4V6h-6v9H7z" fill="#f23645" fillOpacity="0.4" stroke="#f23645" /></>),
   daterange: tvi(<><path d="M6 5v18M22 5v18M8 14h12M17 11l3 3-3 3" /></>),
   datepricerange: tvi(<><rect x="5" y="6" width="18" height="16" rx="1" /><path d="M14 9v10M11 16l3 3 3-3M9 14h10" /></>),
+  menu: tvi(<path d="M5 8h18M5 14h18M5 20h18" />),
+  reset: tvi(<><path d="M6 14a8 8 0 1 0 2.4-5.7" /><path d="M6 5v4h4" /></>),
   tree: tvi(<><path d="M5 7h3M5 14h3M5 21h3M11 7h12M11 14h12M11 21h12" /></>),
   gear: tvi(<><circle cx="14" cy="14" r="3.2" /><path d="M14 3.5v3M14 21.5v3M3.5 14h3M21.5 14h3M6.6 6.6l2.1 2.1M19.3 19.3l2.1 2.1M6.6 21.4l2.1-2.1M19.3 8.7l2.1-2.1" /></>),
 };
@@ -93,24 +97,9 @@ const GROUPS: { id: string; label: string; tools: Tool[] }[] = [
   { id: "text", label: "Annotation tools", tools: ["text", "pricelabel", "arrowup", "arrowdown"] },
 ];
 
-/** How the chart looks: background, grid and candle colours. Kept on this device. */
-interface Look { bg: string | null; grid: boolean; upBody: string; downBody: string; upBorder: string; downBorder: string; upWick: string; downWick: string }
+/** How the chart looks (TradingView's chart settings), kept on this device. */
 const LOOK_KEY = "pl-chart-look";
-const DEFAULT_LOOK: Look = { bg: null, grid: true, upBody: "#089981", downBody: "#f23645", upBorder: "#089981", downBorder: "#f23645", upWick: "#089981", downWick: "#f23645" };
-const isHex = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
-function cleanLook(raw: unknown): Look {
-  const o = (raw ?? {}) as Record<string, unknown>;
-  const out = { ...DEFAULT_LOOK };
-  for (const k of ["upBody", "downBody", "upBorder", "downBorder", "upWick", "downWick"] as const) if (isHex(o[k])) out[k] = o[k] as string;
-  out.bg = isHex(o.bg) ? (o.bg as string) : null;
-  out.grid = o.grid !== false;
-  return out;
-}
-/** Is a background colour light (then the scales need dark text)? */
-const isLight = (hex: string) => {
-  const n = parseInt(hex.slice(1), 16);
-  return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150;
-};
+const TPL_KEY = "pl-chart-templates";
 
 // TradingView's own colours.
 const UP = "#089981";
@@ -128,14 +117,14 @@ const lineData = (times: number[], sr: Series | undefined) => {
 };
 
 /** Axis labels in the trader's time zone (daily bars stay in UTC days). */
-function tickLabel(t: number, type: number, tf: BtTimeframe, timeZone: string) {
+function tickLabel(t: number, type: number, tf: BtTimeframe, timeZone: string, hour12 = false) {
   const tz = tf === "D1" ? "UTC" : timeZone;
   const d = new Date(t * 1000);
   const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { ...o, timeZone: tz }).format(d);
   if (type === TICK_YEAR) return f({ year: "numeric" });
   if (type === TICK_MONTH) return f({ month: "short" });
   if (type === TICK_DAY) return f({ day: "numeric", month: "short" });
-  return f({ hour: "2-digit", minute: "2-digit", hour12: false });
+  return f({ hour: "2-digit", minute: "2-digit", hour12 });
 }
 
 /** A number box that lets the trader type freely and commits valid numbers; it follows the value when not being edited. */
@@ -155,9 +144,8 @@ function NumField({ value, onCommit, step, min, label }: { value: number | null;
 }
 
 const POS_KEY = "pl-pos-style";
-const CLOSED_KEY = "pl-show-closed";
 
-export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone = "UTC", riskAmount, accountSize, events }: {
+export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events }: {
   candles: Candle[];
   ci: number;
   trades: BtTrade[];
@@ -181,6 +169,36 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
 }) {
   const tr = useT();
   const mode = useTheme();
+  // Every drawing change made on this chart goes through here, so undo/redo can tell the
+  // trader's own edits from drawings loaded from the server.
+  const userEdit = useRef(false);
+  const setDrawings: Dispatch<SetStateAction<Drawing[]>> = useCallback((v: SetStateAction<Drawing[]>) => { userEdit.current = true; setDrawingsRaw(v); }, [setDrawingsRaw]);
+  const hist = useRef<History<Drawing[]>>({ past: [], future: [] });
+  const committed = useRef<Drawing[] | null>(null);
+  const pendingSnap = useRef<Drawing[] | null>(null);
+  const snapTimer = useRef(0);
+  const skipHist = useRef(false);
+  useEffect(() => {
+    const prev = committed.current;
+    committed.current = drawings;
+    const mine = userEdit.current;
+    userEdit.current = false;
+    if (!mine || prev === null) {
+      // Loaded from outside (a session, another market): start a fresh history.
+      window.clearTimeout(snapTimer.current);
+      pendingSnap.current = null;
+      hist.current = { past: [], future: [] };
+      return;
+    }
+    if (skipHist.current) { skipHist.current = false; return; }
+    if (pendingSnap.current == null) pendingSnap.current = prev;
+    window.clearTimeout(snapTimer.current);
+    // A drag makes many small changes; it becomes one step once the drawings settle.
+    snapTimer.current = window.setTimeout(() => {
+      if (pendingSnap.current) hist.current = pushHistory(hist.current, pendingSnap.current);
+      pendingSnap.current = null;
+    }, 400);
+  }, [drawings]);
   const [ref, size] = useSize<HTMLDivElement>();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -209,14 +227,6 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const [objsOpen, setObjsOpen] = useState(false);
   const [objSel, setObjSel] = useState<string[]>([]);
   const [objFilter, setObjFilter] = useState<"all" | "pos">("all");
-  const [showClosed, setShowClosedState] = useState(true);
-  useEffect(() => {
-    try { setShowClosedState(localStorage.getItem(CLOSED_KEY) !== "0"); } catch {}
-  }, []);
-  const setShowClosed = (v: boolean) => {
-    setShowClosedState(v);
-    try { localStorage.setItem(CLOSED_KEY, v ? "1" : "0"); } catch {}
-  };
   const [posDefault, setPosDefaultState] = useState<PosStyle | null>(null);
   useEffect(() => {
     try { setPosDefaultState(cleanPosStyle(JSON.parse(localStorage.getItem(POS_KEY) ?? "null")) ?? null); } catch {}
@@ -237,6 +247,19 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     try { window.localStorage.setItem(LOOK_KEY, JSON.stringify(next)); } catch {}
     return next;
   });
+  const showClosed = look.closed;
+  const setShowClosed = (v: boolean) => setLook({ closed: v });
+  const timeZone = look.tz ?? tzProp;
+  const h12 = look.clock === "12";
+  const [templates, setTemplatesState] = useState<LookTemplate[]>([]);
+  useEffect(() => {
+    try { const v = cleanTemplates(JSON.parse(localStorage.getItem(TPL_KEY) ?? "[]")); const id = setTimeout(() => setTemplatesState(v), 0); return () => clearTimeout(id); } catch {}
+  }, []);
+  const setTemplates = (list: LookTemplate[]) => {
+    setTemplatesState(list);
+    try { localStorage.setItem(TPL_KEY, JSON.stringify(list)); } catch {}
+  };
+  const [menuOpen, setMenuOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [geoTick, setGeoTick] = useState(0);
   const [autoFit, setAutoFit] = useState(true);
@@ -304,7 +327,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const dataLen = useRef(-1);
   const dataFirst = useRef<number | null>(null);
 
-  const dark = mode !== "light";
+  const dark = look.theme === "auto" ? mode !== "light" : look.theme === "dark";
   const colors = useMemo(() => ({
     text: dark ? "#b2b5be" : "#131722",
     grid: dark ? "rgba(242, 242, 242, 0.06)" : "rgba(42, 46, 57, 0.06)",
@@ -399,35 +422,69 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     };
   }, []);
 
-  // Colours, formats and time zone.
+  // Colours, formats, time zone, scales, crosshair and margins (the chart settings).
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
+    // A custom background decides whether the scales need dark or light text.
+    const bgLight = look.bgMode !== "theme" && look.bg ? isLight(look.bg) : !dark;
+    const text = look.text ?? (look.bgMode !== "theme" && look.bg ? (bgLight ? "#131722" : "#b2b5be") : colors.text);
+    const gridAuto = look.bgMode !== "theme" && look.bg ? (bgLight ? "rgba(42,46,57,0.07)" : "rgba(242,242,242,0.07)") : colors.grid;
+    const cross = look.crossColor ?? colors.cross;
+    const crossLine = { color: cross, style: lineStyleOf(look.crossStyle) as never, labelBackgroundColor: bgLight ? "#131722" : "#363a45" };
     chart.applyOptions({
       layout: {
-        textColor: look.bg ? (isLight(look.bg) ? "#131722" : "#b2b5be") : colors.text,
-        background: { type: SOLID, color: look.bg ?? "transparent" },
-      },
+        textColor: text,
+        fontSize: look.textSize,
+        background: look.bgMode === "gradient" && look.bg
+          ? { type: "gradient" as never, topColor: look.bg, bottomColor: look.bg2 ?? look.bg }
+          : { type: SOLID, color: look.bgMode === "solid" && look.bg ? look.bg : look.theme === "auto" ? "transparent" : dark ? "#131722" : "#ffffff" },
+        panes: { separatorColor: look.sep ?? (dark ? "rgba(128,128,128,0.25)" : "rgba(42,46,57,0.15)") },
+      } as never,
       grid: {
-        vertLines: { visible: look.grid, color: look.bg ? (isLight(look.bg) ? "rgba(42,46,57,0.07)" : "rgba(242,242,242,0.07)") : colors.grid },
-        horzLines: { visible: look.grid, color: look.bg ? (isLight(look.bg) ? "rgba(42,46,57,0.07)" : "rgba(242,242,242,0.07)") : colors.grid },
+        vertLines: { visible: look.vgrid, color: look.vgridColor ?? gridAuto },
+        horzLines: { visible: look.hgrid, color: look.hgridColor ?? gridAuto },
       },
-      rightPriceScale: { borderColor: colors.border },
-      timeScale: { borderColor: colors.border, tickMarkFormatter: (t: Time, type: number) => tickLabel(t as number, type, tf, timeZone) },
-      crosshair: { vertLine: { color: colors.cross, labelBackgroundColor: dark ? "#363a45" : "#131722" }, horzLine: { color: colors.cross, labelBackgroundColor: dark ? "#363a45" : "#131722" } },
-      localization: { timeFormatter: (t: Time) => when(t as number, tf, true, timeZone) },
+      rightPriceScale: { borderColor: colors.border, mode: (look.scale === "log" ? 1 : look.scale === "percent" ? 2 : 0) as never, scaleMargins: { top: look.mTop / 100, bottom: look.mBottom / 100 } },
+      timeScale: { borderColor: colors.border, rightOffset: look.right, tickMarkFormatter: (t: Time, type: number) => tickLabel(t as number, type, tf, timeZone, h12) },
+      crosshair: { mode: (look.crossMode === "magnet" ? 1 : 0) as never, vertLine: crossLine, horzLine: crossLine },
+      localization: { timeFormatter: (t: Time) => when(t as number, tf, true, timeZone, h12) },
     });
-  }, [colors, dark, tf, timeZone, look]);
+  }, [colors, dark, tf, timeZone, h12, look]);
 
-  // Candle colours on the price series.
+  // Bar spacing (candle width) when the trader changes it.
+  useEffect(() => {
+    chartRef.current?.timeScale().applyOptions({ barSpacing: look.spacing });
+  }, [look.spacing]);
+
+  // Candle colours, borders, wicks and the last price label / line on the price series.
   useEffect(() => {
     const m = mainRef.current;
     if (!m) return;
+    const last = { lastValueVisible: look.lastLabel, priceLineVisible: look.lastLine, priceLineStyle: lineStyleOf(look.lastStyle) };
     if (style === "candles" || style === "heikin")
-      m.applyOptions({ upColor: look.upBody, downColor: look.downBody, borderUpColor: look.upBorder, borderDownColor: look.downBorder, wickUpColor: look.upWick, wickDownColor: look.downWick } as never);
-    else if (style === "bars") m.applyOptions({ upColor: look.upBody, downColor: look.downBody } as never);
+      m.applyOptions({
+        ...last,
+        upColor: look.bodyOn ? look.upBody : "rgba(0,0,0,0)", downColor: look.bodyOn ? look.downBody : "rgba(0,0,0,0)",
+        borderVisible: look.borderOn || !look.bodyOn, borderUpColor: look.borderOn ? look.upBorder : look.upBody, borderDownColor: look.borderOn ? look.downBorder : look.downBody,
+        wickVisible: look.wickOn, wickUpColor: look.upWick, wickDownColor: look.downWick,
+      } as never);
+    else if (style === "bars") m.applyOptions({ ...last, upColor: look.upBody, downColor: look.downBody } as never);
+    else m.applyOptions(last as never);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [look, seriesVersion]);
+
+  // Symbol watermark in the middle of the chart.
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !look.watermark) return;
+    const color = dark ? "rgba(178,181,190,0.12)" : "rgba(19,23,34,0.08)";
+    const wm = createTextWatermark(chart.panes()[0], {
+      horzAlign: "center", vertAlign: "center",
+      lines: [{ text: inst.id, color, fontSize: 64, fontStyle: "bold" }, { text: `${inst.label} · ${tf}`, color, fontSize: 18 }],
+    });
+    return () => wm.detach();
+  }, [look.watermark, inst.id, inst.label, tf, dark, seriesVersion]);
 
   // The price series and the studies: rebuilt when the style or the set of studies changes.
   const studyKey = `${style}|${["ema1", "ema2", "sma", "bb", "rsi", "macd", "stoch", "atr"].map((k) => (studies[k as keyof Studies] as { on: boolean }).on ? k : "").join(",")}|${inst.digits}`;
@@ -586,6 +643,116 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   }, [setDrawings]);
   const selRef = useRef<string | null>(null);
   selRef.current = selected;
+
+  /** Undo / redo the last drawing change (Ctrl+Z / Ctrl+Y, or the chart menu). */
+  const undo = () => {
+    window.clearTimeout(snapTimer.current);
+    if (pendingSnap.current) { hist.current = pushHistory(hist.current, pendingSnap.current); pendingSnap.current = null; }
+    const r = undoHistory(hist.current, drawings);
+    if (!r) return;
+    hist.current = r.h;
+    skipHist.current = true;
+    setDrawings(r.value);
+    setSelected(null);
+  };
+  const redo = () => {
+    const r = redoHistory(hist.current, drawings);
+    if (!r) return;
+    hist.current = r.h;
+    skipHist.current = true;
+    setDrawings(r.value);
+    setSelected(null);
+  };
+  const undoRef = useRef({ undo, redo });
+  undoRef.current = { undo, redo };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = (e.target as HTMLElement)?.tagName;
+      if (t === "INPUT" || t === "SELECT" || t === "TEXTAREA" || !(e.ctrlKey || e.metaKey)) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) { e.preventDefault(); undoRef.current.undo(); }
+      else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); undoRef.current.redo(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  /** Back to the latest bars, the chosen bar spacing and prices fitted to the screen. */
+  const resetView = () => {
+    const c = chartRef.current;
+    if (!c) return;
+    c.priceScale("right").applyOptions({ autoScale: true });
+    c.timeScale().applyOptions({ barSpacing: look.spacing, rightOffset: look.right });
+    c.timeScale().scrollToRealTime();
+  };
+
+  /** A PNG of the chart with its drawings and a title line, downloaded to the device. */
+  const [shotMsg, setShotMsg] = useState<string | null>(null);
+  const screenshot = async () => {
+    const c = chartRef.current;
+    const host = hostRef.current;
+    if (!c || !host) return;
+    try {
+      const base = c.takeScreenshot(true, false);
+      const k = base.width / Math.max(1, host.clientWidth);
+      const head = Math.round(30 * k);
+      const cv = document.createElement("canvas");
+      cv.width = base.width;
+      cv.height = base.height + head;
+      const ctx = cv.getContext("2d")!;
+      const themeBg = dark ? "#131722" : "#ffffff";
+      if (look.bgMode === "gradient" && look.bg) {
+        const g = ctx.createLinearGradient(0, 0, 0, cv.height);
+        g.addColorStop(0, look.bg);
+        g.addColorStop(1, look.bg2 ?? look.bg);
+        ctx.fillStyle = g;
+      } else ctx.fillStyle = look.bgMode === "solid" && look.bg ? look.bg : themeBg;
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(base, 0, head);
+      // The drawings layer (SVG), with its styles copied inline so it renders on its own.
+      const svg = svgRef.current;
+      if (svg) {
+        const clone = svg.cloneNode(true) as SVGSVGElement;
+        const src = [svg, ...Array.from(svg.querySelectorAll("*"))];
+        const dst = [clone, ...Array.from(clone.querySelectorAll("*"))];
+        const props = ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-dasharray", "stroke-opacity", "opacity", "font-size", "font-family", "font-weight", "display", "visibility"];
+        src.forEach((el, i) => {
+          const cs = getComputedStyle(el);
+          const d = dst[i] as SVGElement;
+          if (d) d.setAttribute("style", props.map((p) => `${p}:${cs.getPropertyValue(p)}`).join(";"));
+        });
+        clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+        const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" }));
+        try {
+          const img = new Image();
+          await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error("svg")); img.src = url; });
+          ctx.drawImage(img, 0, head, svg.clientWidth * k, svg.clientHeight * k);
+        } catch { /* drawings left out */ } finally { URL.revokeObjectURL(url); }
+      }
+      const textCol = look.text ?? (dark ? "#d1d4dc" : "#131722");
+      ctx.fillStyle = textCol;
+      ctx.font = `600 ${Math.round(13 * k)}px system-ui, sans-serif`;
+      ctx.textBaseline = "middle";
+      ctx.fillText(`${inst.id} · ${tf} · ${when(live.t, tf, true, timeZone, h12)} · O ${fmt(live.o)} H ${fmt(live.h)} L ${fmt(live.l)} C ${fmt(live.c)}`, 10 * k, head / 2);
+      ctx.textAlign = "right";
+      ctx.globalAlpha = 0.6;
+      ctx.fillText("PipLedger", cv.width - 10 * k, head / 2);
+      const blob = await new Promise<Blob | null>((res) => cv.toBlob(res, "image/png"));
+      if (!blob) throw new Error("png");
+      const name = `PipLedger ${inst.id} ${tf} ${new Date().toISOString().slice(0, 10)}.png`;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      setShotMsg(tr("Screenshot saved"));
+    } catch {
+      setShotMsg(tr("The screenshot could not be made."));
+    }
+    setTimeout(() => setShotMsg(null), 2500);
+  };
 
   /* ── Coordinates for the drawing layer ─────────────────────────────── */
 
@@ -808,9 +975,10 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
 
   // Economic events on the time axis: a line and a currency badge; several at one time stack up.
   const evMarks = (() => {
-    if (!events?.length || !w) return [];
+    if (!events?.length || !w || !look.events) return [];
     const out: { e: ChartEvent; X: number; stack: number }[] = [];
     for (const e of events) {
+      if (e.impact === "high" ? !look.evHigh : e.impact === "medium" ? !look.evMed : !look.evLow) continue;
       const X = x(barPos(times, e.t, step));
       if (X < 4 || X > w - 4) continue;
       // Badges sit on the bottom edge, lifted above the zoom buttons at the right.
@@ -1300,18 +1468,25 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         <button type="button" className={settingsOpen ? "is-on" : ""} aria-pressed={settingsOpen} title={tr("Chart settings")} aria-label={tr("Chart settings")} onClick={() => { setSettingsOpen((o) => !o); setStudiesOpen(false); }}>
           {TV_ICONS.gear}
         </button>
+        <button type="button" className={menuOpen ? "is-on" : ""} aria-pressed={menuOpen} title={tr("Chart menu")} aria-label={tr("Chart menu")} onClick={() => { setMenuOpen((o) => !o); setStudiesOpen(false); setSettingsOpen(false); }}>
+          {TV_ICONS.menu}
+        </button>
       </div>
 
       <div ref={ref} className="pl-chart pl-rc-chart pl-tvc-chart" style={fill ? undefined : { height }}>
         <div ref={hostRef} className="pl-tvc-host" />
-        <div className="pl-bt-legend pl-tvc-legend">
-          <b>{inst.id}</b><span>{tf}</span>
-          <strong className={chg >= 0 ? "pl-up" : "pl-down"}>{fmt(live.c)}</strong>
-          <span className={chg >= 0 ? "pl-up" : "pl-down"}>{chg >= 0 ? "+" : ""}{((chg / prev.c) * 100).toFixed(2)}%</span>
-          <em>{when(legendBar.t, tf, true, timeZone)}</em>
-          <span>O <i>{fmt(legendBar.o)}</i></span><span>H <i>{fmt(legendBar.h)}</i></span><span>L <i>{fmt(legendBar.l)}</i></span><span>C <i>{fmt(legendBar.c)}</i></span>
+        <div className={`pl-bt-legend pl-tvc-legend ${look.slBg ? "has-bg" : ""}`}>
+          {look.slSymbol && <><b>{inst.id}</b><span>{tf}</span></>}
+          {look.slChange && <>
+            <strong className={chg >= 0 ? "pl-up" : "pl-down"}>{fmt(live.c)}</strong>
+            <span className={chg >= 0 ? "pl-up" : "pl-down"}>{chg >= 0 ? "+" : ""}{((chg / prev.c) * 100).toFixed(2)}%</span>
+          </>}
+          {look.slOhlc && <>
+            <em>{when(legendBar.t, tf, true, timeZone, h12)}</em>
+            <span>O <i>{fmt(legendBar.o)}</i></span><span>H <i>{fmt(legendBar.h)}</i></span><span>L <i>{fmt(legendBar.l)}</i></span><span>C <i>{fmt(legendBar.c)}</i></span>
+          </>}
           {flatFeed && <span className="pl-rc-flat">{tr("Line: this feed has one price per bar")}</span>}
-          {overlayLegend.map((o) => <span key={o.label} className="pl-rc-study-leg" style={{ color: o.color }}>{o.label} <i>{o.value == null ? "—" : fmt(o.value)}</i></span>)}
+          {look.slStudies && overlayLegend.map((o) => <span key={o.label} className="pl-rc-study-leg" style={{ color: o.color }}>{o.label} <i>{o.value == null ? "—" : fmt(o.value)}</i></span>)}
         </div>
         {w > 0 && h > 0 && (
           <svg ref={svgRef} width={w} height={h} style={{ overflow: "hidden" }} className={`pl-tvc-layer ${drawingLayer ? "is-active" : ""} ${tool !== "cursor" ? "is-drawing" : ""}`}
@@ -1372,7 +1547,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
           <div className="pl-tvc-evtip" style={{ left: Math.min(Math.max(8, evOpen.X - 120), Math.max(8, w - 248)), bottom: Math.max(8, (fill ? size.height : height) - h + 30 + evOpen.stack * 18) }}>
             <button type="button" className="pl-tvc-evclose" onClick={() => setEvSel(null)} aria-label={tr("Close")}>×</button>
             <b><span className={`pl-impact is-${evOpen.e.impact}`} aria-hidden /> {evOpen.e.currency} · {tr(evOpen.e.title)}</b>
-            <em>{when(evOpen.e.t, "M15", true, timeZone)}{evOpen.e.t > Math.floor(Date.now() / 1000) ? ` · ${tr("upcoming")}` : ""}</em>
+            <em>{when(evOpen.e.t, "M15", true, timeZone, h12)}{evOpen.e.t > Math.floor(Date.now() / 1000) ? ` · ${tr("upcoming")}` : ""}</em>
             <span>
               {evOpen.e.actual != null && <>{tr("Actual")} <i>{evOpen.e.actual}</i> </>}
               {evOpen.e.forecast != null && <>{tr("Forecast")} <i>{evOpen.e.forecast}</i> </>}
@@ -1391,40 +1566,34 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         )}
         {placeBtn}
         {editBar}
+        {shotMsg && <div className="pl-tvc-toast" role="status">{shotMsg}</div>}
         {settingsOpen && (
-          <div className="pl-rc-studies pl-tvc-settings" role="dialog" aria-label={tr("Chart settings")}>
-            <div className="pl-rc-studies-head"><b>{tr("Chart settings")}</b><button type="button" onClick={() => setSettingsOpen(false)} aria-label={tr("Close")}>✕</button></div>
-            <b>{tr("Candles")}</b>
-            {([["Body", "upBody", "downBody"], ["Borders", "upBorder", "downBorder"], ["Wick", "upWick", "downWick"]] as const).map(([label, up, down]) => (
-              <div key={label} className="pl-tvc-set-row">
-                <span>{tr(label)}</span>
-                <label className="pl-tvc-colorpick" title={tr("Up")}><input type="color" value={look[up]} onChange={(e) => setLook({ [up]: e.target.value })} aria-label={`${tr(label)} ${tr("Up")}`} /></label>
-                <label className="pl-tvc-colorpick" title={tr("Down")}><input type="color" value={look[down]} onChange={(e) => setLook({ [down]: e.target.value })} aria-label={`${tr(label)} ${tr("Down")}`} /></label>
-              </div>
-            ))}
-            <div className="pl-tvc-set-row is-presets">
-              {([["#089981", "#f23645"], ["#26a69a", "#ef5350"], ["#22c55e", "#ef4444"], ["#ffffff", "#000000"], ["#2962ff", "#ff9800"]] as const).map(([u, d]) => (
-                <button key={u + d} type="button" className="pl-tvc-preset" title={tr("Use these colours")} aria-label={`${u} / ${d}`}
-                  onClick={() => setLook({ upBody: u, upBorder: u === "#ffffff" ? "#787b86" : u, upWick: u === "#ffffff" ? "#787b86" : u, downBody: d, downBorder: d, downWick: d })}>
-                  <i style={{ background: u }} /><i style={{ background: d }} />
-                </button>
-              ))}
-            </div>
-            <b>{tr("Background")}</b>
-            <div className="pl-tvc-set-row">
-              <label className="pl-rc-study"><input type="checkbox" checked={look.bg == null} onChange={(e) => setLook({ bg: e.target.checked ? null : dark ? "#131722" : "#ffffff" })} /><span>{tr("Follow the theme")}</span></label>
-              {look.bg != null && <label className="pl-tvc-colorpick"><input type="color" value={look.bg} onChange={(e) => setLook({ bg: e.target.value })} aria-label={tr("Background colour")} /></label>}
-            </div>
-            <label className="pl-rc-study"><input type="checkbox" checked={look.grid} onChange={(e) => setLook({ grid: e.target.checked })} /><span>{tr("Grid lines")}</span></label>
-            <button type="button" className="pl-btn pl-tvc-reset" onClick={() => setLook(null)}>{tr("Reset to default")}</button>
-          </div>
+          <ChartSettings look={look} setLook={setLook} style={studies.style} setStyle={(st) => setStudies((x) => ({ ...x, style: st }))} dark={dark}
+            hasEvents={!!events} templates={templates}
+            onSaveTemplate={(name) => setTemplates(saveTemplate(templates, name, look))}
+            onDeleteTemplate={(name) => setTemplates(templates.filter((t) => t.name !== name))}
+            onClose={() => setSettingsOpen(false)} onMenu={() => { setSettingsOpen(false); setMenuOpen(true); }} />
+        )}
+        {menuOpen && (
+          <ChartMenu canUndo={hist.current.past.length > 0 || pendingSnap.current != null} canRedo={hist.current.future.length > 0} onUndo={undo} onRedo={redo}
+            onShot={() => { setMenuOpen(false); void screenshot(); }}
+            style={studies.style} setStyle={(st) => setStudies((x) => ({ ...x, style: st }))}
+            onClose={() => setMenuOpen(false)}
+            items={[
+              { label: "Indicators", icon: <span className="pl-tvc-menu-fx">ƒx</span>, onClick: () => { setMenuOpen(false); setStudiesOpen(true); } },
+              { label: "Object tree", icon: TV_ICONS.tree, value: String(drawings.length), onClick: () => { setMenuOpen(false); setObjSel([]); setObjsOpen(true); } },
+              { label: hidden ? "Show all drawings" : "Hide all drawings", icon: hidden ? TV_ICONS.eyeOff : TV_ICONS.eye, onClick: () => { setHidden((v) => !v); setSelected(null); setMenuOpen(false); } },
+              { label: locked ? "Unlock all drawings" : "Lock all drawings", icon: locked ? TV_ICONS.lock : TV_ICONS.unlock, onClick: () => { setLocked((v) => !v); setSelected(null); setMenuOpen(false); } },
+              { label: "Reset chart view", icon: TV_ICONS.reset, onClick: () => { resetView(); setMenuOpen(false); } },
+              { label: "Chart settings", icon: TV_ICONS.gear, onClick: () => { setMenuOpen(false); setSettingsOpen(true); } },
+            ]} />
         )}
         {objsOpen && (() => {
           const list = drawings.filter((d) => objFilter === "all" || isPosition(d.type));
           const ids = list.map((d) => d.id);
           const allOn = ids.length > 0 && ids.every((id) => objSel.includes(id));
           const sel = objSel.filter((id) => drawings.some((d) => d.id === id));
-          const when = (t: number) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tf === "D1" ? "UTC" : timeZone }).format(t * 1000);
+          const when = (t: number) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: h12, timeZone: tf === "D1" ? "UTC" : timeZone }).format(t * 1000);
           const remove = (rm: string[]) => {
             setDrawings((ds) => ds.filter((d) => !rm.includes(d.id)));
             setObjSel((s0) => s0.filter((id) => !rm.includes(id)));
