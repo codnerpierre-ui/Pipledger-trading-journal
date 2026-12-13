@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BT_INSTRUMENTS, BT_TIMEFRAMES, TF_LABEL, orderKind, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
 import type { Drawing } from "@/lib/drawings";
-import { LIVE_TF, chartInstrument, historyFrom, mergeTick, pickTimeframe, toChartTrade, type JournalTradeLite } from "@/lib/live-chart";
+import { LIVE_TF, chartInstrument, historyFrom, mergeTick, pickTimeframe, sessionOpen, toChartTrade, type JournalTradeLite } from "@/lib/live-chart";
 import { lotsForRisk, pnlUsd } from "@/lib/paper";
 import { PaperTradePanel, usePaper, type PaperPrefill } from "./paper-trade";
 import { BrokerDialog, useBroker } from "./broker-connect";
@@ -269,6 +269,8 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const last = candles[ci];
   const prev = candles[ci - 1];
   const stale = last ? Date.now() / 1000 - last.t > Math.max(3 * BT_TIMEFRAMES[tf].seconds, 15 * 60) + BT_TIMEFRAMES[tf].seconds : false;
+  // Trading hours say open but the feed has nothing new yet (Yahoo is often late after the weekly open).
+  const waiting = stale && sessionOpen(inst, Date.now() / 1000) === true;
   const ready = candles.length > 1 && (!focus || candles[0].t <= focus.t0);
   // Drag a practice position's stop or target on the chart; saved once the drag settles.
   const saveLevel = (pid: string, which: "sl" | "tp", price: number | null) => paper.act({ action: "modify", id: pid, [which]: price }).then((e) => {
@@ -317,9 +319,10 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
           <span aria-hidden>⚑</span> <T>{"Events"}</T>
         </button>
       )}
-      <span className={`pl-live-status ${err ? "is-error" : stale ? "is-closed" : "is-live"}`}>
+      <span className={`pl-live-status ${err ? "is-error" : waiting ? "is-wait" : stale ? "is-closed" : "is-live"}`}>
         {err ? <T>{err}</T>
           : !last ? <T>{"Loading…"}</T>
+          : waiting ? <><i aria-hidden /> {tr("Market open · waiting for prices from")} {feed ?? "Yahoo"}</>
           : stale ? <>{tr("Market closed")} · {tr("last candle")} {when(last.t, tf, false, tz)}</>
           : <><i aria-hidden /> <T>{"Live"}</T>{updated ? ` · ${new Date(updated).toLocaleTimeString("en-GB", { timeZone: tz })}` : ""}</>}
       </span>
@@ -433,7 +436,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
         </div>
       )}
       {tradeOpen && mode === "pl" && (
-        <PaperTradePanel paper={paper} inst={inst} price={last?.c ?? null} marketOpen={!!last && !stale} prefill={prefill}
+        <PaperTradePanel paper={paper} inst={inst} price={last?.c ?? null} marketOpen={!!last && !stale} waiting={waiting} prefill={prefill}
           onClose={() => setTradeOpen(false)} onShow={(s) => changeMarket(chartInstrument(s)?.id ?? symbol)} />
       )}
     </div>

@@ -2163,5 +2163,8 @@
  "Go back in time": "Revenir dans le temps",
  "Tap a candle on the chart to restart the replay from it, or pick a date.": "Touchez une bougie sur le graphique pour reprendre le replay à partir d’elle, ou choisissez une date.",
  "Date": "Date",
- "Go": "Aller"
+ "Go": "Aller",
+ "Market open · waiting for prices": "Marché ouvert · en attente des prix",
+ "Market open · waiting for prices from": "Marché ouvert · en attente des prix de",
+ "The market is open, but the price feed hasn't sent new prices yet. Try again in a few minutes, or place a limit or stop order.": "Le marché est ouvert, mais le flux de prix n’a pas encore envoyé de nouveaux prix. Réessayez dans quelques minutes, ou placez un ordre limite ou stop."
 }

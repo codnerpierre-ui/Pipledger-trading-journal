@@ -81,11 +81,13 @@ export const openPnl = (p: PaperPos, price: number | null, rate: number | null) 
 
 type Paper = ReturnType<typeof usePaper>;
 
-export function PaperTradePanel({ paper, inst, price, marketOpen, prefill, onClose, onShow }: {
+export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = false, prefill, onClose, onShow }: {
   paper: Paper;
   inst: BtInstrument;
   price: number | null;
   marketOpen: boolean;
+  /** Trading hours say open, but the feed has no fresh prices yet (e.g. just after the weekly open). */
+  waiting?: boolean;
   prefill: PaperPrefill | null;
   onClose: () => void;
   onShow: (symbol: string) => void;
@@ -268,7 +270,7 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, prefill, onClo
           {view === "ticket" && (
             <div className="pl-pt-ticket">
               <div className="pl-pt-quote">
-                <div><b>{inst.id}</b><small className={marketOpen ? "is-open" : ""}><i aria-hidden /> <T>{marketOpen ? "Market open" : "Market closed"}</T></small></div>
+                <div><b>{inst.id}</b><small className={marketOpen ? "is-open" : waiting ? "is-wait" : ""}><i aria-hidden /> <T>{marketOpen ? "Market open" : waiting ? "Market open · waiting for prices" : "Market closed"}</T></small></div>
                 <strong>{price != null ? fmt(price) : "—"}</strong>
               </div>
               {!canTrade ? <p className="pl-pt-msg"><T>{"This market can't be traded on a practice account yet."}</T></p> : <>
@@ -364,7 +366,7 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, prefill, onClo
                   <b>{type === "market" ? tr(side === "buy" ? "Place buy order" : "Place sell order") : `${tr("Place")} ${kindLabel(side, type).toLowerCase()}`}</b>
                   <small>{lots > 0 ? lots.toFixed(2) : "—"} {tr("lots")} · {inst.id}{type !== "market" && at != null ? ` @ ${fmt(at)}` : ""}</small>
                 </button>
-                {type === "market" && !marketOpen && <p className="pl-pt-hint is-center"><T>{"The market is closed. Place a limit or stop order instead."}</T></p>}
+                {type === "market" && !marketOpen && <p className="pl-pt-hint is-center"><T>{waiting ? "The market is open, but the price feed hasn't sent new prices yet. Try again in a few minutes, or place a limit or stop order." : "The market is closed. Place a limit or stop order instead."}</T></p>}
               </>}
             </div>
           )}
