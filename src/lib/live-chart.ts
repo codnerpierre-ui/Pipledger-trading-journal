@@ -102,16 +102,6 @@ export function toChartTrade(t: JournalTradeLite, pip: number): BtTrade {
 
 /* ── TradingView widget ────────────────────────────────────────────── */
 
-const TV_SYMBOLS: Record<string, string> = {
-  XAUUSD: "OANDA:XAUUSD",
-  XAGUSD: "OANDA:XAGUSD",
-  USOIL: "TVC:USOIL",
-  SPX500: "OANDA:SPX500USD",
-  NAS100: "OANDA:NAS100USD",
-  US30: "OANDA:US30USD",
-  GER40: "OANDA:DE30EUR",
-  BTCUSD: "BITSTAMP:BTCUSD",
-};
-/** TradingView ticker for a chart market (CFD feeds the free widget can show). */
-export const tvSymbol = (id: string) => TV_SYMBOLS[id] ?? `OANDA:${id}`;
+/** TradingView ticker for a chart market (the feed its free widget can show). */
+export const tvSymbol = (id: string) => BT_BY_ID.get(id)?.tv ?? `OANDA:${id}`;
 export const TV_INTERVAL: Record<BtTimeframe, string> = { M1: "1", M3: "3", M5: "5", M15: "15", M30: "30", M45: "45", H1: "60", H2: "120", H3: "180", H4: "240", D1: "D", W1: "W", MN: "M" };

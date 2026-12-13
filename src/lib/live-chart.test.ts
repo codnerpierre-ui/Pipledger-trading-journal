@@ -10,7 +10,9 @@ describe("live chart", () => {
     expect(chartInstrument("eurnzd")).toMatchObject({ id: "EURNZD", yahoo: "EURNZD=X", pip: 0.0001, digits: 5 });
     expect(chartInstrument("GBPJPY")?.pip).toBe(0.01);
     expect(chartInstrument("US100.cash")).toBeNull();
-    expect(chartInstrument("AAPL")).toBeNull();
+    expect(chartInstrument("ZZZZ")).toBeNull();
+    expect(chartInstrument("aapl")?.yahoo).toBe("AAPL");
+    expect(chartInstrument("DXY")?.yahoo).toBe("DX-Y.NYB");
   });
 
   it("loads whole days of history, reaching back to a trade", () => {

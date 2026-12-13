@@ -2983,3 +2983,20 @@ html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
 .pl-tfp-pick:hover { background: rgb(var(--pl-ink) / 0.05); }
 .pl-tfp-star { all: unset; cursor: pointer; display: grid; place-items: center; width: 26px; font-size: 13px; color: var(--pl-faint); }
 .pl-tfp-star.is-fav { color: #fbbf24; }
+.pl-mkt-ico.is-copper { background: radial-gradient(circle at 30% 30%, #fdba74, #9a3412); }
+.pl-mkt-ico.is-gas { background: radial-gradient(circle at 30% 30%, #7dd3fc, #0369a1); }
+.pl-mkt-ico.is-dxy { background: radial-gradient(circle at 30% 30%, #86efac, #15803d); }
+.pl-mkt-ico.is-vix { background: radial-gradient(circle at 30% 30%, #fca5a5, #b91c1c); }
+.pl-mkt-ico.is-eth { background: radial-gradient(circle at 30% 30%, #c7d2fe, #4338ca); }
+.pl-mkt-ico.is-sol { background: linear-gradient(135deg, #14f195, #9945ff); }
+.pl-mkt-ico.is-xrp { background: radial-gradient(circle at 30% 30%, #94a3b8, #1e293b); }
+.pl-mkt-ico.is-doge { background: radial-gradient(circle at 30% 30%, #fde68a, #ca8a04); }
+.pl-mkt-ico.is-pepe { background: radial-gradient(circle at 30% 30%, #bbf7d0, #15803d); }
+.pl-mkt-ico.is-coin { background: radial-gradient(circle at 30% 30%, #fcd34d, #b45309); }
+.pl-mkt-ico.is-stock { background: radial-gradient(circle at 30% 30%, #5eead4, #0f766e); }
+.pl-mkt-ico.is-etf { background: radial-gradient(circle at 30% 30%, #a5b4fc, #4338ca); }
+.pl-mkt-ico.is-fut { background: radial-gradient(circle at 30% 30%, #fda4af, #9f1239); }
+.pl-mkt-tag.is-stocks { color: #5eead4; background: rgba(20, 184, 166, 0.12); }
+.pl-mkt-tag.is-etfs { color: #a5b4fc; background: rgba(99, 102, 241, 0.12); }
+.pl-mkt-tag.is-futures { color: #fda4af; background: rgba(244, 63, 94, 0.12); }
+.pl-mkt-tag.is-memecoins { color: #fde68a; background: rgba(234, 179, 8, 0.12); }
