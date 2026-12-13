@@ -10,6 +10,17 @@ describe("backtest", () => {
     expect(parseYahooOhlc(json)).toEqual([{ t: 1, o: 1, h: 1.2, l: 0.9, c: 1.1 }, { t: 3, o: 2, h: 2.5, l: 1.8, c: 2.2 }]);
     expect(parseYahooOhlc(null)).toEqual([]);
   });
+  it("makes intraday bars continuous and folds the forming bar into its hour", () => {
+    const H = 3600;
+    // 10:00, 11:00, then a 6h gap (session break), then 18:00 and a live quote stamped 18:59.
+    const json = { chart: { result: [{ timestamp: [10 * H, 11 * H, 18 * H, 18 * H + 3540], indicators: { quote: [{
+      open: [1.25, 1.2504, 1.26, 1.2615], high: [1.252, 1.2525, 1.2612, 1.2615], low: [1.249, 1.2502, 1.2598, 1.2615], close: [1.2510, 1.2520, 1.2611, 1.2615] }] } }] } };
+    expect(parseYahooOhlc(json, H)).toEqual([
+      { t: 10 * H, o: 1.25, h: 1.252, l: 1.249, c: 1.251 },
+      { t: 11 * H, o: 1.251, h: 1.2525, l: 1.2502, c: 1.252 }, // opens at the previous close
+      { t: 18 * H, o: 1.26, h: 1.2615, l: 1.2598, c: 1.2615 }, // after a gap: own open; 18:59 quote folded in
+    ]);
+  });
 
   it("aggregates H1 bars into H4", () => {
     const h = 3600;

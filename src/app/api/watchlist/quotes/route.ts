@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
   const quotes: Record<string, WatchQuote> = {};
   await Promise.all(ids.map(async (inst) => {
     try {
-      const c = parseYahooOhlc(await yahooChart(inst.yahoo, "15m", now - 3 * 86400, now + 60));
+      const c = parseYahooOhlc(await yahooChart(inst.yahoo, "15m", now - 3 * 86400, now + 60), 900);
       if (c.length === 0) return;
       const last = c[c.length - 1];
       const day = c.filter((k) => k.t >= last.t - 86400);

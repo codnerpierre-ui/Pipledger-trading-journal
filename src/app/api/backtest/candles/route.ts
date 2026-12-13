@@ -1,5 +1,5 @@
 import { connection, type NextRequest } from "next/server";
-import { BT_BY_ID, BT_TIMEFRAMES, aggregate, isTimeframe, parseYahooOhlc } from "@/lib/backtest";
+import { BT_BY_ID, BT_TIMEFRAMES, aggregate, intervalSeconds, isTimeframe, parseYahooOhlc } from "@/lib/backtest";
 import { yahooChart } from "@/lib/yahoo";
 
 const DAY = 86400;
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
 
   let candles;
   try {
-    candles = parseYahooOhlc(await yahooChart(inst.yahoo, spec.interval, from, to));
+    candles = parseYahooOhlc(await yahooChart(inst.yahoo, spec.interval, from, to), intervalSeconds(spec.interval));
   } catch (e) {
     console.error("backtest candles", inst.id, tf, e);
     return Response.json({ error: "Prices are unavailable right now. Try again in a minute." }, { status: 502 });

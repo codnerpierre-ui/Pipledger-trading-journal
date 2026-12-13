@@ -1,5 +1,5 @@
 import { connection, type NextRequest } from "next/server";
-import { BT_TIMEFRAMES, aggregate, isTimeframe, parseYahooOhlc } from "@/lib/backtest";
+import { BT_TIMEFRAMES, aggregate, intervalSeconds, isTimeframe, parseYahooOhlc } from "@/lib/backtest";
 import { LIVE_TF, chartInstrument, historyFrom } from "@/lib/live-chart";
 import { yahooChart } from "@/lib/yahoo";
 
@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
 
   let candles;
   try {
-    candles = parseYahooOhlc(await yahooChart(inst.yahoo, BT_TIMEFRAMES[tf].interval, from, now + 60));
+    candles = parseYahooOhlc(await yahooChart(inst.yahoo, BT_TIMEFRAMES[tf].interval, from, now + 60), intervalSeconds(BT_TIMEFRAMES[tf].interval));
   } catch (e) {
     console.error("chart candles", inst.id, tf, e);
     return Response.json({ error: "Prices are unavailable right now. Try again in a minute." }, { status: 502 });
