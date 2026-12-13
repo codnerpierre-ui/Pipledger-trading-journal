@@ -112,6 +112,7 @@ model User {
   pushSubs    PushSubscription[]
   notices     Notice[]
   entries     JournalEntry[]
+  paper       PaperAccount[]
 }
 
 // A signed-in browser. The id is a SHA-256 hash of the cookie token.
@@ -291,4 +292,44 @@ model JournalEntry {
   updatedAt DateTime @updatedAt
 
   @@unique([userId, kind, date])
+}
+
+// Paper trading by PipLedger: simulated accounts traded from the live chart.
+model PaperAccount {
+  id           String          @id @default(cuid())
+  userId       String
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  startBalance Float
+  balance      Float // realized: start plus closed P&L
+  createdAt    DateTime        @default(now())
+  positions    PaperPosition[]
+
+  @@index([userId])
+}
+
+// An order or position in a paper account: pending (limit/stop), open, closed or cancelled.
+model PaperPosition {
+  id        String       @id @default(cuid())
+  accountId String
+  account   PaperAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  symbol    String // instrument id, e.g. "EURUSD"
+  side      String // "buy" | "sell"
+  lots      Float
+  type      String // "market" | "limit" | "stop"
+  price     Float? // trigger of a limit / stop order
+  entry     Float? // fill price
+  sl        Float?
+  tp        Float?
+  status    String // "pending" | "open" | "closed" | "cancelled"
+  createdAt DateTime     @default(now())
+  openedAt  DateTime?
+  closedAt  DateTime?
+  exit      Float?
+  pnl       Float? // USD, once closed
+  reason    String? // "tp" | "sl" | "manual"
+  checkedAt DateTime? // prices up to here have been checked for fills and stops
+
+  @@index([accountId, status])
+  @@index([status])
 }

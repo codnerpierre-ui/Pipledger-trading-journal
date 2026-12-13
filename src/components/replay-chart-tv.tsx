@@ -145,7 +145,7 @@ function NumField({ value, onCommit, step, min, label }: { value: number | null;
 
 const POS_KEY = "pl-pos-style";
 
-export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events }: {
+export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false }: {
   candles: Candle[];
   ci: number;
   trades: BtTrade[];
@@ -166,6 +166,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   events?: ChartEvent[];
   /** Account balance, for a position's % risk. */
   accountSize?: number;
+  /** Show the time left in the current bar under the last price (live chart, market open). */
+  countdown?: boolean;
 }) {
   const tr = useT();
   const mode = useTheme();
@@ -753,6 +755,14 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     }
     setTimeout(() => setShotMsg(null), 2500);
   };
+
+  // Time left in the current bar, ticking every second, like TradingView's countdown.
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    if (!countdown) return;
+    const id = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [countdown]);
 
   /* ── Coordinates for the drawing layer ─────────────────────────────── */
 
@@ -1567,6 +1577,22 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         {placeBtn}
         {editBar}
         {shotMsg && <div className="pl-tvc-toast" role="status">{shotMsg}</div>}
+        {countdown && look.lastLabel && main && w > 0 && (() => {
+          const left = live.t + step - nowSec;
+          const yy = main.priceToCoordinate(live.c);
+          if (left <= 0 || left > step || yy == null || yy < 0 || yy > h) return null;
+          const hh = Math.floor(left / 3600);
+          const mm = Math.floor((left % 3600) / 60);
+          const ss = left % 60;
+          const txt = `${hh ? `${String(hh).padStart(2, "0")}:` : ""}${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+          const up = live.c >= live.o;
+          return (
+            <div className="pl-tvc-countdown" title={tr("Time until this candle closes")}
+              style={{ left: w + 1, top: yy + 10, width: Math.max(40, (chart?.priceScale("right").width() ?? 60) - 2), background: up ? look.upBody : look.downBody }}>
+              {txt}
+            </div>
+          );
+        })()}
         {settingsOpen && (
           <ChartSettings look={look} setLook={setLook} style={studies.style} setStyle={(st) => setStudies((x) => ({ ...x, style: st }))} dark={dark}
             hasEvents={!!events} templates={templates}

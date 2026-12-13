@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BT_INSTRUMENTS, BT_TIMEFRAMES, type BtTimeframe, type Candle } from "@/lib/backtest";
+import { BT_INSTRUMENTS, BT_TIMEFRAMES, orderKind, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
 import type { Drawing } from "@/lib/drawings";
-import { LIVE_TF, LIVE_TFS, chartInstrument, historyFrom, pickTimeframe, toChartTrade, type JournalTradeLite } from "@/lib/live-chart";
+import { LIVE_TF, LIVE_TFS, chartInstrument, historyFrom, mergeTick, pickTimeframe, toChartTrade, type JournalTradeLite } from "@/lib/live-chart";
+import { lotsForRisk, pnlUsd } from "@/lib/paper";
+import { PaperTradePanel, usePaper, type PaperPrefill } from "./paper-trade";
 import { Segmented } from "./dashboard/ui";
 import { ReplayChart, when } from "./replay-chart";
 import { ReplayChartTV } from "./replay-chart-tv";
@@ -47,6 +49,9 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const [drawingsFor, setDrawingsFor] = useState<string | null>(initialSymbol);
   const savedJson = useRef(JSON.stringify(initialDrawings));
   const [save, setSave] = useState<"saved" | "saving" | "error">("saved");
+  const [tradeOpen, setTradeOpen] = useState(false);
+  const [prefill, setPrefill] = useState<PaperPrefill | null>(null);
+  const paper = usePaper(symbol, tradeOpen);
 
   const initialFocus = useMemo<Focus | null>(() => {
     const t = trades.find((x) => x.id === focusId);
@@ -88,6 +93,24 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
     load();
     return () => { alive = false; clearTimeout(timer); };
   }, [symbol, tf, reach, spec.refreshMs]);
+
+  // Between full refreshes, the latest 1-minute candle moves the last bar (every 5 seconds).
+  useEffect(() => {
+    if (mode !== "pl") return;
+    let alive = true;
+    const step = BT_TIMEFRAMES[tf].seconds;
+    const id = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const r = await fetch(`/api/chart/candles?symbol=${symbol}&tf=M1&recent=1`);
+        if (!r.ok) return;
+        const j = await r.json();
+        const m = Array.isArray(j.candles) ? (j.candles as Candle[]) : [];
+        if (alive && m.length) setCandles((cs) => mergeTick(cs, m[m.length - 1], step));
+      } catch { /* the next full refresh catches up */ }
+    }, 5000);
+    return () => { alive = false; clearInterval(id); };
+  }, [symbol, tf, mode]);
 
   // Economic events for the pair's currencies, marked on the chart and listed under it.
   const sides = pairSides(symbol);
@@ -184,13 +207,38 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
     return [...new Set(trades.map((t) => chartInstrument(t.pair)?.id).filter((p): p is string => !!p && !known.has(p)))].sort();
   }, [trades]);
   const mine = useMemo(() => trades.filter((t) => chartInstrument(t.pair)?.id === symbol), [trades, symbol]);
-  const chartTrades = useMemo(() => (showTrades ? mine.map((t) => toChartTrade(t, inst.pip)) : []), [showTrades, mine, inst.pip]);
+  // Paper positions and orders on this market, drawn like the backtest's trades (stop and target can be dragged).
+  const paperTrades = useMemo<BtTrade[]>(() => {
+    const d = paper.data;
+    if (!d) return [];
+    return d.positions.filter((p) => p.symbol === symbol).map((p) => {
+      const entry = p.entry ?? p.price ?? 0;
+      const sl = p.sl ?? entry;
+      const risk = p.sl != null ? -(pnlUsd(p.symbol, p.side, p.lots, entry, p.sl, d.chartRate) ?? 0) : 0;
+      return { id: `paper:${p.id}`, side: p.side, entry, sl, sl0: sl, tp: p.tp, risk: Math.max(0, risk), openT: p.openedAt ?? p.createdAt, ...(p.status === "pending" ? { pending: p.type === "stop" ? "stop" as const : "limit" as const } : {}) };
+    });
+  }, [paper.data, symbol]);
+  const chartTrades = useMemo(() => [...(showTrades ? mine.map((t) => toChartTrade(t, inst.pip)) : []), ...paperTrades], [showTrades, mine, inst.pip, paperTrades]);
 
   const ci = candles.length - 1;
   const last = candles[ci];
   const prev = candles[ci - 1];
   const stale = last ? Date.now() / 1000 - last.t > Math.max(3 * BT_TIMEFRAMES[tf].seconds, 15 * 60) + BT_TIMEFRAMES[tf].seconds : false;
   const ready = candles.length > 1 && (!focus || candles[0].t <= focus.t0);
+  // Drag a paper position's stop or target on the chart.
+  const onLevel = (id: string, which: "sl" | "tp", price: number) => {
+    if (!id.startsWith("paper:")) return;
+    void paper.act({ action: "modify", id: id.slice(6), [which]: +price.toFixed(inst.digits) });
+  };
+  // The long/short tool's order button fills the ticket.
+  const onPlaceOrder = (o: { side: "buy" | "sell"; entry: number; sl: number; tp: number; risk?: number }) => {
+    const kind = last ? orderKind(o.side, o.entry, last.c, inst.pip) : "limit";
+    const bal = paper.data?.summary.balance ?? 0;
+    const riskUsd = o.risk ?? (bal ? bal * 0.01 : 100);
+    const lots = lotsForRisk(symbol, o.side, kind === "market" && last ? last.c : o.entry, o.sl, riskUsd, paper.data?.chartRate);
+    setPrefill({ side: o.side, type: kind, price: kind === "market" ? null : o.entry, sl: o.sl, tp: o.tp, lots, key: Date.now() });
+    setTradeOpen(true);
+  };
 
   const controls = (
     <div className="pl-live-bar">
@@ -229,6 +277,11 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
       </span>
       {save === "error" && <span className="pl-live-status is-error"><T>{"Drawings not saved"}</T></span>}
       </>}
+      {mode === "pl" && (
+        <button type="button" className={`pl-live-trade ${tradeOpen ? "is-on" : ""}`} aria-pressed={tradeOpen} onClick={() => setTradeOpen((v) => !v)}>
+          <span aria-hidden>⇄</span> <T>{"Trade"}</T>{paper.data?.positions.length ? <em>{paper.data.positions.length}</em> : null}
+        </button>
+      )}
       {full && mode === "pl" && <button type="button" className="pl-btn pl-bt-fs-close" onClick={() => setFull(false)} aria-label={tr("Exit full screen")}>✕</button>}
     </div>
   );
@@ -277,6 +330,8 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
                 drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
                 fill={full} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
                 events={showEvents ? events : undefined}
+                countdown={!stale} onLevel={onLevel} onPlaceOrder={onPlaceOrder}
+                accountSize={paper.data?.summary.balance} riskAmount={paper.data ? Math.round(paper.data.summary.balance) / 100 : undefined}
               />
             </ChartBoundary>
           </div>
@@ -316,6 +371,11 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
             </div>
           )}
         </section>
+      )}
+
+      {tradeOpen && mode === "pl" && (
+        <PaperTradePanel paper={paper} inst={inst} price={last?.c ?? null} marketOpen={!!last && !stale} prefill={prefill}
+          onClose={() => setTradeOpen(false)} onShow={(s) => changeMarket(chartInstrument(s)?.id ?? symbol)} />
       )}
     </div>
   );

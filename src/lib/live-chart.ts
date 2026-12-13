@@ -32,6 +32,22 @@ export function historyFrom(tf: BtTimeframe, nowSec: number, focusSec?: number |
   return Math.max(oldest, Math.floor(from / DAY) * DAY);
 }
 
+/**
+ * Fold the latest 1-minute candle into the chart's bars, so the last candle moves between full
+ * refreshes: it extends the current bar, or starts the next one when its minute is past it.
+ */
+export function mergeTick<C extends { t: number; o: number; h: number; l: number; c: number }>(cs: C[], k: C | undefined, step: number): C[] {
+  const last = cs[cs.length - 1];
+  if (!last || !k) return cs;
+  const t = Math.floor(k.t / step) * step;
+  if (t < last.t) return cs;
+  if (t === last.t) {
+    if (k.c === last.c && k.h <= last.h && k.l >= last.l) return cs;
+    return [...cs.slice(0, -1), { ...last, c: k.c, h: Math.max(last.h, k.h, k.c), l: Math.min(last.l, k.l, k.c) }];
+  }
+  return [...cs, { ...k, t, o: last.c, h: Math.max(k.h, last.c), l: Math.min(k.l, last.c), c: k.c }];
+}
+
 /** A timeframe that shows a trade well and still has data that far back. */
 export function pickTimeframe(openSec: number, closeSec: number | null, nowSec: number): BtTimeframe {
   const span = Math.max(60, (closeSec ?? nowSec) - openSec);

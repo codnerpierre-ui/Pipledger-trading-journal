@@ -6,7 +6,7 @@ import { yahooChart } from "@/lib/yahoo";
 const DAY = 86400;
 
 /**
- * Latest candles for the live chart: ?symbol=EURUSD&tf=M5[&from=<unix>].
+ * Latest candles for the live chart: ?symbol=EURUSD&tf=M5[&from=<unix>][&recent=1].
  * Cached for a few seconds at the CDN, so many viewers share one fetch.
  */
 export async function GET(request: NextRequest) {
@@ -17,7 +17,9 @@ export async function GET(request: NextRequest) {
   if (!inst || !isTimeframe(tf)) return Response.json({ error: "Unknown market or timeframe." }, { status: 400 });
   const now = Math.floor(Date.now() / 1000);
   const asked = Number(q.get("from"));
-  const from = historyFrom(tf, now, Number.isFinite(asked) && asked > 0 ? asked : null);
+  // ?recent=1: just the last half hour (the live chart's quick price updates).
+  const recent = q.get("recent") === "1";
+  const from = recent ? now - 1800 : historyFrom(tf, now, Number.isFinite(asked) && asked > 0 ? asked : null);
 
   let candles;
   try {
@@ -26,8 +28,9 @@ export async function GET(request: NextRequest) {
     console.error("chart candles", inst.id, tf, e);
     return Response.json({ error: "Prices are unavailable right now. Try again in a minute." }, { status: 502 });
   }
-  if (tf === "H4") candles = aggregate(candles, BT_TIMEFRAMES.H4.seconds);
-  if (tf === "D1") candles = aggregate(candles, DAY);
+  if (recent) candles = candles.slice(-30);
+  else if (tf === "H4") candles = aggregate(candles, BT_TIMEFRAMES.H4.seconds);
+  else if (tf === "D1") candles = aggregate(candles, DAY);
   const s = LIVE_TF[tf].cacheSeconds;
   return Response.json(
     { symbol: inst.id, tf, candles, from },
