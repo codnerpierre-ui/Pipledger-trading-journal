@@ -97,9 +97,10 @@ export async function selectAccount(userId: string, accountId: string): Promise<
  * Chart candles from the broker for a market and timeframe, or null when the trader has no broker
  * for charts or the broker doesn't list the market (the chart then uses the public feed).
  */
-export async function brokerCandles(userId: string, symbol: string, tf: BtTimeframe, fromSec: number, toSec: number): Promise<{ candles: Candle[]; source: string } | null> {
+export async function brokerCandles(userId: string, symbol: string, tf: BtTimeframe, fromSec: number, toSec: number, opts: { replay?: boolean } = {}): Promise<{ candles: Candle[]; source: string } | null> {
   const l = await live(userId);
-  if (!l || !l.c.useForChart) return null;
+  // The replay uses the broker's history whenever one is linked; the live chart only when the trader chose it.
+  if (!l || (!opts.replay && !l.c.useForChart)) return null;
   const inst = chartInstrument(symbol);
   const symbolId = inst ? (l.c.symbols as Record<string, number>)[inst.id] : undefined;
   if (!inst || symbolId == null) return null;

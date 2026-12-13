@@ -2166,5 +2166,9 @@
  "Go": "Aller",
  "Market open · waiting for prices": "Marché ouvert · en attente des prix",
  "Market open · waiting for prices from": "Marché ouvert · en attente des prix de",
- "The market is open, but the price feed hasn't sent new prices yet. Try again in a few minutes, or place a limit or stop order.": "Le marché est ouvert, mais le flux de prix n’a pas encore envoyé de nouveaux prix. Réessayez dans quelques minutes, ou placez un ordre limite ou stop."
+ "The market is open, but the price feed hasn't sent new prices yet. Try again in a few minutes, or place a limit or stop order.": "Le marché est ouvert, mais le flux de prix n’a pas encore envoyé de nouveaux prix. Réessayez dans quelques minutes, ou placez un ordre limite ou stop.",
+ "from your broker": "depuis votre courtier",
+ "Older candles (e.g. 2022)? Connect your cTrader account": "Bougies plus anciennes (ex. 2022) ? Connectez votre compte cTrader",
+ "These candles are older than the free price feed keeps (about two years for 1-hour bars, a few weeks for minutes). Connect your cTrader account to replay them, or use the D1 timeframe.": "Ces bougies sont plus anciennes que ce que garde le flux de prix gratuit (environ deux ans pour les bougies 1 heure, quelques semaines pour les minutes). Connectez votre compte cTrader pour les rejouer, ou utilisez l’unité D1.",
+ "Your broker's prices are unavailable right now. Try again in a minute.": "Les prix de votre courtier sont indisponibles pour le moment. Réessayez dans une minute."
 }

@@ -10,6 +10,7 @@ import { useT, T } from "./prefs";
 import { ReplayChart, when, type PlannedOrder } from "./replay-chart";
 import { ReplayChartTV } from "./replay-chart-tv";
 import { ChartBoundary } from "./chart-boundary";
+import { BrokerDialog, useBroker } from "./broker-connect";
 import type { Drawing } from "@/lib/drawings";
 import "./dashboard/dashboard.css";
 
@@ -119,6 +120,8 @@ function SessionList({ sessions, error, onOpen, onChange }: { sessions: Session[
   );
 }
 
+const OLD_MSG = "These candles are older than the free price feed keeps (about two years for 1-hour bars, a few weeks for minutes). Connect your cTrader account to replay them, or use the D1 timeframe.";
+
 function NewSession({ onCreated }: { onCreated: (s: Session) => void }) {
   const __t = useT();
   const tr = useT();
@@ -130,8 +133,12 @@ function NewSession({ onCreated }: { onCreated: (s: Session) => void }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const oldestOf = (id: string, t: BtTimeframe) => new Date(historyOldest(id, t) * 1000).toISOString().slice(0, 10);
-  const oldest = oldestOf(symbol, tf);
+  // A linked broker (cTrader) has years of intraday history; the free feed keeps about two years of 1-hour bars.
+  const broker = useBroker();
+  const deep = !!broker?.connected;
+  const [brokerOpen, setBrokerOpen] = useState(false);
+  const oldestOf = (t: BtTimeframe) => new Date(historyOldest(t, deep) * 1000).toISOString().slice(0, 10);
+  const oldest = oldestOf(tf);
   const latest = new Date(Date.now() - 2 * DAY * 1000).toISOString().slice(0, 10);
 
   const submit = async (e: React.FormEvent) => {
@@ -155,7 +162,7 @@ function NewSession({ onCreated }: { onCreated: (s: Session) => void }) {
       <form onSubmit={submit} className="pl-bt-form">
         <label>
           <span>{tr("Market")}</span>
-          <select value={symbol} onChange={(e) => { const id = e.target.value; setSymbol(id); const o = oldestOf(id, tf); if (date < o) setDate(o); }}>
+          <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
             {GROUPS.map((g) => (
               <optgroup key={g} label={tr(g)}>
                 {BT_INSTRUMENTS.filter((i) => i.group === g).map((i) => <option key={i.id} value={i.id}>{tr(i.label)}</option>)}
@@ -165,12 +172,18 @@ function NewSession({ onCreated }: { onCreated: (s: Session) => void }) {
         </label>
         <div className="pl-bt-field">
           <span>{tr("Timeframe")}</span>
-          <Segmented label={__t("Timeframe")} options={REPLAY_TFS} value={tf} onChange={(v) => { setTf(v); const o = oldestOf(symbol, v); if (date < o) setDate(o); }} />
+          <Segmented label={__t("Timeframe")} options={REPLAY_TFS} value={tf} onChange={(v) => { setTf(v); const o = oldestOf(v); if (date < o) setDate(o); }} />
         </div>
         <label>
           <span>{tr("Start date")}</span>
           <input type="date" value={date} min={oldest} max={latest} onChange={(e) => setDate(e.target.value)} required />
-          <small>{tf} · {tr("history from")} {oldest}</small>
+          <small>{tf} · {tr("history from")} {oldest}{deep && BT_TIMEFRAMES[tf].seconds < DAY ? ` · ${tr("from your broker")}` : ""}</small>
+          {!deep && BT_TIMEFRAMES[tf].seconds < DAY && (
+            <button type="button" className="pl-bt-deep" onClick={() => setBrokerOpen(true)}>
+              <span aria-hidden>⛓</span> {tr("Older candles (e.g. 2022)? Connect your cTrader account")}
+            </button>
+          )}
+          {brokerOpen && <BrokerDialog onClose={() => setBrokerOpen(false)} />}
         </label>
         <div className="pl-bt-row2">
           <label>
@@ -303,10 +316,10 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
     let alive = true;
     const from = Math.min(startT, session.cursorT) - Math.ceil(CONTEXT_BARS * spec.seconds * (tf === "D1" ? 1.5 : 1.6));
     const to = Math.max(startT, session.cursorT) + spec.spanDays * DAY;
-    api<{ candles: Candle[] }>(`/api/backtest/candles?symbol=${inst.id}&tf=${tf}&from=${from}&to=${to}`)
-      .then(({ candles: c }) => {
+    api<{ candles: Candle[]; needsBroker?: boolean }>(`/api/backtest/candles?symbol=${inst.id}&tf=${tf}&from=${from}&to=${to}`)
+      .then(({ candles: c, needsBroker }) => {
         if (!alive) return;
-        if (c.length === 0) { setLoadErr(tr("No candles for this date. Try a later start date.")); return; }
+        if (c.length === 0) { setLoadErr(tr(needsBroker ? OLD_MSG : "No candles for this date. Try a later start date.")); return; }
         let idx = -1;
         for (let i = 0; i < c.length; i++) if (c[i].t <= session.cursorT) idx = i;
         setCandles(c);
@@ -370,9 +383,9 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
       // Load the earlier stretch first, with some context before it.
       try {
         const from = t - Math.ceil(CONTEXT_BARS * spec.seconds * 1.6);
-        const { candles: older } = await api<{ candles: Candle[] }>(`/api/backtest/candles?symbol=${inst.id}&tf=${tf}&from=${from}&to=${candles[0].t - 1}`);
+        const { candles: older, needsBroker } = await api<{ candles: Candle[]; needsBroker?: boolean }>(`/api/backtest/candles?symbol=${inst.id}&tf=${tf}&from=${from}&to=${candles[0].t - 1}`);
         const fresh = older.filter((k) => k.t < candles[0].t);
-        if (!fresh.length) { setRewindMsg(tr("No candles that far back for this timeframe.")); return; }
+        if (!fresh.length) { setRewindMsg(tr(needsBroker ? OLD_MSG : "No candles that far back for this timeframe.")); return; }
         const all = [...fresh, ...candles];
         let idx = -1;
         for (let i = 0; i < all.length; i++) if (all[i].t <= t) idx = i;

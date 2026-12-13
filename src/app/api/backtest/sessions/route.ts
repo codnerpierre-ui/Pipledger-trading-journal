@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { BT_BY_ID, historyOldest, isTimeframe } from "@/lib/backtest";
+import { brokerStatus } from "@/lib/broker-run";
 import { MAX_BACKTEST_SESSIONS, SESSION_SELECT, backtestUser, fail } from "@/lib/backtest-api";
 
 /** The user's backtest sessions, newest first. */
@@ -29,8 +30,9 @@ export async function POST(req: Request) {
   const start = new Date(String(body.startAt ?? ""));
   if (Number.isNaN(start.getTime())) return fail(400, "Pick a start date.");
   const now = Date.now();
-  const oldest = historyOldest(inst.id, tf, now / 1000) * 1000;
-  if (start.getTime() < oldest) return fail(400, `${tf} history only goes back to ${new Date(oldest).toISOString().slice(0, 10)}. Pick a later date or a higher timeframe.`);
+  const deep = await brokerStatus(user.id).then((s) => s.connected, () => false);
+  const oldest = historyOldest(tf, deep, now / 1000) * 1000;
+  if (start.getTime() < oldest) return fail(400, `${tf} history only goes back to ${new Date(oldest).toISOString().slice(0, 10)}. Pick a later date or a higher timeframe${deep ? "" : ", or connect your cTrader account for older candles"}.`);
   if (start.getTime() > now - 86400_000) return fail(400, "Pick a start date at least a day in the past.");
   const balance = Number(body.startBalance);
   const risk = Number(body.riskPct);

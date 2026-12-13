@@ -2166,5 +2166,9 @@
  "Go": "Ir",
  "Market open · waiting for prices": "Mercado abierto · esperando precios",
  "Market open · waiting for prices from": "Mercado abierto · esperando precios de",
- "The market is open, but the price feed hasn't sent new prices yet. Try again in a few minutes, or place a limit or stop order.": "El mercado está abierto, pero la fuente de precios aún no ha enviado precios nuevos. Inténtalo de nuevo en unos minutos o coloca una orden límite o stop."
+ "The market is open, but the price feed hasn't sent new prices yet. Try again in a few minutes, or place a limit or stop order.": "El mercado está abierto, pero la fuente de precios aún no ha enviado precios nuevos. Inténtalo de nuevo en unos minutos o coloca una orden límite o stop.",
+ "from your broker": "desde tu bróker",
+ "Older candles (e.g. 2022)? Connect your cTrader account": "¿Velas más antiguas (p. ej. 2022)? Conecta tu cuenta cTrader",
+ "These candles are older than the free price feed keeps (about two years for 1-hour bars, a few weeks for minutes). Connect your cTrader account to replay them, or use the D1 timeframe.": "Estas velas son más antiguas de lo que guarda la fuente de precios gratuita (unos dos años para velas de 1 hora, unas semanas para minutos). Conecta tu cuenta cTrader para reproducirlas o usa la temporalidad D1.",
+ "Your broker's prices are unavailable right now. Try again in a minute.": "Los precios de tu bróker no están disponibles ahora. Inténtalo de nuevo en un minuto."
 }
