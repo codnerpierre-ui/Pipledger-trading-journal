@@ -19,7 +19,7 @@ export async function GET() {
   // A few at a time, to be gentle with the price source.
   for (let i = 0; i < SCAN_PAIRS.length; i += 7) {
     const batch = SCAN_PAIRS.slice(i, i + 7);
-    const res = await Promise.allSettled(batch.map(async (id) => scanPair(id, parseYahooOhlc(await yahooChart(`${id}=X`, "60m", from, now + 60)))));
+    const res = await Promise.allSettled(batch.map(async (id) => scanPair(id, parseYahooOhlc(await yahooChart(`${id}=X`, "60m", from, now + 60), 3600))));
     res.forEach((r, j) => {
       if (r.status === "fulfilled" && r.value) out.push(r.value);
       else failed.push(batch[j]);

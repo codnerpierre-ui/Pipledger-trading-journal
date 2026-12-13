@@ -38,7 +38,23 @@ export const isTimeframe = (v: unknown): v is BtTimeframe => typeof v === "strin
 export const CONTEXT_BARS = 150;
 
 /** Open/high/low/close bars from a Yahoo chart response, skipping empty bars. */
-export function parseYahooOhlc(json: unknown): Candle[] {
+/** Seconds in a Yahoo interval ("1m", "60m", "1d"…), or 0 if unknown. */
+export function intervalSeconds(interval: string): number {
+  const m = /^(\d+)(m|h|d)$/.exec(interval);
+  if (!m) return 0;
+  return Number(m[1]) * (m[2] === "m" ? 60 : m[2] === "h" ? 3600 : 86400);
+}
+
+/**
+ * Candles from Yahoo's chart JSON. With the bar size (`step`, seconds) for intraday data, the
+ * bars are made to match a broker's / TradingView's chart:
+ * - the still-forming last bar Yahoo stamps with its quote time (e.g. 19:59 on an hourly
+ *   chart) is folded into its own bar (19:00) instead of showing as an extra flat candle;
+ * - each bar opens where the bar before it closed when they follow each other with no gap,
+ *   as forex and other round-the-clock markets do (Yahoo's own intraday opens are often
+ *   stale, which leaves thin bodies and long wicks). Gaps between sessions are kept.
+ */
+export function parseYahooOhlc(json: unknown, step = 0): Candle[] {
   const r = (json as { chart?: { result?: unknown[] } } | null)?.chart?.result?.[0] as
     | { timestamp?: number[]; indicators?: { quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[] }[] } }
     | undefined;
@@ -47,11 +63,23 @@ export function parseYahooOhlc(json: unknown): Candle[] {
   if (!Array.isArray(ts) || !q) return [];
   const out: Candle[] = [];
   const ok = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+  const intraday = step > 0 && step < 86400;
   for (let i = 0; i < ts.length; i++) {
     const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], c = q.close?.[i];
     if (!ok(o) || !ok(h) || !ok(l) || !ok(c) || !Number.isFinite(ts[i])) continue;
-    if (out.length && ts[i] <= out[out.length - 1].t) continue;
-    out.push({ t: ts[i], o, h: Math.max(h, o, c), l: Math.min(l, o, c), c });
+    const t = intraday ? Math.floor(ts[i] / step) * step : ts[i];
+    const last = out[out.length - 1];
+    if (last && t < last.t) continue;
+    if (last && t === last.t) {
+      if (!intraday) continue;
+      // A later quote inside the same bar: it extends that bar.
+      last.h = Math.max(last.h, h, c);
+      last.l = Math.min(last.l, l, c);
+      last.c = c;
+      continue;
+    }
+    const open = intraday && last && t - last.t === step ? last.c : o;
+    out.push({ t, o: open, h: Math.max(h, o, c, open), l: Math.min(l, o, c, open), c });
   }
   return trimSpikes(out);
 }
