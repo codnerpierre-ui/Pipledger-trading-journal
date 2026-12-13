@@ -42,3 +42,17 @@ describe("chart drawings", () => {
     expect(cleanDrawings([{ id: "x", type: "text", a: { t: 1, p: 1.1 }, color: "#ffffff" }])).toBeNull();
   });
 });
+
+describe("position settings", () => {
+  it("keeps valid style, risk % and account size, drops the rest", async () => {
+    const { cleanDrawings, posStyle, hexA, POS_DEFAULT } = await import("./drawings");
+    const out = cleanDrawings([{ id: "p", type: "long", a: { t: 1, p: 1.1 }, b: { t: 9, p: 1.1 }, sl: 1.09, tp: 1.12, color: "#22c55e",
+      riskPct: 1.5, acct: 25000, ps: { tp: "#00ff00", sl: "red", op: 0.35, lw: 3, fs: 40, labels: "selected", compact: true, junk: 1 } }])!;
+    expect(out[0].riskPct).toBe(1.5);
+    expect(out[0].acct).toBe(25000);
+    expect(out[0].ps).toEqual({ tp: "#00ff00", op: 0.35, lw: 3, labels: "selected", compact: true });
+    expect(posStyle(out[0].ps).sl).toBe(POS_DEFAULT.sl);
+    expect(posStyle(undefined, { fs: 14 }).fs).toBe(14);
+    expect(hexA("#089981", 0.2)).toBe("rgba(8,153,129,0.2)");
+  });
+});
