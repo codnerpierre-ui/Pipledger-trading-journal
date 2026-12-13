@@ -404,8 +404,21 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   const floating = bar ? openTrades.reduce((a, t) => a + pnlOf(t, bar.c), 0) : 0;
   const riskAmount = Math.round(stats.balance * riskPct) / 100;
 
+  /** A long/short position drawn on the chart that covers the current bar, for that side. */
+  const drawnPosition = (side: Side) =>
+    bar ? [...drawings].reverse().find((d) => d.type === (side === "buy" ? "long" : "short") && d.b && d.sl != null && d.tp != null && d.b.t >= bar.t) : undefined;
   const place = (side: Side) => {
-    if (!bar || !(slPips > 0)) return;
+    if (!bar) return;
+    // Like TradingView/FX Replay: with a long/short position on the chart, Buy/Sell uses its stop and
+    // target and the drawing becomes the trade, so there aren't two positions on the chart.
+    const drawn = drawnPosition(side);
+    if (drawn && (side === "buy" ? drawn.sl! < bar.c && drawn.tp! > bar.c : drawn.sl! > bar.c && drawn.tp! < bar.c)) {
+      const t: BtTrade = { id: `${bar.t.toString(36)}${Math.random().toString(36).slice(2, 7)}`, side, entry: bar.c, sl: drawn.sl!, sl0: drawn.sl!, tp: drawn.tp!, risk: riskAmount, openT: bar.t };
+      setState((s) => ({ ...s, trades: [...s.trades, t] }));
+      setDrawings((ds) => ds.filter((d) => d.id !== drawn.id));
+      return;
+    }
+    if (!(slPips > 0)) return;
     const dir = side === "buy" ? 1 : -1;
     const entry = bar.c;
     const sl = +(entry - dir * slPips * inst.pip).toFixed(inst.digits);
@@ -505,8 +518,8 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                 <b>{inst.id} · {tf}</b>
                 <span className={tone(floating)}>{tr("Equity")} {money(stats.balance + floating)}</span>
                 <div className="pl-bt-fs-trade">
-                  <button type="button" className="pl-bt-sell" onClick={() => place("sell")} disabled={!(slPips > 0)}><span>{tr("Sell")}</span><b>{bar.c.toFixed(inst.digits)}</b></button>
-                  <button type="button" className="pl-bt-buy" onClick={() => place("buy")} disabled={!(slPips > 0)}><span>{tr("Buy")}</span><b>{bar.c.toFixed(inst.digits)}</b></button>
+                  <button type="button" className="pl-bt-sell" onClick={() => place("sell")} disabled={!(slPips > 0) && !drawnPosition("sell")}><span>{tr("Sell")}</span><b>{bar.c.toFixed(inst.digits)}</b></button>
+                  <button type="button" className="pl-bt-buy" onClick={() => place("buy")} disabled={!(slPips > 0) && !drawnPosition("buy")}><span>{tr("Buy")}</span><b>{bar.c.toFixed(inst.digits)}</b></button>
                 </div>
                 <button type="button" className="pl-btn pl-bt-fs-close" onClick={() => setFull(false)} aria-label={tr("Exit full screen")}>✕</button>
               </div>
@@ -552,10 +565,10 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
               {useTp && <span>{tr("Target")} <b className="pl-up">{money(riskAmount * (tpPips / (slPips || 1)), true)}</b></span>}
             </div>
             <div className="pl-bt-buttons">
-              <button type="button" className="pl-bt-sell" onClick={() => place("sell")} disabled={!bar || !(slPips > 0)}>
+              <button type="button" className="pl-bt-sell" onClick={() => place("sell")} disabled={!bar || (!(slPips > 0) && !drawnPosition("sell"))}>
                 <span>{tr("Sell")}</span><b>{bar?.c.toFixed(inst.digits)}</b>
               </button>
-              <button type="button" className="pl-bt-buy" onClick={() => place("buy")} disabled={!bar || !(slPips > 0)}>
+              <button type="button" className="pl-bt-buy" onClick={() => place("buy")} disabled={!bar || (!(slPips > 0) && !drawnPosition("buy"))}>
                 <span>{tr("Buy")}</span><b>{bar?.c.toFixed(inst.digits)}</b>
               </button>
             </div>
