@@ -482,11 +482,12 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       const r = rMultiple(t, live.c);
       const sideColor = t.side === "buy" ? "#2962ff" : "#f23645";
       priceLines.current.push(main.createPriceLine({
-        price: t.entry, color: sideColor, lineWidth: 1, lineStyle: t.pending ? LINE_DASHED : LINE_SOLID, axisLabelVisible: true,
+        price: t.entry, color: sideColor, lineWidth: 1, lineStyle: t.pending ? LINE_DASHED : LINE_SOLID, lineVisible: false, axisLabelVisible: true,
         title: t.pending ? `${t.side === "buy" ? "BUY" : "SELL"} ${t.pending.toUpperCase()}` : `${t.side === "buy" ? "▲" : "▼"} ${r >= 0 ? "+" : ""}${r.toFixed(2)}R`,
       }));
-      priceLines.current.push(main.createPriceLine({ price: t.sl, color: t.sl === t.entry ? "#94a3b8" : DOWN, lineWidth: 1, lineStyle: LINE_DASHED, axisLabelVisible: true, title: "SL" }));
-      if (t.tp != null) priceLines.current.push(main.createPriceLine({ price: t.tp, color: UP, lineWidth: 1, lineStyle: LINE_DASHED, axisLabelVisible: true, title: "TP" }));
+      // The position box draws the levels; the price axis keeps their labels.
+      priceLines.current.push(main.createPriceLine({ price: t.sl, color: t.sl === t.entry ? "#94a3b8" : DOWN, lineWidth: 1, lineStyle: LINE_DASHED, lineVisible: false, axisLabelVisible: true, title: "SL" }));
+      if (t.tp != null) priceLines.current.push(main.createPriceLine({ price: t.tp, color: UP, lineWidth: 1, lineStyle: LINE_DASHED, lineVisible: false, axisLabelVisible: true, title: "TP" }));
     }
     for (const d of drawings) {
       if (d.type === "hline") priceLines.current.push(main.createPriceLine({ price: d.a.p, color: d.color, lineWidth: 1, lineVisible: false, axisLabelVisible: true, title: "" }));
@@ -1041,6 +1042,54 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     );
   };
 
+  /**
+   * An open trade or pending order drawn exactly like TradingView's long/short position: from
+   * where it opened to a little past the current bar, target and stop zones with their prices,
+   * pips, % and amounts, the move so far shaded, and the open P&L in the middle.
+   */
+  const tradeBox = (t: BtTrade): [number, number] => {
+    const xa = Math.max(0, x(barPos(times, t.openT, step)));
+    const xNow = x(ci);
+    return [xa, Math.min(w, Math.max(xNow + slot * 10, xa + 90))];
+  };
+  const renderTrade = (t: BtTrade) => {
+    const [l, r] = tradeBox(t);
+    if (r <= 0 || l >= w) return null;
+    const long = t.side === "buy";
+    const ya = y(t.entry);
+    const ys = y(t.sl);
+    const yt = t.tp != null ? y(t.tp) : null;
+    const risk = Math.abs(t.entry - t.sl0) || inst.pip;
+    const reward = t.tp != null ? Math.abs(t.tp - t.entry) : null;
+    const rr = reward != null ? reward / risk : null;
+    const pct = (v: number) => `${((Math.abs(v - t.entry) / t.entry) * 100).toFixed(2)}%`;
+    const perLotPip = pipValueUsd(inst.id, 1, t.entry);
+    // Journal trades on the live chart carry no risk amount: show pips and R instead of money.
+    const money = t.risk > 0;
+    const qty = money && perLotPip ? Math.floor((t.risk / ((risk / inst.pip) * perLotPip)) * 100) / 100 : null;
+    const rNow = t.pending ? 0 : rMultiple(t, live.c);
+    const pnl = rNow * t.risk;
+    const cx = (l + r) / 2;
+    const xNow = Math.min(r, x(ci));
+    const yNow = y(live.c);
+    const slMoney = ((long ? t.sl - t.entry : t.entry - t.sl) / risk) * t.risk;
+    const mid = t.pending
+      ? [`${long ? "Buy" : "Sell"} ${t.pending} @ ${fmt(t.entry)}`, ...(qty != null ? [`Qty: ${qty}`] : []), ...(rr != null ? [`Risk/Reward Ratio: ${rr.toFixed(2)}`] : [])]
+      : [`Open P&L: ${money ? money2(pnl) : `${(long ? live.c - t.entry : t.entry - live.c) >= 0 ? "+" : "-"}${pips(live.c - t.entry)} pips`} (${rNow >= 0 ? "+" : ""}${rNow.toFixed(2)}R)`, ...(qty != null ? [`Qty: ${qty}`] : []), ...(rr != null ? [`Risk/Reward Ratio: ${rr.toFixed(2)}`] : [])];
+    return (
+      <g key={t.id} className={`pl-tvc-pos is-trade ${t.pending ? "is-pending" : ""}`} pointerEvents="none">
+        {yt != null && <rect x={l} width={r - l} y={Math.min(yt, ya)} height={Math.abs(yt - ya)} fill="rgba(8,153,129,0.2)" />}
+        <rect x={l} width={r - l} y={Math.min(ys, ya)} height={Math.abs(ys - ya)} fill="rgba(242,54,69,0.2)" />
+        {!t.pending && xNow > l && <rect x={l} width={xNow - l} y={Math.min(ya, yNow)} height={Math.abs(yNow - ya)} fill={rNow >= 0 ? "rgba(8,153,129,0.35)" : "rgba(242,54,69,0.35)"} />}
+        {!t.pending && xNow > l && <line x1={l} y1={ya} x2={xNow} y2={yNow} stroke="#787b86" strokeWidth={1} strokeDasharray="4 3" />}
+        <line x1={l} x2={r} y1={ya} y2={ya} stroke={long ? "#2962ff" : "#f23645"} strokeWidth={1.2} strokeDasharray={t.pending ? "5 4" : undefined} />
+        {yt != null && tag(cx, long ? yt - 14 : yt + 14, [`Target: ${fmt(t.tp!)} (${pips(reward!)}) ${pct(t.tp!)}${money ? `, Amount: ${money2(t.risk * rr!)}` : ""}`], "#089981")}
+        {tag(cx, long ? ys + 14 : ys - 14, [`Stop: ${fmt(t.sl)} (${pips(Math.abs(t.entry - t.sl))}) ${pct(t.sl)}${money ? `, Amount: ${slMoney < 0 ? money2(-slMoney) : `+${money2(slMoney)}`}` : ""}`], t.sl === t.entry ? "#787b86" : "#f23645")}
+        {tag(cx, ya, mid, t.pending ? "rgba(30,34,45,0.92)" : rNow >= 0 ? "#089981" : "#f23645")}
+      </g>
+    );
+  };
+
   // "Place order" for the selected long/short position.
   let placeBtn: ReactNode = null;
   if (sel && isPosition(sel.type) && sel.b && onPlaceOrder && w > 0) {
@@ -1236,19 +1285,12 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
               const win = rMultiple(t, t.exit!) > 0;
               return <line key={t.id} x1={xa} y1={y(t.entry)} x2={xb} y2={y(t.exit!)} className={`pl-tvc-done ${win ? "is-win" : "is-loss"}`} pointerEvents="none" />;
             })}
-            {open.map((t) => {
-              const xa = Math.max(0, x(barPos(times, t.openT, step)));
-              return (
-                <g key={t.id} className={t.pending ? "is-pending" : ""} pointerEvents="none">
-                  {t.tp != null && <rect x={xa} width={Math.max(0, w - xa)} y={Math.min(y(t.tp), y(t.entry))} height={Math.abs(y(t.tp) - y(t.entry))} className="pl-bt-zone is-tp" />}
-                  <rect x={xa} width={Math.max(0, w - xa)} y={Math.min(y(t.sl), y(t.entry))} height={Math.abs(y(t.sl) - y(t.entry))} className="pl-bt-zone is-sl" />
-                </g>
-              );
-            })}
+            {open.map((t) => renderTrade(t))}
             {onLevel && tool === "cursor" && open.flatMap((t) => (["sl", "tp"] as const).map((which) => {
               const v = which === "sl" ? t.sl : t.tp;
               if (v == null) return null;
-              return <line key={`${t.id}-${which}`} x1={0} x2={w} y1={y(v)} y2={y(v)} className="pl-tvc-hitline is-level" data-hit="level" data-id={t.id} data-which={which} />;
+              const [bx1, bx2] = tradeBox(t);
+              return <line key={`${t.id}-${which}`} x1={bx1} x2={bx2} y1={y(v)} y2={y(v)} className="pl-tvc-hitline is-level" data-hit="level" data-id={t.id} data-which={which} />;
             }))}
             {!hidden && drawings.map((d) => renderDrawing(d))}
             {draft && renderDrawing(draft, true)}
