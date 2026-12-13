@@ -24,6 +24,7 @@ export interface Drawing {
   riskPct?: number; // positions: % of the account risked (used when no $ amount is set)
   acct?: number; // positions: account size for the % risk and the stats
   ps?: PosStyle; // positions: TradingView-style look
+  hidden?: boolean; // kept but not drawn (object tree eye)
 }
 
 /** How a long/short position looks (its settings dialog). Anything left out uses POS_DEFAULT. */
@@ -37,8 +38,23 @@ export interface PosStyle {
   fs?: number; // label font size, 9–18
   labels?: "always" | "selected" | "never";
   compact?: boolean; // one-line stats
+  tagOp?: number; // target and stop label opacity, 0.2–1
+  // The P&L label in the middle (Open/Closed P&L, Qty, R:R)
+  win?: string; // its colour on a win / in profit
+  loss?: string; // its colour on a loss / in drawdown
+  idle?: string; // its colour before the trade starts
+  pop?: number; // its opacity, 0.2–1
+  ptxt?: string; // its text colour
+  pfs?: number; // its font size, 9–18
+  pnl?: boolean; // show the P&L line
+  qty?: boolean; // show the quantity
+  rr?: boolean; // show the risk/reward ratio
+  shade?: boolean; // shade the move from entry to exit
 }
-export const POS_DEFAULT: Required<PosStyle> = { tp: "#089981", sl: "#f23645", op: 0.2, line: "#787b86", lw: 1, txt: "#ffffff", fs: 11, labels: "always", compact: false };
+export const POS_DEFAULT: Required<PosStyle> = {
+  tp: "#089981", sl: "#f23645", op: 0.2, line: "#787b86", lw: 1, txt: "#ffffff", fs: 11, labels: "always", compact: false,
+  tagOp: 1, win: "#089981", loss: "#f23645", idle: "#1e222d", pop: 0.92, ptxt: "#ffffff", pfs: 11, pnl: true, qty: true, rr: true, shade: true,
+};
 /** A position's full style: its own settings over the defaults (and the trader's saved defaults). */
 export const posStyle = (ps?: PosStyle, saved?: PosStyle | null): Required<PosStyle> => ({ ...POS_DEFAULT, ...(saved ?? {}), ...(ps ?? {}) });
 /** "#rrggbb" with an alpha, as rgba(). */
@@ -53,12 +69,14 @@ export function cleanPosStyle(raw: unknown): PosStyle | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const r = raw as Record<string, unknown>;
   const out: PosStyle = {};
-  for (const k of ["tp", "sl", "line", "txt"] as const) if (typeof r[k] === "string" && HEX.test(r[k] as string)) out[k] = r[k] as string;
+  for (const k of ["tp", "sl", "line", "txt", "win", "loss", "idle", "ptxt"] as const) if (typeof r[k] === "string" && HEX.test(r[k] as string)) out[k] = r[k] as string;
   if (typeof r.op === "number" && r.op >= 0.05 && r.op <= 0.8) out.op = Math.round(r.op * 100) / 100;
   if ([1, 2, 3, 4].includes(r.lw as number)) out.lw = r.lw as LineWidth;
   if (typeof r.fs === "number" && r.fs >= 9 && r.fs <= 18) out.fs = Math.round(r.fs);
   if (r.labels === "always" || r.labels === "selected" || r.labels === "never") out.labels = r.labels;
-  if (typeof r.compact === "boolean") out.compact = r.compact;
+  for (const k of ["compact", "pnl", "qty", "rr", "shade"] as const) if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
+  for (const k of ["tagOp", "pop"] as const) if (typeof r[k] === "number" && (r[k] as number) >= 0.2 && (r[k] as number) <= 1) out[k] = Math.round((r[k] as number) * 100) / 100;
+  if (typeof r.pfs === "number" && r.pfs >= 9 && r.pfs <= 18) out.pfs = Math.round(r.pfs);
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -170,6 +188,7 @@ export function cleanDrawings(raw: unknown): Drawing[] | null {
       if (ps) d.ps = ps;
     }
     if (LINE_DASHES.includes(r.dash as LineDash)) d.dash = r.dash as LineDash;
+    if (r.hidden === true) d.hidden = true;
     out.push(d);
   }
   return out;
