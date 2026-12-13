@@ -94,7 +94,7 @@ export function ChartSettings({ look, setLook, style, setStyle, dark, hasEvents,
     cross: dark ? "#9598a1" : "#787b86",
     bg: dark ? "#131722" : "#ffffff",
   };
-  const reset = (k: keyof Look) => (look[k] != null ? <button type="button" className="pl-tvc-auto-btn" onClick={() => setLook({ [k]: null } as Partial<Look>)} title={tr("Back to automatic")} aria-label={tr("Back to automatic")}>↺</button> : null);
+  const reset = (k: keyof Look) => (look[k] != null ? <button type="button" className="pl-tvc-auto-btn" onClick={() => setLook({ [k]: null } as unknown as Partial<Look>)} title={tr("Back to automatic")} aria-label={tr("Back to automatic")}>↺</button> : null);
 
   let body: ReactNode = null;
   if (tab === "symbol") {
@@ -109,10 +109,10 @@ export function ChartSettings({ look, setLook, style, setStyle, dark, hasEvents,
           <Section title={tr("Candles")}>
             {([["Body", "bodyOn", "upBody", "downBody"], ["Borders", "borderOn", "upBorder", "downBorder"], ["Wick", "wickOn", "upWick", "downWick"]] as const).map(([label, on, up, down]) => (
               <div key={label} className={`pl-tvc-srow ${look[on] ? "" : "is-off"}`}>
-                <label className="pl-tvc-check"><input type="checkbox" checked={look[on]} onChange={(e) => setLook({ [on]: e.target.checked } as Partial<Look>)} /><span>{tr(label)}</span></label>
+                <label className="pl-tvc-check"><input type="checkbox" checked={look[on]} onChange={(e) => setLook({ [on]: e.target.checked } as unknown as Partial<Look>)} /><span>{tr(label)}</span></label>
                 <div>
-                  <Color value={look[up]} onChange={(v) => setLook({ [up]: v } as Partial<Look>)} label={`${tr(label)} ${tr("Up")}`} />
-                  <Color value={look[down]} onChange={(v) => setLook({ [down]: v } as Partial<Look>)} label={`${tr(label)} ${tr("Down")}`} />
+                  <Color value={look[up]} onChange={(v) => setLook({ [up]: v } as unknown as Partial<Look>)} label={`${tr(label)} ${tr("Up")}`} />
+                  <Color value={look[down]} onChange={(v) => setLook({ [down]: v } as unknown as Partial<Look>)} label={`${tr(label)} ${tr("Down")}`} />
                 </div>
               </div>
             ))}
@@ -209,8 +209,8 @@ export function ChartSettings({ look, setLook, style, setStyle, dark, hasEvents,
         <Section title={tr("Grid")}>
           {([["Vertical", "vgrid", "vgridColor"], ["Horizontal", "hgrid", "hgridColor"]] as const).map(([label, on, col]) => (
             <div key={label} className={`pl-tvc-srow ${look[on] ? "" : "is-off"}`}>
-              <label className="pl-tvc-check"><input type="checkbox" checked={look[on]} onChange={(e) => setLook({ [on]: e.target.checked } as Partial<Look>)} /><span>{tr(label)}</span></label>
-              <div>{reset(col)}<Color value={look[col] ?? auto.grid} onChange={(v) => setLook({ [col]: v } as Partial<Look>)} label={`${tr(label)} ${tr("grid colour")}`} /></div>
+              <label className="pl-tvc-check"><input type="checkbox" checked={look[on]} onChange={(e) => setLook({ [on]: e.target.checked } as unknown as Partial<Look>)} /><span>{tr(label)}</span></label>
+              <div>{reset(col)}<Color value={look[col] ?? auto.grid} onChange={(v) => setLook({ [col]: v } as unknown as Partial<Look>)} label={`${tr(label)} ${tr("grid colour")}`} /></div>
             </div>
           ))}
         </Section>

@@ -172,7 +172,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   // Every drawing change made on this chart goes through here, so undo/redo can tell the
   // trader's own edits from drawings loaded from the server.
   const userEdit = useRef(false);
-  const setDrawings: Dispatch<SetStateAction<Drawing[]>> = useCallback((v) => { userEdit.current = true; setDrawingsRaw(v); }, [setDrawingsRaw]);
+  const setDrawings: Dispatch<SetStateAction<Drawing[]>> = useCallback((v: SetStateAction<Drawing[]>) => { userEdit.current = true; setDrawingsRaw(v); }, [setDrawingsRaw]);
   const hist = useRef<History<Drawing[]>>({ past: [], future: [] });
   const committed = useRef<Drawing[] | null>(null);
   const pendingSnap = useRef<Drawing[] | null>(null);
