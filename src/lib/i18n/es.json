@@ -2138,5 +2138,21 @@
  "No market matches. Try a symbol like GBPJPY or a name like gold.": "Ningún mercado coincide. Prueba un símbolo como GBPJPY o un nombre como oro.",
  "to move": "para moverte",
  "to open": "para abrir",
- "to close": "para cerrar"
+ "to close": "para cerrar",
+ "Memecoins": "Memecoins",
+ "Stocks": "Acciones",
+ "ETFs": "ETF",
+ "Futures": "Futuros",
+ "US Dollar Index": "Índice del dólar estadounidense",
+ "Volatility Index (VIX)": "Índice de volatilidad (VIX)",
+ "E-mini S&P 500 future": "Futuro E-mini S&P 500",
+ "E-mini Nasdaq 100 future": "Futuro E-mini Nasdaq 100",
+ "E-mini Dow future": "Futuro E-mini Dow",
+ "E-mini Russell 2000 future": "Futuro E-mini Russell 2000",
+ "Gold future": "Futuro del oro",
+ "Silver future": "Futuro de la plata",
+ "Crude oil future": "Futuro del petróleo",
+ "Natural gas future": "Futuro del gas natural",
+ "Russell 2000": "Russell 2000",
+ "Avalanche": "Avalanche"
 }

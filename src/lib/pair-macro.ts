@@ -1,3 +1,4 @@
+import { BT_BY_ID } from "./backtest";
 /**
  * Fundamentals for one pair on the live chart: the two currencies' macro readings
  * side by side with which one each favours, and the economic events to mark on the chart.
@@ -31,8 +32,12 @@ export function pairSides(symbol: string): [string, string] | null {
 export function eventCurrencies(symbol: string): string[] {
   const sides = pairSides(symbol);
   if (sides) return sides.filter((c) => isMacro(c));
-  if (symbol === "GER40") return ["EUR"];
-  if (["XAGUSD", "USOIL", "SPX500", "NAS100", "US30", "BTCUSD"].includes(symbol)) return ["USD"];
+  const local: Record<string, string> = { GER40: "EUR", FRA40: "EUR", EU50: "EUR", UK100: "GBP", JP225: "JPY", AUS200: "AUD" };
+  if (local[symbol]) return [local[symbol]];
+  if (symbol === "HK50") return [];
+  // US indices, the dollar index, metals, energy, crypto, US stocks, ETFs and futures move on US data.
+  const group = BT_BY_ID.get(symbol)?.group;
+  if (group && group !== "Forex") return ["USD"];
   return [];
 }
 

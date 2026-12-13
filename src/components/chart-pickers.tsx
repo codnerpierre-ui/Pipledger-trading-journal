@@ -100,13 +100,19 @@ const flag = (ccy: string) => {
   return cc ? String.fromCodePoint(...[...cc].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65)) : null;
 };
 const ICONS: Record<string, { text: string; cls: string }> = {
-  XAUUSD: { text: "Au", cls: "is-gold" }, XAGUSD: { text: "Ag", cls: "is-silver" }, USOIL: { text: "Oil", cls: "is-oil" },
-  SPX500: { text: "500", cls: "is-index" }, NAS100: { text: "100", cls: "is-index" }, US30: { text: "30", cls: "is-index" }, GER40: { text: "40", cls: "is-index" },
-  BTCUSD: { text: "₿", cls: "is-btc" },
+  XAUUSD: { text: "Au", cls: "is-gold" }, XAGUSD: { text: "Ag", cls: "is-silver" }, XPTUSD: { text: "Pt", cls: "is-silver" }, COPPER: { text: "Cu", cls: "is-copper" },
+  USOIL: { text: "Oil", cls: "is-oil" }, UKOIL: { text: "Brt", cls: "is-oil" }, NATGAS: { text: "Gas", cls: "is-gas" },
+  DXY: { text: "$", cls: "is-dxy" }, VIX: { text: "VIX", cls: "is-vix" },
+  SPX500: { text: "500", cls: "is-index" }, NAS100: { text: "100", cls: "is-index" }, US30: { text: "30", cls: "is-index" }, US2000: { text: "2K", cls: "is-index" },
+  GER40: { text: "DE", cls: "is-index" }, UK100: { text: "UK", cls: "is-index" }, FRA40: { text: "FR", cls: "is-index" }, EU50: { text: "EU", cls: "is-index" },
+  JP225: { text: "JP", cls: "is-index" }, HK50: { text: "HK", cls: "is-index" }, AUS200: { text: "AU", cls: "is-index" },
+  BTCUSD: { text: "₿", cls: "is-btc" }, ETHUSD: { text: "Ξ", cls: "is-eth" }, SOLUSD: { text: "SOL", cls: "is-sol" }, XRPUSD: { text: "XRP", cls: "is-xrp" },
+  DOGEUSD: { text: "Ð", cls: "is-doge" }, SHIBUSD: { text: "SHIB", cls: "is-doge" }, PEPEUSD: { text: "🐸", cls: "is-pepe" },
 };
+const GROUP_ICON: Record<string, string> = { Stocks: "is-stock", ETFs: "is-etf", Futures: "is-fut", Crypto: "is-coin", Memecoins: "is-doge", Indices: "is-index", Commodities: "is-gold" };
 
 /** A market's icon: two currency flags for a forex pair, a badge otherwise. */
-export function MarketIcon({ id, size = 30 }: { id: string; size?: number }) {
+export function MarketIcon({ id, size = 30, group }: { id: string; size?: number; group?: string }) {
   const fx = /^[A-Z]{6}$/.test(id) && FLAG_CC[id.slice(0, 3)] && FLAG_CC[id.slice(3)];
   if (fx) {
     return (
@@ -115,8 +121,9 @@ export function MarketIcon({ id, size = 30 }: { id: string; size?: number }) {
       </span>
     );
   }
-  const ic = ICONS[id] ?? { text: id.slice(0, 2), cls: "is-other" };
-  return <span className={`pl-mkt-ico ${ic.cls}`} style={{ width: size, height: size, fontSize: size * (ic.text.length > 2 ? 0.3 : 0.38) }} aria-hidden>{ic.text}</span>;
+  const ic = ICONS[id] ?? { text: id.replace(/USD$/, "").slice(0, 4), cls: GROUP_ICON[group ?? ""] ?? "is-other" };
+  const n = [...ic.text].length;
+  return <span className={`pl-mkt-ico ${ic.cls}`} style={{ width: size, height: size, fontSize: size * (n > 3 ? 0.26 : n > 2 ? 0.3 : 0.38) }} aria-hidden>{ic.text}</span>;
 }
 
 const RECENT_KEY = "pl-recent-markets";
@@ -126,7 +133,7 @@ export function MarketButton({ inst, onClick }: { inst: BtInstrument; onClick: (
   const tr = useT();
   return (
     <button type="button" className="pl-mkt-btn" onClick={onClick} aria-label={`${tr("Market")}: ${inst.id}. ${tr("Search markets")}`}>
-      <MarketIcon id={inst.id} size={26} />
+      <MarketIcon id={inst.id} size={26} group={inst.group} />
       <span><b>{inst.id}</b><small><T>{inst.label}</T></small></span>
       <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M10.5 10.5L14 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
     </button>
@@ -192,7 +199,7 @@ export function MarketSearch({ markets, extras, current, onPick, onClose }: {
           </div>
           <div className="pl-mkt-cats" role="tablist">
             {cats.map((c) => (
-              <button key={c} type="button" role="tab" aria-selected={cat === c} className={cat === c ? "is-on" : ""} onClick={() => { setCat(c); setCursor(0); }}>
+              <button key={c} type="button" role="tab" aria-selected={cat === c} className={cat === c ? "is-on" : ""} onClick={() => { setCat(c); setCursor(0); input.current?.focus(); }}>
                 <T>{c}</T> <em>{c === "All" ? rows.length : rows.filter((r) => r.group === c).length}</em>
               </button>
             ))}
@@ -202,7 +209,7 @@ export function MarketSearch({ markets, extras, current, onPick, onClose }: {
               <small><T>{"Recent"}</T></small>
               <div>
                 {recentRows.map((r) => (
-                  <button key={r.id} type="button" className={r.id === current ? "is-on" : ""} onClick={() => pick(r.id)}><MarketIcon id={r.id} size={18} /> {r.id}</button>
+                  <button key={r.id} type="button" className={r.id === current ? "is-on" : ""} onClick={() => pick(r.id)}><MarketIcon id={r.id} size={18} group={r.group} /> {r.id}</button>
                 ))}
               </div>
             </div>
@@ -218,7 +225,7 @@ export function MarketSearch({ markets, extras, current, onPick, onClose }: {
                   <button type="button" role="option" aria-selected={r.id === current} data-i={i}
                     className={`pl-mkt-row ${i === cursor ? "is-cursor" : ""} ${r.id === current ? "is-current" : ""}`}
                     onMouseEnter={() => setCursor(i)} onClick={() => pick(r.id)}>
-                    <MarketIcon id={r.id} />
+                    <MarketIcon id={r.id} group={r.group} />
                     <span className="pl-mkt-name"><b>{r.id}</b><small><T>{r.label}</T></small></span>
                     <span className={`pl-mkt-tag is-${r.group.toLowerCase().replace(/\s+/g, "-")}`}><T>{r.group}</T></span>
                     {r.id === current ? <span className="pl-mkt-on" aria-hidden>●</span> : <span className="pl-mkt-go" aria-hidden>↵</span>}

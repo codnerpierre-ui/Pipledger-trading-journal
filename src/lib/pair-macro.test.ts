@@ -61,5 +61,8 @@ describe("eventCurrencies", () => {
     expect(eventCurrencies("USOIL")).toEqual(["USD"]);
     expect(eventCurrencies("GER40")).toEqual(["EUR"]);
     expect(eventCurrencies("FOO")).toEqual([]);
+    expect(eventCurrencies("DXY")).toEqual(["USD"]);
+    expect(eventCurrencies("AAPL")).toEqual(["USD"]);
+    expect(eventCurrencies("UK100")).toEqual(["GBP"]);
   });
 });
