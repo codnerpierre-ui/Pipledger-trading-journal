@@ -12,7 +12,8 @@ import {
   type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type SeriesMarker, type SeriesType, type Time, type UTCTimestamp,
 } from "lightweight-charts";
 import { BT_TIMEFRAMES, TF_LABEL, isDayTf, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
-import { DRAW_COLORS, FIB_EXT_LEVELS, FIB_LEVELS, LINE_DASHES, LINE_WIDTHS, MAX_BRUSH_POINTS, barPos, barTime, cleanPosStyle, dashArray, fibExtPrice, fibPrice, hexA, isPosition, posStyle, threePoint, twoPoint, type Drawing, type PosStyle, type Pt } from "@/lib/drawings";
+import { anchoredVwap, forecastOutcome, ghostCandles, volumeProfile } from "@/lib/forecast-tools";
+import { DRAW_COLORS, FIB_EXT_LEVELS, FIB_LEVELS, LINE_DASHES, LINE_WIDTHS, MAX_BRUSH_POINTS, barPos, barTime, cleanPosStyle, dashArray, fibExtPrice, fibPrice, hexA, isPosition, isStroke, posStyle, threePoint, twoPoint, type Drawing, type PosStyle, type Pt } from "@/lib/drawings";
 import { pipValueUsd } from "@/lib/pips";
 import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, rsi, sma, stochastic, type ChartStyle, type Series, type Studies } from "@/lib/indicators";
 import { useSize } from "./dashboard/ui";
@@ -77,6 +78,13 @@ const TV_ICONS: Record<string, ReactNode> = {
   arrowdown: tvi(<><path d="M14 23l7-8h-4V6h-6v9H7z" fill="#f23645" fillOpacity="0.4" stroke="#f23645" /></>),
   daterange: tvi(<><path d="M6 5v18M22 5v18M8 14h12M17 11l3 3-3 3" /></>),
   datepricerange: tvi(<><rect x="5" y="6" width="18" height="16" rx="1" /><path d="M14 9v10M11 16l3 3 3-3M9 14h10" /></>),
+  forecast: tvi(<><circle cx="6" cy="20" r="2" /><path d="M7.5 18.5L20 8" /><path d="M14 8h6v6" /><path d="M20 22v-4M18 20h4" strokeWidth="1.2" /></>),
+  barspattern: tvi(<><path d="M5 9v10M9 6v9M13 10v8" /><path d="M17 12v10M21 9v9M25 13v8" strokeDasharray="2 1.6" /></>),
+  ghost: tvi(<><path d="M4 20c4 0 5-9 10-9s5 6 10-4" strokeDasharray="2.5 2" /><rect x="8" y="14" width="3" height="5" rx="0.6" /><rect x="15" y="10" width="3" height="5" rx="0.6" /><path d="M9.5 12v2M9.5 19v2M16.5 8v2M16.5 15v2" /></>),
+  sector: tvi(<><path d="M6 22L22 22A16 16 0 0 0 17.3 10.7Z" /><circle cx="6" cy="22" r="1.8" fill="currentColor" stroke="none" /></>),
+  avwap: tvi(<><path d="M5 9v8M9 7v10M13 11v7M17 9v9M21 13v8" strokeOpacity="0.45" /><path d="M4 18c5-1 8-6 20-7" /><path d="M4 22l2-3 2 3z" fill="currentColor" /></>),
+  vprofile: tvi(<><path d="M6 5v18" /><path d="M6 7h7M6 10h11M6 13h16M6 16h10M6 19h6" strokeWidth="2.2" strokeOpacity="0.75" /><path d="M6 13h16" stroke="#f23645" /></>),
+  avprofile: tvi(<><path d="M6 7h6M6 10h10M6 13h14M6 16h9M6 19h5" strokeWidth="2.2" strokeOpacity="0.75" /><path d="M24 4v20" strokeDasharray="2 2" /><path d="M4 24l2-3 2 3z" fill="currentColor" /></>),
   menu: tvi(<path d="M5 8h18M5 14h18M5 20h18" />),
   reset: tvi(<><path d="M6 14a8 8 0 1 0 2.4-5.7" /><path d="M6 5v4h4" /></>),
   tree: tvi(<><path d="M5 7h3M5 14h3M5 21h3M11 7h12M11 14h12M11 21h12" /></>),
@@ -88,12 +96,19 @@ const TOOL_LABEL: Record<Tool, string> = {
   extended: "Extended line", hray: "Horizontal ray", cross: "Cross line", info: "Info line", arrow: "Arrow",
   channel: "Parallel channel", fibext: "Trend-based Fib extension", ellipse: "Ellipse", triangle: "Triangle", brush: "Brush",
   pricelabel: "Price label", arrowup: "Arrow mark up", arrowdown: "Arrow mark down", daterange: "Date range", datepricerange: "Date and price range",
+  forecast: "Position forecast", barspattern: "Bars pattern", ghost: "Ghost feed", sector: "Sector",
+  avwap: "Anchored VWAP", vprofile: "Fixed range volume profile", avprofile: "Anchored volume profile",
 };
-const GROUPS: { id: string; label: string; tools: Tool[] }[] = [
+const PREDICT_SECTIONS: { label: string; tools: Tool[] }[] = [
+  { label: "Forecasting", tools: ["long", "short", "forecast", "barspattern", "ghost", "sector"] },
+  { label: "Volume-based", tools: ["avwap", "vprofile", "avprofile"] },
+  { label: "Measurers", tools: ["measure", "daterange", "datepricerange"] },
+];
+const GROUPS: { id: string; label: string; tools: Tool[]; sections?: { label: string; tools: Tool[] }[] }[] = [
   { id: "lines", label: "Trend line tools", tools: ["trend", "ray", "info", "extended", "arrow", "hline", "hray", "vline", "cross", "channel"] },
   { id: "fib", label: "Fibonacci tools", tools: ["fib", "fibext"] },
   { id: "shapes", label: "Geometric shapes", tools: ["brush", "rect", "ellipse", "triangle"] },
-  { id: "predict", label: "Prediction and measurement", tools: ["long", "short", "measure", "daterange", "datepricerange"] },
+  { id: "predict", label: "Forecasting and measurement", tools: PREDICT_SECTIONS.flatMap((s) => s.tools), sections: PREDICT_SECTIONS },
   { id: "text", label: "Annotation tools", tools: ["text", "pricelabel", "arrowup", "arrowdown"] },
 ];
 
@@ -176,6 +191,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     /** Trades that always keep a stop (backtest): a break-even button instead of removing it. */
     keepStop?: boolean;
     breakEven?: (id: string) => void;
+    /** Close part of an open position (percent of what is left). */
+    partial?: (id: string, pct: number) => void;
   };
   /** One-tap Sell / Buy on the chart (backtest), with a short note of what an order uses. */
   quickTrade?: { buy: () => void; sell: () => void; note?: string; disabled?: boolean };
@@ -276,6 +293,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   };
   const [menuOpen, setMenuOpen] = useState(false);
   const [tradeSel, setTradeSel] = useState<string | null>(null);
+  const [closeMenu, setCloseMenu] = useState(false); // the selected trade's "close how much" chips
+  useEffect(() => { const id = setTimeout(() => setCloseMenu(false), 0); return () => clearTimeout(id); }, [tradeSel]);
   const [pickX, setPickX] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [geoTick, setGeoTick] = useState(0);
@@ -838,7 +857,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const ya = y(d.a.p);
     if (d.type === "hline") return [["a", Math.min(Math.max(xa, 12), w - 12), ya]];
     if (d.type === "vline") return [["a", xa, h / 2]];
-    if (d.type === "brush") return [];
+    if (isStroke(d.type)) return [];
     if (!d.b) return [["a", xa, ya]];
     const xb = xOf(d.b!);
     if (d.c) return [["a", xa, ya], ["b", xb, y(d.b.p)], ["c", xOf(d.c), y(d.c.p)]];
@@ -893,9 +912,9 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       setDragging(true);
       if (tool === "long" || tool === "short") { finish(newPosition(tool, X, Y)); return; }
       if (tool === "text") { drag.current = { kind: "note", x0: X, y0: Y }; return; }
-      if (tool === "brush") {
+      if (isStroke(tool)) {
         drag.current = { kind: "brush", pts: [pt], X, Y };
-        setDraft({ id: newId(), type: "brush", a: pt, b: pt, pts: [pt], color });
+        setDraft({ id: newId(), type: tool, a: pt, b: pt, pts: [pt], color });
         return;
       }
       if (!twoPoint(tool)) { finish({ id: newId(), type: tool, a: pt, color: tool === "arrowup" ? "#089981" : tool === "arrowdown" ? "#f23645" : color }); return; }
@@ -1180,6 +1199,166 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         </>
       );
     }
+    else if (d.type === "forecast" && d.b) {
+      // Where price should get to, and by when; once the replay passes, whether it did.
+      const ia = Math.round(barPos(times, d.a.t, step));
+      const ib = Math.round(barPos(times, d.b.t, step));
+      const res = ghost ? { state: "pending" as const } : forecastOutcome(candles, ci, ia, d.a.p, d.b.p, ib);
+      const col = res.state === "success" ? UP : res.state === "failure" ? DOWN : d.color;
+      const dp = d.b.p - d.a.p;
+      const n = ib - ia;
+      const lines = [
+        `${dp >= 0 ? "+" : "−"}${fmt(Math.abs(dp))} (${((dp / d.a.p) * 100).toFixed(2)}%) · ${pips(dp)} pips`,
+        `${Math.abs(n)} bars, ${spanText(n)}`,
+        ...(res.state === "pending" ? [] : [tr(res.state === "success" ? "Target reached" : "Target missed")]),
+      ];
+      body = (
+        <>
+          {hitLine(xa, ya, xb, yb)}
+          <line x1={xa} x2={xb} y1={yb} y2={yb} stroke={col} strokeWidth={1} strokeDasharray="3 3" opacity={0.6} />
+          <line x1={xa} y1={ya} x2={xb} y2={yb} {...common} stroke={col} markerEnd="url(#pl-tvc-arrowhead)" style={{ color: col }} />
+          <circle cx={xa} cy={ya} r={4} fill={col} />
+          {"at" in res && res.at != null && <circle cx={x(res.at)} cy={yb} r={5} fill="none" stroke={col} strokeWidth={2} />}
+          {tag(xb, yb + (yb >= ya ? 26 + lines.length * 6 : -26 - lines.length * 6), lines, hexA(col.startsWith("#") && col.length === 7 ? col : "#2962ff", 0.92))}
+        </>
+      );
+    }
+    else if (d.type === "barspattern" && d.b) {
+      // A copy of the bars between a and b, placed at c (time and price), to see if history repeats.
+      const p0 = Math.max(0, Math.min(ci, Math.round(barPos(times, Math.min(d.a.t, d.b.t), step))));
+      const p1 = Math.max(0, Math.min(ci, Math.round(barPos(times, Math.max(d.a.t, d.b.t), step))));
+      const src = candles.slice(p0, p1 + 1);
+      const bw = Math.max(1, slot * 0.6);
+      const srcLo = Math.min(...src.map((k) => k.l));
+      const srcHi = Math.max(...src.map((k) => k.h));
+      body = (
+        <>
+          <rect x={x(p0) - slot / 2} width={x(p1) - x(p0) + slot} y={y(srcHi)} height={Math.max(2, y(srcLo) - y(srcHi))} fill={d.color} fillOpacity={0.06} stroke={d.color} strokeDasharray="4 3" strokeWidth={1} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
+          {d.c && src.length > 0 && (() => {
+            const shift = Math.round(barPos(times, d.c.t, step)) - p0;
+            const dp = d.c.p - src[0].o;
+            const xs = x(p0 + shift) - slot / 2;
+            return (
+              <g opacity={0.75}>
+                <rect x={xs} width={x(p1) - x(p0) + slot} y={y(srcHi + dp)} height={Math.max(2, y(srcLo + dp) - y(srcHi + dp))} fill="transparent" className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
+                {src.map((k, j) => {
+                  const cx = x(p0 + shift + j);
+                  const yo = y(k.o + dp);
+                  const yc = y(k.c + dp);
+                  return (
+                    <g key={j} pointerEvents="none">
+                      <line x1={cx} x2={cx} y1={y(k.h + dp)} y2={y(k.l + dp)} stroke={d.color} strokeWidth={1} />
+                      <rect x={cx - bw / 2} width={bw} y={Math.min(yo, yc)} height={Math.max(1, Math.abs(yc - yo))} fill={k.c >= k.o ? "transparent" : d.color} stroke={d.color} strokeWidth={1} />
+                    </g>
+                  );
+                })}
+              </g>
+            );
+          })()}
+        </>
+      );
+    }
+    else if (d.type === "ghost" && d.pts) {
+      // A sketched path turned into candles: one per bar, each opening at the last close.
+      const path = d.pts.map((q) => ({ x: barPos(times, q.t, step), p: q.p }));
+      const rs = candles.slice(Math.max(0, ci - 60), ci + 1).map((k) => k.h - k.l).filter((v) => v > 0).sort((u, v) => u - v);
+      const wick = (rs[rs.length >> 1] ?? inst.pip * 5) * 0.25;
+      const gc = ghostCandles(path, wick);
+      const bw = Math.max(1, slot * 0.6);
+      const line = d.pts.map((q, i) => `${i ? "L" : "M"}${xOf(q).toFixed(1)},${y(q.p).toFixed(1)}`).join("");
+      body = (
+        <>
+          <path d={line} className="pl-tvc-hitline" {...hitAttrs(d, ghost)} />
+          {(isSel || ghost || gc.length === 0) && <path d={line} stroke={d.color} strokeWidth={1} strokeDasharray="3 3" fill="none" opacity={0.6} />}
+          <g opacity={0.6} pointerEvents="none">
+            {gc.map((k) => {
+              const cx = x(k.pos);
+              const yo = y(k.o);
+              const yc = y(k.c);
+              const col = k.c >= k.o ? UP : DOWN;
+              return (
+                <g key={k.pos}>
+                  <line x1={cx} x2={cx} y1={y(k.h)} y2={y(k.l)} stroke={col} strokeWidth={1} />
+                  <rect x={cx - bw / 2} width={bw} y={Math.min(yo, yc)} height={Math.max(1, Math.abs(yc - yo))} fill={col} />
+                </g>
+              );
+            })}
+          </g>
+        </>
+      );
+    }
+    else if (d.type === "sector" && d.b) {
+      // A wedge around a (the centre), from the arm through b round to the direction of c.
+      const r = Math.hypot(xb - xa, yb - ya);
+      const c = d.c ?? d.b;
+      const ang = Math.atan2(y(c.p) - ya, xOf(c) - xa);
+      const ex = xa + r * Math.cos(ang);
+      const ey = ya + r * Math.sin(ang);
+      const a0 = Math.atan2(yb - ya, xb - xa);
+      let sweep = ang - a0;
+      while (sweep <= -Math.PI) sweep += 2 * Math.PI;
+      while (sweep > Math.PI) sweep -= 2 * Math.PI;
+      const path = `M${xa},${ya} L${xb},${yb} A${r},${r} 0 0 ${sweep >= 0 ? 1 : 0} ${ex},${ey} Z`;
+      body = <path d={path} {...common} fill={d.color} fillOpacity={0.12} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
+    }
+    else if (d.type === "avwap") {
+      // Anchored VWAP: from the anchor bar to the current one.
+      const i0 = Math.max(0, Math.min(ci, Math.round(barPos(times, d.a.t, step))));
+      const vw = anchoredVwap(candles, i0, ci);
+      const line = vw.map((v, j) => `${j ? "L" : "M"}${x(i0 + j).toFixed(1)},${y(v).toFixed(1)}`).join("");
+      const lastV = vw[vw.length - 1];
+      body = (
+        <>
+          <path d={line} className="pl-tvc-hitline" {...hitAttrs(d, ghost)} />
+          <path d={line} {...common} strokeLinejoin="round" />
+          <path d={`M${x(i0)},${y(candles[i0].l) + 6} l-5,9 h10 z`} fill={d.color} />
+          {lastV != null && (isSel || ghost || vw.length > 1) && tag(Math.min(w - 50, x(i0 + vw.length - 1) + 40), y(lastV), [`VWAP ${fmt(lastV)}`], hexA(d.color.length === 7 ? d.color : "#2962ff", 0.9))}
+        </>
+      );
+    }
+    else if ((d.type === "vprofile" && d.b) || d.type === "avprofile") {
+      // Volume (or, without volume, time) at each price for a stretch of bars: the bars grow from
+      // the left, the point of control (most traded price) in red, the value area (70%) stronger.
+      const ta = d.type === "avprofile" ? d.a.t : Math.min(d.a.t, d.b!.t);
+      const tb = d.type === "avprofile" ? times[ci] : Math.max(d.a.t, d.b!.t);
+      const i0 = Math.max(0, Math.min(ci, Math.round(barPos(times, ta, step))));
+      const i1 = Math.max(0, Math.min(ci, Math.round(barPos(times, tb, step))));
+      const prof = volumeProfile(candles, i0, i1, 24);
+      if (prof) {
+        const left = x(i0) - slot / 2;
+        const right = Math.max(left + 40, x(i1) + slot / 2);
+        const wMax = (right - left) * 0.7;
+        const top = Math.max(...prof.rows.map((q) => q.up + q.down)) || 1;
+        const yTop = y(prof.rows[prof.rows.length - 1].hi);
+        const yBot = y(prof.rows[0].lo);
+        const poc = prof.rows[prof.poc];
+        const pocY = y((poc.lo + poc.hi) / 2);
+        body = (
+          <>
+            <rect x={left} width={right - left} y={yTop} height={Math.max(2, yBot - yTop)} fill={d.color} fillOpacity={0.05} stroke={d.color} strokeOpacity={0.5} strokeWidth={1} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
+            <g pointerEvents="none">
+              {prof.rows.map((q, r) => {
+                const y1 = y(q.hi);
+                const hh = Math.max(1, y(q.lo) - y1 - 1);
+                const inVa = r >= prof.vaLo && r <= prof.vaHi;
+                const wu = (q.up / top) * wMax;
+                const wd = (q.down / top) * wMax;
+                return (
+                  <g key={r}>
+                    <rect x={left} width={wu} y={y1} height={hh} fill="#38bdf8" fillOpacity={inVa ? 0.55 : 0.25} />
+                    <rect x={left + wu} width={wd} y={y1} height={hh} fill="#fbbf24" fillOpacity={inVa ? 0.55 : 0.25} />
+                  </g>
+                );
+              })}
+              <line x1={left} x2={right} y1={pocY} y2={pocY} stroke={DOWN} strokeWidth={1.5} />
+              <line x1={left} x2={right} y1={y(prof.rows[prof.vaHi].hi)} y2={y(prof.rows[prof.vaHi].hi)} stroke={d.color} strokeDasharray="4 3" strokeWidth={1} opacity={0.7} />
+              <line x1={left} x2={right} y1={y(prof.rows[prof.vaLo].lo)} y2={y(prof.rows[prof.vaLo].lo)} stroke={d.color} strokeDasharray="4 3" strokeWidth={1} opacity={0.7} />
+            </g>
+            {(isSel || ghost) && tag((left + right) / 2, Math.max(14, yTop - 16), [`POC ${fmt((poc.lo + poc.hi) / 2)}${prof.volume ? "" : ` · ${tr("time at price (no volume)")}`}`], "rgba(30,34,45,0.92)")}
+          </>
+        );
+      }
+    }
     else if (d.type === "measure" && d.b) {
       const up = d.b.p >= d.a.p;
       const l = Math.min(xa, xb);
@@ -1392,14 +1571,30 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const hasSl = !t.noStop;
     const hasTp = t.tp != null;
     tradeBar = (
-      <div className="pl-tvc-tradebar" style={{ left: Math.min(Math.max(4, (l + r) / 2 - 150), Math.max(4, w - 304)), top: ya + 26 < h - 60 ? ya + 26 : Math.max(4, ya - 74) }}>
+      <div className="pl-tvc-tradebar" style={{ left: Math.min(Math.max(4, (l + r) / 2 - 115), Math.max(4, w - 236)), top: ya + 22 < h - 80 ? ya + 22 : Math.max(4, ya - 92) }}>
         <span className={`pl-tvc-tradebar-side is-${t.side}`}>{tr(t.pending ? (long ? "Buy" : "Sell") : long ? "Long" : "Short")}{t.lots != null ? ` ${t.lots.toFixed(2)}` : ""}</span>
         {tradeActions.keepStop
           ? (tradeActions.breakEven && !t.pending && <button type="button" className="is-on is-sl" disabled={t.sl === t.entry} onClick={() => tradeActions.breakEven!(t.id)} title={tr("Move the stop to the entry")}>BE</button>)
           : <button type="button" onClick={() => (hasSl ? tradeActions.setLevel(t.id, "sl", null) : addLevel("sl"))} className={hasSl ? "is-on is-sl" : ""}>{hasSl ? "✕ SL" : "+ SL"}</button>}
         <button type="button" onClick={() => (hasTp ? tradeActions.setLevel(t.id, "tp", null) : addLevel("tp"))} className={hasTp ? "is-on is-tp" : ""}>{hasTp ? "✕ TP" : "+ TP"}</button>
-        <button type="button" className="is-close" onClick={() => { tradeActions.close(t.id); setTradeSel(null); }}>{tr(t.pending ? "Cancel order" : "Close")}</button>
+        <button type="button" className={`is-close ${closeMenu ? "is-open" : ""}`} aria-expanded={!t.pending && tradeActions.partial ? closeMenu : undefined}
+          onClick={() => {
+            if (!t.pending && tradeActions.partial) { setCloseMenu((m) => !m); return; }
+            tradeActions.close(t.id);
+            setTradeSel(null);
+          }}>
+          {tr(t.pending ? "Cancel order" : "Close")}{!t.pending && tradeActions.partial ? " ▾" : ""}
+        </button>
         <button type="button" className="is-x" aria-label={tr("Done")} onClick={() => setTradeSel(null)}>✓</button>
+        {closeMenu && !t.pending && tradeActions.partial && (
+          <div className="pl-tvc-partial" role="menu" aria-label={tr("Close part of the position")}>
+            <span>{tr("Close")}</span>
+            {[25, 50, 75].map((p) => (
+              <button key={p} type="button" role="menuitem" onClick={() => { tradeActions.partial!(t.id, p); setCloseMenu(false); }}>{p}%</button>
+            ))}
+            <button type="button" role="menuitem" className="is-all" onClick={() => { tradeActions.close(t.id); setTradeSel(null); }}>{tr("All")}</button>
+          </div>
+        )}
       </div>
     );
   }
@@ -1522,12 +1717,16 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
               </button>
               {flyout === g.id && (
                 <div className="pl-tvc-flyout" role="menu" aria-label={tr(g.label)}>
-                  <b>{tr(g.label)}</b>
-                  {g.tools.map((tl) => (
-                    <button key={tl} type="button" role="menuitem" className={tool === tl ? "is-on" : ""}
-                      onClick={() => { setTool(tl); setGroupTool((m) => ({ ...m, [g.id]: tl })); setDraft(null); setSelected(null); setFlyout(null); }}>
-                      {TV_ICONS[tl]}<span>{tr(TOOL_LABEL[tl])}</span>
-                    </button>
+                  {(g.sections ?? [{ label: g.label, tools: g.tools }]).map((sec) => (
+                    <div key={sec.label} className="pl-tvc-flyout-sec" role="group" aria-label={tr(sec.label)}>
+                      <b>{tr(sec.label)}</b>
+                      {sec.tools.map((tl) => (
+                        <button key={tl} type="button" role="menuitem" className={tool === tl ? "is-on" : ""}
+                          onClick={() => { setTool(tl); setGroupTool((m) => ({ ...m, [g.id]: tl })); setDraft(null); setSelected(null); setFlyout(null); }}>
+                          {TV_ICONS[tl]}<span>{tr(TOOL_LABEL[tl])}</span>
+                        </button>
+                      ))}
+                    </div>
                   ))}
                 </div>
               )}
@@ -1640,7 +1839,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
           </svg>
         )}
         {evOpen && (
-          <div className="pl-tvc-evtip" style={{ left: Math.min(Math.max(8, evOpen.X - 120), Math.max(8, w - 248)), bottom: Math.max(8, (fill ? size.height : height) - h + 30 + evOpen.stack * 18) }}>
+          <div className="pl-tvc-evtip" style={{ left: Math.min(Math.max(8, evOpen.X - 120), Math.max(8, w - 248)), bottom: Math.max(8, ((size.height > 0 ? size.height : height)) - h + 30 + evOpen.stack * 18) }}>
             <button type="button" className="pl-tvc-evclose" onClick={() => setEvSel(null)} aria-label={tr("Close")}>×</button>
             <b><span className={`pl-impact is-${evOpen.e.impact}`} aria-hidden /> {evOpen.e.currency} · {tr(evOpen.e.title)}</b>
             <em>{when(evOpen.e.t, "M15", true, timeZone, h12)}{evOpen.e.t > Math.floor(Date.now() / 1000) ? ` · ${tr("upcoming")}` : ""}</em>
@@ -1653,7 +1852,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         )}
         {tool !== "cursor" && (
           <div className="pl-rc-hint">
-            {draft?.c ? tr("Tap the third point") : tool === "brush" ? tr("Draw with your finger") : draft ? tr("Tap the second point")
+            {draft?.c ? tr(tool === "barspattern" ? "Tap where the copy goes" : "Tap the third point") : tool === "ghost" ? tr("Sketch the path price could take") : tool === "brush" ? tr("Draw with your finger") : draft ? tr("Tap the second point")
               : isPosition(tool) ? tr("Tap where you want to enter")
               : tool === "text" ? tr("Tap where the note goes")
               : twoPoint(tool) ? tr("Tap or drag on the chart to draw")
@@ -1948,7 +2147,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             {studyRow("atr", "ATR", true)}
           </div>
         )}
-        <div className="pl-rc-zoom pl-tvc-zoom" style={{ right: Math.max(8, size.width - w + 8), bottom: Math.max(8, (fill ? size.height : height) - h + 8) }}>
+        <div className="pl-rc-zoom pl-tvc-zoom" style={{ right: Math.max(8, size.width - w + 8), bottom: Math.max(8, ((size.height > 0 ? size.height : height)) - h + 8) }}>
           <button type="button" onClick={() => zoom(1.25)} aria-label={tr("Zoom out")}>−</button>
           <button type="button" onClick={() => zoom(0.8)} aria-label={tr("Zoom in")}>+</button>
           <button type="button" className={`pl-tvc-auto ${autoFit ? "is-on" : ""}`} aria-pressed={autoFit} onClick={() => chartRef.current?.priceScale("right").applyOptions({ autoScale: true })} title={tr("Fit prices to the screen")} aria-label={tr("Fit prices to the screen")}>A</button>

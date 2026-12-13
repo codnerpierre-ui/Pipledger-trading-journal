@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { trimSpikes, aggregate, fillInBar, orderKind, backtestStats, cleanTrades, hitInBar, parseYahooOhlc, pipsOf, pnlOf, rMultiple, type BtTrade } from "./backtest";
+import { trimSpikes, aggregate, fillInBar, orderKind, backtestStats, cleanTrades, hitInBar, parseYahooOhlc, pipsOf, pnlOf, rMultiple, splitTrade, type BtTrade } from "./backtest";
 
 const buy: BtTrade = { id: "a", side: "buy", entry: 1.1, sl: 1.095, sl0: 1.095, tp: 1.11, risk: 100, openT: 0 };
 const sell: BtTrade = { id: "b", side: "sell", entry: 1.1, sl: 1.105, sl0: 1.105, tp: 1.09, risk: 100, openT: 0 };
@@ -100,5 +100,27 @@ describe("trimSpikes", () => {
     expect(out[10].h).toBe(77.2);
     expect(out[12].l).toBe(77);
     expect(out[0]).toEqual({ t: 0, o: 77, h: 77.3, l: 76.8, c: 77.1 });
+  });
+});
+
+describe("partial close", () => {
+  const t: BtTrade = { id: "a", side: "buy", entry: 1.1, sl: 1.09, sl0: 1.09, tp: 1.13, risk: 100, openT: 10 };
+  it("splits off a closed piece and keeps the rest open", () => {
+    const [rest, closed] = splitTrade(t, 25, 1.12, 50, "b");
+    expect(rest).toEqual({ ...t, risk: 75, part: 0.75 });
+    expect(closed).toEqual({ ...t, id: "b", risk: 25, part: 0.25, exit: 1.12, closeT: 50, result: "manual" });
+    expect(pnlOf(closed)).toBeCloseTo(50);
+  });
+  it("takes shares of what is left", () => {
+    const [rest] = splitTrade(t, 50, 1.12, 50, "b");
+    const [rest2, closed2] = splitTrade(rest, 50, 1.12, 60, "c");
+    expect(rest2.part).toBe(0.25);
+    expect(closed2.part).toBe(0.25);
+    expect(rest2.risk + closed2.risk).toBe(50);
+  });
+  it("closes everything at 100%, and leaves closed or pending trades alone", () => {
+    expect(splitTrade(t, 100, 1.12, 50, "b")).toEqual([{ ...t, exit: 1.12, closeT: 50, result: "manual" }]);
+    expect(splitTrade({ ...t, pending: "limit" }, 50, 1.12, 50, "b").length).toBe(1);
+    expect(cleanTrades([{ ...t, part: 0.5 }])?.[0].part).toBe(0.5);
   });
 });

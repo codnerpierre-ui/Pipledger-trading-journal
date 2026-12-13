@@ -1,6 +1,7 @@
 // Manual bar-by-bar replay backtesting: instruments, candles and trade maths.
 
-export interface Candle { t: number; o: number; h: number; l: number; c: number }
+/** A price bar; `v` is its volume when the feed has one (Yahoo has none for forex). */
+export interface Candle { t: number; o: number; h: number; l: number; c: number; v?: number }
 
 export interface BtInstrument { id: string; label: string; yahoo: string; pip: number; digits: number; group: string; tv?: string }
 
@@ -135,7 +136,7 @@ export function intervalSeconds(interval: string): number {
  */
 export function parseYahooOhlc(json: unknown, step = 0): Candle[] {
   const r = (json as { chart?: { result?: unknown[] } } | null)?.chart?.result?.[0] as
-    | { timestamp?: number[]; indicators?: { quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[] }[] } }
+    | { timestamp?: number[]; indicators?: { quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[]; volume?: (number | null)[] }[] } }
     | undefined;
   const ts = r?.timestamp;
   const q = r?.indicators?.quote?.[0];
@@ -145,6 +146,8 @@ export function parseYahooOhlc(json: unknown, step = 0): Candle[] {
   const intraday = step > 0 && step < 86400;
   for (let i = 0; i < ts.length; i++) {
     const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], c = q.close?.[i];
+    const vol = q.volume?.[i];
+    const v = typeof vol === "number" && Number.isFinite(vol) && vol > 0 ? vol : 0;
     if (!ok(o) || !ok(h) || !ok(l) || !ok(c) || !Number.isFinite(ts[i])) continue;
     const t = intraday ? Math.floor(ts[i] / step) * step : ts[i];
     const last = out[out.length - 1];
@@ -155,10 +158,11 @@ export function parseYahooOhlc(json: unknown, step = 0): Candle[] {
       last.h = Math.max(last.h, h, c);
       last.l = Math.min(last.l, l, c);
       last.c = c;
+      if (v) last.v = (last.v ?? 0) + v;
       continue;
     }
     const open = intraday && last && t - last.t === step ? last.c : o;
-    out.push({ t, o: open, h: Math.max(h, o, c, open), l: Math.min(l, o, c, open), c });
+    out.push({ t, o: open, h: Math.max(h, o, c, open), l: Math.min(l, o, c, open), c, ...(v ? { v } : {}) });
   }
   return trimSpikes(out);
 }
@@ -192,6 +196,7 @@ export function aggregate(candles: Candle[], seconds: number): Candle[] {
       last.h = Math.max(last.h, k.h);
       last.l = Math.min(last.l, k.l);
       last.c = k.c;
+      if (k.v) last.v = (last.v ?? 0) + k.v;
     } else out.push({ ...k, t });
   }
   return out;
@@ -212,6 +217,8 @@ export interface BtTrade {
   exit?: number;
   result?: "tp" | "sl" | "be" | "manual";
   note?: string;
+  /** Share of the original position this record holds after partial closes (0–1; absent = all of it). */
+  part?: number;
   /** Set while the order waits for price to reach `entry` (placed at `openT`). */
   pending?: "limit" | "stop";
   /** Live chart practice positions: drawn without a stop when none is set, with their $ P&L and size. */
@@ -230,6 +237,22 @@ export function fillInBar(tr: Pick<BtTrade, "side" | "entry" | "pending">, k: Ca
   const buyLike = (tr.side === "buy") === (tr.pending === "limit"); // buy limit / sell stop fill on a dip
   if (buyLike) return k.l <= tr.entry ? Math.min(k.o, tr.entry) : null;
   return k.h >= tr.entry ? Math.max(k.o, tr.entry) : null;
+}
+
+/**
+ * Close `pct` percent of an open trade at `price`: the closed piece becomes its own record (with
+ * that share of the risk), the rest stays open. 100% (or what would leave a sliver) closes it all.
+ */
+export function splitTrade(t: BtTrade, pct: number, price: number, time: number, id: string): BtTrade[] {
+  if (t.exit != null || t.pending || !(pct > 0)) return [t];
+  const f = Math.min(1, pct / 100);
+  const whole = t.part ?? 1;
+  if (f >= 0.995 || whole * (1 - f) < 0.005) return [{ ...t, exit: price, closeT: time, result: "manual" }];
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  const share = (v: number) => Math.round(v * 10000) / 10000;
+  const closed: BtTrade = { ...t, id, risk: r2(t.risk * f), part: share(whole * f), exit: price, closeT: time, result: "manual" };
+  const rest: BtTrade = { ...t, risk: r2(t.risk - closed.risk), part: share(whole * (1 - f)) };
+  return [rest, closed];
 }
 
 /** Order type for a price: at the market, or a limit/stop waiting for price. */
@@ -350,6 +373,7 @@ export function cleanTrades(raw: unknown): BtTrade[] | null {
       t.result = (["tp", "sl", "be", "manual"] as const).find((x) => x === r.result) ?? "manual";
     }
     if (typeof r.note === "string") t.note = r.note.slice(0, 280);
+    if (num(r.part) && (r.part as number) > 0 && (r.part as number) < 1) t.part = r.part as number;
     if ((r.pending === "limit" || r.pending === "stop") && t.exit == null) t.pending = r.pending;
     out.push(t);
   }

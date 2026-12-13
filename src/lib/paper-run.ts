@@ -130,6 +130,31 @@ export async function closeAt(r: Row, price: number): Promise<boolean> {
   return true;
 }
 
+/**
+ * Close `pct` percent of an open position at `price`: the closed lots become their own closed
+ * row (its P&L added to the balance) and the rest stays open. Closes it all when what would be
+ * left, or the closed part, is under 0.01 lot.
+ */
+export async function closePart(r: Row, price: number, pct: number): Promise<boolean> {
+  const part = Math.round(((r.lots * pct) / 100) * 100) / 100;
+  const rest = Math.round((r.lots - part) * 100) / 100;
+  if (pct >= 100 || part < 0.01 || rest < 0.01) return closeAt(r, price);
+  const pnl = pnlUsd(r.symbol, r.side as PaperSide, part, r.entry!, price, await rateFor(r.symbol)) ?? 0;
+  // Only if nothing else changed the position meanwhile (same lots, still open).
+  const done = await db.paperPosition.updateMany({ where: { id: r.id, status: "open", lots: r.lots }, data: { lots: rest } });
+  if (!done.count) return false;
+  await db.$transaction([
+    db.paperPosition.create({
+      data: {
+        accountId: r.accountId, symbol: r.symbol, side: r.side, lots: part, type: r.type, price: r.price, entry: r.entry, sl: r.sl, tp: r.tp,
+        status: "closed", createdAt: r.createdAt, openedAt: r.openedAt, checkedAt: r.checkedAt, closedAt: new Date(), exit: price, pnl, reason: "manual",
+      },
+    }),
+    db.paperAccount.update({ where: { id: r.accountId }, data: { balance: { increment: pnl } } }),
+  ]);
+  return true;
+}
+
 /** Background job: check every waiting order and open position (at most once a minute). */
 export async function sweepPaper(): Promise<{ ran: boolean; checked: number; changed: number }> {
   const now = new Date();

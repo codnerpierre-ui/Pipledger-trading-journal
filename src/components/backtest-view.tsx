@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BT_BY_ID, BT_INSTRUMENTS, BT_TIMEFRAMES, CONTEXT_BARS, REPLAY_TFS, historyOldest, backtestStats, fillInBar, hitInBar, orderKind, pipsOf, pnlOf, rMultiple,
+  BT_BY_ID, BT_INSTRUMENTS, BT_TIMEFRAMES, CONTEXT_BARS, REPLAY_TFS, historyOldest, splitTrade, backtestStats, fillInBar, hitInBar, orderKind, pipsOf, pnlOf, rMultiple,
   type BtInstrument, type BtTimeframe, type BtTrade, type Candle, type Side,
 } from "@/lib/backtest";
 import { Card, Empty, Segmented } from "./dashboard/ui";
@@ -276,19 +276,21 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   const ctlRef = useRef<HTMLDivElement | null>(null);
   const [floatCtl, setFloatCtl] = useState(true);
   const [ctlPos, setCtlPos] = useState({ x: 0.4, y: 0.92 });
+  const [ctlHidden, setCtlHidden] = useState(false); // floating buttons tucked away into a small tab
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem("pl-bt-controls");
       if (!raw) return;
-      const v = JSON.parse(raw) as { float?: boolean; x?: number; y?: number };
+      const v = JSON.parse(raw) as { float?: boolean; x?: number; y?: number; hidden?: boolean };
       const id = setTimeout(() => {
         if (typeof v.float === "boolean") setFloatCtl(v.float);
+        if (typeof v.hidden === "boolean") setCtlHidden(v.hidden);
         if (typeof v.x === "number" && typeof v.y === "number") setCtlPos({ x: Math.min(1, Math.max(0, v.x)), y: Math.min(1, Math.max(0, v.y)) });
       }, 0);
       return () => clearTimeout(id);
     } catch {}
   }, []);
-  const saveCtl = (next: { float?: boolean; x?: number; y?: number }) => {
+  const saveCtl = (next: { float?: boolean; x?: number; y?: number; hidden?: boolean }) => {
     try {
       const cur = JSON.parse(window.localStorage.getItem("pl-bt-controls") ?? "{}");
       window.localStorage.setItem("pl-bt-controls", JSON.stringify({ ...cur, ...next }));
@@ -516,6 +518,10 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   };
   const cancelOrder = (id: string) => setState((s) => ({ ...s, trades: s.trades.filter((t) => !(t.id === id && t.pending)) }));
   const closeTrade = (id: string) => bar && setState((s) => ({ ...s, trades: s.trades.map((t) => (t.id === id && t.exit == null ? { ...t, exit: bar.c, closeT: bar.t, result: "manual" as const } : t)) }));
+  const partialClose = (id: string, pct: number) => bar && setState((s) => ({
+    ...s,
+    trades: s.trades.flatMap((t) => (t.id === id ? splitTrade(t, pct, bar.c, bar.t, `${bar.t.toString(36)}${Math.random().toString(36).slice(2, 7)}`) : [t])),
+  }));
   const breakEven = (id: string) => setState((s) => ({ ...s, trades: s.trades.map((t) => (t.id === id && t.exit == null ? { ...t, sl: t.entry } : t)) }));
   // Dragging a stop or target on the chart. It stays on the right side of the price so it can't fill instantly.
   const moveLevel = (id: string, which: "sl" | "tp", price: number) => {
@@ -538,6 +544,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
     editable: () => true,
     keepStop: true,
     breakEven,
+    partial: partialClose,
     close: (id: string) => (trades.find((t) => t.id === id)?.pending ? cancelOrder(id) : closeTrade(id)),
     setLevel: (id: string, which: "sl" | "tp", price: number | null) => {
       if (price != null) moveLevel(id, which, price);
@@ -572,6 +579,11 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
       <button type="button" className="pl-bt-ctl" onClick={() => step(10)} disabled={!bar || atEnd}>+10</button>
       <button type="button" className="pl-bt-ctl" onClick={() => step(Math.max(1, Math.round(DAY / spec.seconds)))} disabled={!bar || atEnd || tf === "D1"}>+1 {tr("day")}</button>
       <Segmented label={__t("Speed")} options={["1×", "2×", "4×", "8×"] as const} value={speed} onChange={setSpeed} />
+      {floatCtl && (
+        <button type="button" className="pl-bt-dock" onClick={() => { setCtlHidden(true); saveCtl({ hidden: true }); }} title={tr("Hide the replay buttons")} aria-label={tr("Hide the replay buttons")}>
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 8l5 5 5-5" /></svg>
+        </button>
+      )}
       <button type="button" className="pl-bt-dock" onClick={() => { const f = !floatCtl; setFloatCtl(f); saveCtl({ float: f }); }}
         title={floatCtl ? tr("Put the replay buttons under the chart") : tr("Float the replay buttons over the chart")} aria-label={floatCtl ? tr("Put the replay buttons under the chart") : tr("Float the replay buttons over the chart")}>
         {floatCtl
@@ -633,7 +645,14 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                     onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} riskAmount={riskAmount} accountSize={stats.balance}
                     tradeActions={tradeActions} pickBar={{ active: picking, onPick: (t) => { if (rewindTo(t)) setPicking(false); } }} quickTrade={{ buy: () => place("buy"), sell: () => place("sell"), disabled: !bar || !(slPips > 0), note: `${riskPct}% · SL ${slPips}${useTp && tpPips > 0 ? ` · TP ${tpPips}` : ""}` }} />
                 </ChartBoundary>
-                {floatCtl && controls}
+                {floatCtl && !ctlHidden && controls}
+                {floatCtl && ctlHidden && (
+                  <button type="button" className={`pl-bt-ctl-show ${playing ? "is-playing" : ""}`} onClick={() => { setCtlHidden(false); saveCtl({ hidden: false }); }}
+                    title={tr("Show the replay buttons")} aria-label={tr("Show the replay buttons")}>
+                    <span aria-hidden>{playing ? "❚❚" : "▶"}</span> {tr("Replay")}
+                    <svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12l5-5 5 5" /></svg>
+                  </button>
+                )}
               </div>
             )}
             {!floatCtl && controls}
@@ -698,13 +717,14 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                   return (
                     <div key={t.id} className="pl-bt-pos">
                       <div>
-                        <span className={`pl-bt-side is-${t.side}`}>{t.side === "buy" ? tr("Buy") : tr("Sell")}</span>
+                        <span className={`pl-bt-side is-${t.side}`}>{t.side === "buy" ? tr("Buy") : tr("Sell")}{t.part != null ? ` ${Math.round(t.part * 100)}%` : ""}</span>
                         <em>@ {t.entry.toFixed(inst.digits)}</em>
                         <b className={tone(r)}>{signed(r, 2)}R · {money(pnlOf(t, bar.c), true)}</b>
                       </div>
                       <div className="pl-bt-pos-actions">
                         <small><T>{"SL"}</T>{" "}{t.sl.toFixed(inst.digits)}{t.tp != null && <T>{` · TP ${t.tp.toFixed(inst.digits)}`}</T>}</small>
                         <button type="button" className="pl-btn" disabled={t.sl === t.entry || r <= 0} onClick={() => breakEven(t.id)}>{tr("Break-even")}</button>
+                        <button type="button" className="pl-btn" onClick={() => partialClose(t.id, 50)}>{tr("Close")} 50%</button>
                         <button type="button" className="pl-btn" onClick={() => closeTrade(t.id)}>{tr("Close")}</button>
                       </div>
                     </div>
@@ -748,7 +768,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                       return (
                         <tr key={t.id} className={t.exit == null ? (t.pending ? "is-pending" : "is-open") : ""}>
                           <td>{trades.length - i}</td>
-                          <td><span className={`pl-bt-side is-${t.side}`}>{t.side === "buy" ? tr("Buy") : tr("Sell")}</span></td>
+                          <td><span className={`pl-bt-side is-${t.side}`}>{t.side === "buy" ? tr("Buy") : tr("Sell")}{t.part != null ? ` ${Math.round(t.part * 100)}%` : ""}</span></td>
                           <td>{when(t.openT, tf)}</td>
                           <td>{t.entry.toFixed(inst.digits)}</td>
                           <td>{t.exit != null ? t.exit.toFixed(inst.digits) : <em>{t.pending ? tr(`${t.pending} order`) : tr("open")}</em>}</td>

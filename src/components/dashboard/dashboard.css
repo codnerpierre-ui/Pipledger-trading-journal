@@ -3027,3 +3027,29 @@ html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
 /* Replay form: older candles through the broker */
 .pl-bt-deep { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--pl-accent, #22d3ee); }
 .pl-bt-deep:hover { text-decoration: underline; }
+
+/* Trade bar on the chart: compact; "Close ▾" opens partial-close chips */
+.pl-tvc-tradebar { gap: 2px; padding: 3px; border-radius: 10px; }
+.pl-tvc-tradebar button { padding: 4px 7px; border-radius: 7px; font-size: 11px; }
+.pl-tvc-tradebar-side { padding: 3px 6px; border-radius: 6px; font-size: 10.5px; }
+.pl-tvc-tradebar button.is-close.is-open { filter: brightness(1.1); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5); }
+.pl-tvc-partial { position: absolute; right: 0; top: calc(100% + 4px); display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; border: 1px solid var(--pl-line-2); background: rgb(var(--pl-surface) / 0.97); box-shadow: 0 12px 28px -12px rgba(0, 0, 0, 0.8); }
+.pl-tvc-partial span { padding: 0 6px; font-size: 10.5px; font-weight: 700; color: var(--pl-muted); }
+.pl-tvc-partial button { font-family: var(--pl-mono, ui-monospace), monospace; }
+.pl-tvc-partial button.is-all { color: #fff; background: linear-gradient(135deg, #fb7185, #be123c); }
+/* Forecasting tools menu: sections */
+.pl-tvc-flyout-sec { display: grid; gap: 2px; }
+.pl-tvc-flyout-sec + .pl-tvc-flyout-sec { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--pl-line-2); }
+.pl-tvc-flyout-sec > b { padding: 4px 8px 6px; font: 700 10.5px var(--pl-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--pl-muted); }
+.pl-tvc-flyout-sec > button { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 6px; border: 0; border-radius: 7px; background: none; color: var(--pl-strong); font-weight: 500; font-size: 13.5px; font-family: inherit; text-align: left; cursor: pointer; }
+.pl-tvc-flyout-sec > button:hover { background: rgb(var(--pl-ink) / 0.07); }
+.pl-tvc-flyout-sec > button.is-on { color: #2962ff; background: rgba(41, 98, 255, 0.12); }
+/* Replay buttons tucked away: a small tab at the bottom left of the chart brings them back */
+.pl-bt-ctl-show { position: absolute; left: 10px; bottom: 34px; z-index: 9; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--pl-line-2); background: rgb(var(--pl-surface) / 0.92); color: var(--pl-strong); font-weight: 700; font-size: 12px; font-family: inherit; cursor: pointer; box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.8); backdrop-filter: blur(8px); }
+.pl-bt-ctl-show > span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #04130f; background: linear-gradient(135deg, #67e8f9, #22d3ee); font-size: 9px; }
+.pl-bt-ctl-show.is-playing > span { background: linear-gradient(135deg, #fbbf24, #f59e0b); }
+/* Phones: the tools sit above the chart; the chart keeps its own height instead of shrinking
+   to its minimum (flex: 1 in a column ignores the height it is given). */
+@media (max-width: 640px) {
+  .pl-rc:not(.is-fill) > .pl-rc-chart { flex: none; }
+}

@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { getUser } from "@/lib/auth";
 import { chartInstrument } from "@/lib/live-chart";
 import { MAX_ACCOUNTS, MAX_OPEN, START_BALANCES, cleanLots, levelsOk, summary, tradable, triggerOk, type PaperSide, type PaperType } from "@/lib/paper";
-import { accountsOf, closeAt, lastPrice, rateFor, syncRows, toPos } from "@/lib/paper-run";
+import { accountsOf, closeAt, closePart, lastPrice, rateFor, syncRows, toPos } from "@/lib/paper-run";
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null);
@@ -56,6 +56,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * Actions: { action: "order" | "close" | "cancel" | "modify" | "account" | "reset" | "rename" | "delete", … }
+ * ("close" takes an optional pct to close part of a position.)
  */
 export async function POST(req: Request) {
   await connection();
@@ -108,10 +109,15 @@ export async function POST(req: Request) {
       const r = await mine(b.id);
       if (!r || r.status !== "open") return fail(404, "Position not found.");
       // Stops and targets hit in the meantime count first.
+      // Part of it ({ pct: 25 | 50 | 75 … }) or all of it.
+      const pct = num(b.pct);
+      if (pct != null && pct > 100) return fail(400, "Pick how much of the position to close.");
       if ((await syncRows([r])) === 0) {
         const now = await lastPrice(r.symbol);
         if (!now) return fail(502, "Prices are unavailable right now. Try again in a minute.");
-        await closeAt(r, now.price);
+        if (pct != null && pct < 100) {
+          if (!(await closePart(r, now.price, pct))) return fail(409, "The position changed. Try again.");
+        } else await closeAt(r, now.price);
       }
       break;
     }
