@@ -113,6 +113,7 @@ model User {
   notices     Notice[]
   entries     JournalEntry[]
   paper       PaperAccount[]
+  brokers     BrokerConnection[]
 }
 
 // A signed-in browser. The id is a SHA-256 hash of the cookie token.
@@ -332,4 +333,23 @@ model PaperPosition {
 
   @@index([accountId, status])
   @@index([status])
+}
+
+// A broker linked for chart prices (cTrader Open API). Tokens are sealed (lib/secret-box).
+model BrokerConnection {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider     String // "ctrader"
+  accessToken  String // sealed
+  refreshToken String // sealed
+  expiresAt    DateTime
+  accounts     Json     @default("[]") // [{ id, live, login, broker }]
+  accountId    String? // the account whose prices the chart uses
+  symbols      Json     @default("{}") // PipLedger market id -> broker symbol id, for that account
+  useForChart  Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, provider])
 }

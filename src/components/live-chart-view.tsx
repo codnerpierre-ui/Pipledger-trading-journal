@@ -6,6 +6,7 @@ import type { Drawing } from "@/lib/drawings";
 import { LIVE_TF, LIVE_TFS, chartInstrument, historyFrom, mergeTick, pickTimeframe, toChartTrade, type JournalTradeLite } from "@/lib/live-chart";
 import { lotsForRisk, pnlUsd } from "@/lib/paper";
 import { PaperTradePanel, usePaper, type PaperPrefill } from "./paper-trade";
+import { BrokerDialog, useBroker } from "./broker-connect";
 import { Segmented } from "./dashboard/ui";
 import { ReplayChart, when } from "./replay-chart";
 import { ReplayChartTV } from "./replay-chart-tv";
@@ -52,6 +53,27 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const [tradeOpen, setTradeOpen] = useState(false);
   const [prefill, setPrefill] = useState<PaperPrefill | null>(null);
   const paper = usePaper(symbol, tradeOpen);
+  // Prices from the trader's own broker (cTrader) when linked, otherwise the public feed.
+  const broker = useBroker();
+  const useBrokerFeed = !!broker?.connected && broker.useForChart;
+  const [feed, setFeed] = useState<string | null>(null); // the broker's name while its prices show
+  const [brokerOpen, setBrokerOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    const r = new URLSearchParams(window.location.search).get("broker");
+    if (!r) return;
+    const text: Record<string, string> = {
+      connected: "cTrader is connected: the chart now uses your broker's prices.",
+      cancelled: "cTrader wasn't connected.",
+      expired: "The cTrader sign-in expired. Try again.",
+      failed: "cTrader couldn't be connected. Try again in a minute.",
+      "no-accounts": "No trading account was found on that cTrader ID.",
+      "not-configured": "cTrader is being set up for PipLedger. It will be available soon.",
+    };
+    // Connected: the dialog opens on its new state; anything else is a short notice.
+    const id = setTimeout(() => (r === "connected" ? setBrokerOpen(true) : setNotice(text[r] ?? null)), 0);
+    return () => clearTimeout(id);
+  }, []);
   // Stop / target being dragged on the chart: shown at once, saved when the drag settles.
   const [levelEdits, setLevelEdits] = useState<Record<string, { sl?: number; tp?: number }>>({});
   const levelTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -80,10 +102,21 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
     const from = reach != null ? historyFrom(tf, Math.floor(Date.now() / 1000), reach) : null;
     const load = async () => {
       try {
-        const r = await fetch(`/api/chart/candles?symbol=${symbol}&tf=${tf}${from ? `&from=${from}` : ""}`);
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.error ?? "Prices are unavailable right now. Try again in a minute.");
+        const q = `symbol=${symbol}&tf=${tf}${from ? `&from=${from}` : ""}`;
+        let j: { candles?: Candle[]; error?: string; source?: string; fallback?: boolean } = {};
+        if (useBrokerFeed) {
+          const b = await fetch(`/api/broker/candles?${q}`, { cache: "no-store" });
+          j = await b.json().catch(() => ({ fallback: true }));
+          if (!b.ok) j = { fallback: true };
+        }
+        if (!useBrokerFeed || j.fallback || !j.candles?.length) {
+          const r = await fetch(`/api/chart/candles?${q}`);
+          j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error ?? "Prices are unavailable right now. Try again in a minute.");
+          j.source = undefined;
+        }
         if (!alive) return;
+        setFeed(j.source ?? null);
         if (Array.isArray(j.candles) && j.candles.length) setCandles(j.candles);
         setErr(null);
         setUpdated(Date.now());
@@ -95,7 +128,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
     };
     load();
     return () => { alive = false; clearTimeout(timer); };
-  }, [symbol, tf, reach, spec.refreshMs]);
+  }, [symbol, tf, reach, spec.refreshMs, useBrokerFeed]);
 
   // Between full refreshes, the latest 1-minute candle moves the last bar (every 5 seconds).
   useEffect(() => {
@@ -105,15 +138,15 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
     const id = setInterval(async () => {
       if (document.hidden) return;
       try {
-        const r = await fetch(`/api/chart/candles?symbol=${symbol}&tf=M1&recent=1`);
+        const r = await fetch(feed ? `/api/broker/candles?symbol=${symbol}&tf=M1&recent=1` : `/api/chart/candles?symbol=${symbol}&tf=M1&recent=1`, feed ? { cache: "no-store" } : undefined);
         if (!r.ok) return;
         const j = await r.json();
         const m = Array.isArray(j.candles) ? (j.candles as Candle[]) : [];
         if (alive && m.length) setCandles((cs) => mergeTick(cs, m[m.length - 1], step));
       } catch { /* the next full refresh catches up */ }
-    }, 5000);
+    }, feed ? 8000 : 5000);
     return () => { alive = false; clearInterval(id); };
-  }, [symbol, tf, mode]);
+  }, [symbol, tf, mode, feed]);
 
   // Economic events for the pair's currencies, marked on the chart and listed under it.
   const sides = pairSides(symbol);
@@ -305,6 +338,9 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
           : <><i aria-hidden /> <T>{"Live"}</T>{updated ? ` · ${new Date(updated).toLocaleTimeString("en-GB", { timeZone: tz })}` : ""}</>}
       </span>
       {save === "error" && <span className="pl-live-status is-error"><T>{"Drawings not saved"}</T></span>}
+      <button type="button" className={`pl-live-feed ${feed ? "is-broker" : ""}`} onClick={() => setBrokerOpen(true)} title={tr("Price feed")}>
+        <span aria-hidden>{feed ? "⛓" : "◎"}</span> {feed ?? tr("Yahoo Finance")}
+      </button>
       </>}
       {mode === "pl" && (
         <button type="button" className={`pl-live-trade ${tradeOpen ? "is-on" : ""}`} aria-pressed={tradeOpen} onClick={() => setTradeOpen((v) => !v)}>
@@ -402,6 +438,13 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
         </section>
       )}
 
+      {brokerOpen && <BrokerDialog onClose={() => setBrokerOpen(false)} />}
+      {notice && (
+        <div className="pl-live-notice" role="status">
+          <span><T>{notice}</T></span>
+          <button type="button" onClick={() => setNotice(null)} aria-label={tr("Close")}>✕</button>
+        </div>
+      )}
       {tradeOpen && mode === "pl" && (
         <PaperTradePanel paper={paper} inst={inst} price={last?.c ?? null} marketOpen={!!last && !stale} prefill={prefill}
           onClose={() => setTradeOpen(false)} onShow={(s) => changeMarket(chartInstrument(s)?.id ?? symbol)} />
