@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
     }
   } catch (e) {
     console.error("backtest candles", inst.id, tf, e);
-    return Response.json({ error: "Prices are unavailable right now. Try again in a minute." }, { status: 502 });
+    return Response.json({ error: "Prices are unavailable right now. Try again in a minute.", detail: String((e as Error)?.message ?? e).slice(0, 200) }, { status: 502 });
   }
   const recent = to > now - 2 * DAY;
   return Response.json(
