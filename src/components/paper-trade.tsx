@@ -8,6 +8,7 @@ import type { BtInstrument } from "@/lib/backtest";
 import { START_BALANCES, lotsForRisk, pnlUsd, tradable, type PaperPos, type PaperSide, type PaperType } from "@/lib/paper";
 import { T, useT, useTimeZone } from "./prefs";
 import { Portal } from "./portal";
+import { BrokerDialog } from "./broker-connect";
 
 export interface PaperAccountLite { id: string; name: string; startBalance: number; balance: number }
 export interface PaperState {
@@ -421,7 +422,7 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, prefill, onClo
 
         {dialog === "new" && <NewAccount onClose={() => setDialog(null)} onCreate={async (name, balance) => { const e = await act({ action: "account", name, balance }); if (e) flash(false, tr(e)); else setDialog(null); }} busy={busy} />}
         {dialog === "rename" && acc && <Rename name={acc.name} onClose={() => setDialog(null)} onSave={async (name) => { const e = await act({ action: "rename", name }); if (e) flash(false, tr(e)); else setDialog(null); }} busy={busy} />}
-        {dialog === "broker" && <Brokers onClose={() => setDialog(null)} />}
+        {dialog === "broker" && <BrokerDialog onClose={() => setDialog(null)} />}
       </aside>
     </div>
     </Portal>
@@ -457,34 +458,6 @@ function Rename({ name, onClose, onSave, busy }: { name: string; onClose: () => 
       <div className="pl-pt-dlg-act">
         <button type="button" className="pl-btn" onClick={onClose}><T>{"Cancel"}</T></button>
         <button type="button" className="pl-btn pl-btn-primary" disabled={busy || !v.trim()} onClick={() => onSave(v)}><T>{"Save"}</T></button>
-      </div>
-    </div>
-  );
-}
-
-const BROKERS: { name: string; note: string }[] = [
-  { name: "MetaTrader 5", note: "Most forex brokers (Fusion Markets, IC Markets, Pepperstone…)" },
-  { name: "MetaTrader 4", note: "Older MT4 accounts" },
-  { name: "cTrader", note: "cTrader brokers" },
-];
-function Brokers({ onClose }: { onClose: () => void }) {
-  const tr = useT();
-  return (
-    <div className="pl-pt-dlg" role="dialog" aria-label={tr("Connect a broker")}>
-      <h3><T>{"Connect a broker"}</T></h3>
-      <p className="pl-pt-hint"><T>{"Trading a real broker account from the PipLedger chart is coming. Until then, practice on a demo account and import your broker's trades into the journal."}</T></p>
-      <div className="pl-pt-brokers">
-        {BROKERS.map((b) => (
-          <div key={b.name} className="pl-pt-broker">
-            <span className="pl-pt-logo is-broker" aria-hidden>{b.name === "cTrader" ? "cT" : b.name.endsWith("5") ? "M5" : "M4"}</span>
-            <span><b>{b.name}</b><small><T>{b.note}</T></small></span>
-            <em><T>{"Coming soon"}</T></em>
-          </div>
-        ))}
-      </div>
-      <div className="pl-pt-dlg-act">
-        <a className="pl-btn" href="/trades/import"><T>{"Import trades"}</T></a>
-        <button type="button" className="pl-btn pl-btn-primary" onClick={onClose}><T>{"OK"}</T></button>
       </div>
     </div>
   );
