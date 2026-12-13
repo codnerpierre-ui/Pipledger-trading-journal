@@ -3045,11 +3045,42 @@ html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
 .pl-tvc-flyout-sec > button:hover { background: rgb(var(--pl-ink) / 0.07); }
 .pl-tvc-flyout-sec > button.is-on { color: #2962ff; background: rgba(41, 98, 255, 0.12); }
 /* Replay buttons tucked away: a small tab at the bottom left of the chart brings them back */
-.pl-bt-ctl-show { position: absolute; left: 10px; bottom: 34px; z-index: 9; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--pl-line-2); background: rgb(var(--pl-surface) / 0.92); color: var(--pl-strong); font-weight: 700; font-size: 12px; font-family: inherit; cursor: pointer; box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.8); backdrop-filter: blur(8px); }
+.pl-bt-ctl-show { position: absolute; left: 56px; bottom: 34px; z-index: 9; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--pl-line-2); background: rgb(var(--pl-surface) / 0.92); color: var(--pl-strong); font-weight: 700; font-size: 12px; font-family: inherit; cursor: pointer; box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.8); backdrop-filter: blur(8px); }
 .pl-bt-ctl-show > span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #04130f; background: linear-gradient(135deg, #67e8f9, #22d3ee); font-size: 9px; }
 .pl-bt-ctl-show.is-playing > span { background: linear-gradient(135deg, #fbbf24, #f59e0b); }
 /* Phones: the tools sit above the chart; the chart keeps its own height instead of shrinking
    to its minimum (flex: 1 in a column ignores the height it is given). */
 @media (max-width: 640px) {
   .pl-rc:not(.is-fill) > .pl-rc-chart { flex: none; }
+}
+
+/* Floating replay buttons: compact, inside the price area (never over the drawing tools) */
+.pl-bt-controls.is-floating { gap: 4px; padding: 4px 6px 4px 2px; border-radius: 12px; max-width: calc(100% - 12px); }
+.pl-bt-controls.is-floating .pl-bt-ctl { height: 32px; padding: 0 9px; border-radius: 9px; font-size: 12px; }
+.pl-bt-controls.is-floating .pl-bt-play { width: 34px; height: 34px; font-size: 13px; }
+.pl-bt-controls.is-floating .pl-bt-dock { width: 30px; height: 30px; }
+.pl-bt-controls.is-floating .pl-bt-grip { padding: 0 2px; }
+.pl-bt-speed { min-width: 38px; font-family: var(--pl-mono, ui-monospace), monospace; }
+@media (max-width: 560px) {
+  .pl-bt-controls.is-floating .pl-bt-ctl { height: 30px; padding: 0 7px; font-size: 11.5px; }
+  .pl-bt-controls.is-floating .pl-bt-play { width: 32px; height: 32px; }
+}
+/* Sell / Buy bar on the chart: a hide arrow, and the tucked-away chip */
+.pl-tvc-quick .is-hide { display: grid; place-items: center; padding: 0 6px; color: var(--pl-muted); align-self: stretch; }
+.pl-tvc-quick .is-hide:hover { color: var(--pl-strong); background: rgb(var(--pl-ink) / 0.08); }
+.pl-tvc-quick.is-min .is-show { display: inline-flex; align-items: center; gap: 3px; padding: 4px 6px; color: var(--pl-muted); }
+.pl-tvc-quick.is-min .is-show i { width: 9px; height: 9px; border-radius: 3px; }
+.pl-tvc-quick.is-min .is-show i.is-s { background: #e11d48; }
+.pl-tvc-quick.is-min .is-show i.is-b { background: #16a34a; }
+/* Full screen: the close button at the far right; the drawing tools scroll when the screen is short */
+.pl-bt-fs-bar .pl-bt-fs-close { margin-left: auto; }
+@media (min-width: 641px) {
+  .pl-rc.pl-tvc.is-fill > .pl-rc-tools { min-height: 0; max-height: 100%; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; flex-wrap: nowrap; }
+  .pl-rc.pl-tvc.is-fill > .pl-rc-tools::-webkit-scrollbar { display: none; }
+}
+/* Tool group menus open on the page, above everything (full screen included) */
+.pl-tvc-fly-back { position: fixed; inset: 0; z-index: 1185; }
+.pl-tvc-flyout.is-fixed { position: fixed; z-index: 1190; overflow-y: auto; }
+@media (max-height: 560px) {
+  .pl-tvc-tools > button, .pl-tvc-group > button { height: 32px; }
 }

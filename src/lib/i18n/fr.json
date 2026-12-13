@@ -2192,5 +2192,8 @@
  "Show the replay buttons": "Afficher les boutons du replay",
  "Replay": "Replay",
  "Pick how much of the position to close.": "Choisissez la part de la position à fermer.",
- "The position changed. Try again.": "La position a changé. Réessayez."
+ "The position changed. Try again.": "La position a changé. Réessayez.",
+ "d": "j",
+ "Show the Buy / Sell buttons": "Afficher les boutons Acheter / Vendre",
+ "Hide the Buy / Sell buttons": "Masquer les boutons Acheter / Vendre"
 }

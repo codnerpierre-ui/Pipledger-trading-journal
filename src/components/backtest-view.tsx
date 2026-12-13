@@ -280,7 +280,11 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem("pl-bt-controls");
-      if (!raw) return;
+      // On a phone the buttons start a little higher, clear of the zoom buttons at the bottom.
+      if (!raw) {
+        if (window.innerWidth < 640) { const id = setTimeout(() => setCtlPos({ x: 0.4, y: 0.78 }), 0); return () => clearTimeout(id); }
+        return;
+      }
       const v = JSON.parse(raw) as { float?: boolean; x?: number; y?: number; hidden?: boolean };
       const id = setTimeout(() => {
         if (typeof v.float === "boolean") setFloatCtl(v.float);
@@ -298,7 +302,8 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   };
   const ctlDrag = useRef<{ dx: number; dy: number } | null>(null);
   const placeCtl = (clientX: number, clientY: number) => {
-    const card = cardRef.current?.getBoundingClientRect();
+    const host = (ctlRef.current?.offsetParent as HTMLElement | null) ?? cardRef.current;
+    const card = host?.getBoundingClientRect();
     const box = ctlRef.current?.getBoundingClientRect();
     const d = ctlDrag.current;
     if (!card || !box || !d) return null;
@@ -427,7 +432,18 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); };
     window.addEventListener("keydown", onKey);
-    return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
+    // The device's own full screen too (hides the browser bars on phones and tablets), where allowed.
+    const root = document.documentElement;
+    if (!document.fullscreenElement && root.requestFullscreen) root.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+    // Leaving the device's full screen (back gesture, Esc) leaves the chart's too.
+    const onFs = () => { if (!document.fullscreenElement) setFull(false); };
+    document.addEventListener("fullscreenchange", onFs);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("fullscreenchange", onFs);
+      if (document.fullscreenElement === root) document.exitFullscreen?.().catch(() => {});
+    };
   }, [full]);
 
   // Keyboard: space plays/pauses, → reveals the next bar.
@@ -575,10 +591,12 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
         aria-pressed={picking} title={tr("Go back in time: pick a candle or a date")} aria-label={tr("Go back in time: pick a candle or a date")}>⟲</button>
       <button type="button" className="pl-bt-ctl" onClick={() => stepBack(1)} disabled={!bar || ci <= 0} title={tr("One bar back")} aria-label={tr("One bar back")}>−1</button>
       <button type="button" className={`pl-bt-play ${playing ? "is-on" : ""}`} onClick={() => setPlaying((p) => !p)} disabled={!bar || atEnd} aria-label={playing ? tr("Pause") : tr("Play")}>{playing ? "❚❚" : "▶"}</button>
-      <button type="button" className="pl-bt-ctl" onClick={() => step(1)} disabled={!bar || atEnd}>+1 {tr("bar")}</button>
+      <button type="button" className="pl-bt-ctl" onClick={() => step(1)} disabled={!bar || atEnd} title={`+1 ${tr("bar")}`} aria-label={`+1 ${tr("bar")}`}>{floatCtl ? "+1" : `+1 ${tr("bar")}`}</button>
       <button type="button" className="pl-bt-ctl" onClick={() => step(10)} disabled={!bar || atEnd}>+10</button>
-      <button type="button" className="pl-bt-ctl" onClick={() => step(Math.max(1, Math.round(DAY / spec.seconds)))} disabled={!bar || atEnd || tf === "D1"}>+1 {tr("day")}</button>
-      <Segmented label={__t("Speed")} options={["1×", "2×", "4×", "8×"] as const} value={speed} onChange={setSpeed} />
+      <button type="button" className="pl-bt-ctl" onClick={() => step(Math.max(1, Math.round(DAY / spec.seconds)))} disabled={!bar || atEnd || tf === "D1"} title={`+1 ${tr("day")}`} aria-label={`+1 ${tr("day")}`}>{floatCtl ? `+1${tr("d")}` : `+1 ${tr("day")}`}</button>
+      {floatCtl
+        ? <button type="button" className="pl-bt-ctl pl-bt-speed" onClick={() => setSpeed((s) => (s === "1×" ? "2×" : s === "2×" ? "4×" : s === "4×" ? "8×" : "1×"))} title={tr("Speed")} aria-label={`${tr("Speed")} ${speed}`}>{speed}</button>
+        : <Segmented label={__t("Speed")} options={["1×", "2×", "4×", "8×"] as const} value={speed} onChange={setSpeed} />}
       {floatCtl && (
         <button type="button" className="pl-bt-dock" onClick={() => { setCtlHidden(true); saveCtl({ hidden: true }); }} title={tr("Hide the replay buttons")} aria-label={tr("Hide the replay buttons")}>
           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 8l5 5 5-5" /></svg>
@@ -591,6 +609,14 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
           : <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden><rect x="3" y="3" width="14" height="14" rx="2" /><rect x="6" y="9" width="8" height="4" rx="1" /></svg>}
       </button>
     </div>
+  );
+
+  const showCtl = (
+    <button type="button" className={`pl-bt-ctl-show ${playing ? "is-playing" : ""}`} onClick={() => { setCtlHidden(false); saveCtl({ hidden: false }); }}
+      title={tr("Show the replay buttons")} aria-label={tr("Show the replay buttons")}>
+      <span aria-hidden>{playing ? "❚❚" : "▶"}</span> {tr("Replay")}
+      <svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12l5-5 5 5" /></svg>
+    </button>
   );
 
   return (
@@ -616,10 +642,6 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
               <div className="pl-bt-fs-bar">
                 <b>{inst.id} · {tf}</b>
                 <span className={tone(floating)}>{tr("Equity")} {money(stats.balance + floating)}</span>
-                <div className="pl-bt-fs-trade">
-                  <button type="button" className="pl-bt-sell" onClick={() => place("sell")} disabled={!(slPips > 0) && !drawnPosition("sell")}><span>{tr("Sell")}</span><b>{bar.c.toFixed(inst.digits)}</b></button>
-                  <button type="button" className="pl-bt-buy" onClick={() => place("buy")} disabled={!(slPips > 0) && !drawnPosition("buy")}><span>{tr("Buy")}</span><b>{bar.c.toFixed(inst.digits)}</b></button>
-                </div>
                 <button type="button" className="pl-btn pl-bt-fs-close" onClick={() => setFull(false)} aria-label={tr("Exit full screen")}>✕</button>
               </div>
             )}
@@ -643,16 +665,9 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                 }>
                   <ReplayChartTV candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel}
                     onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} riskAmount={riskAmount} accountSize={stats.balance}
-                    tradeActions={tradeActions} pickBar={{ active: picking, onPick: (t) => { if (rewindTo(t)) setPicking(false); } }} quickTrade={{ buy: () => place("buy"), sell: () => place("sell"), disabled: !bar || !(slPips > 0), note: `${riskPct}% · SL ${slPips}${useTp && tpPips > 0 ? ` · TP ${tpPips}` : ""}` }} />
+                    overlay={floatCtl ? (ctlHidden ? showCtl : controls) : undefined}
+                    tradeActions={tradeActions} pickBar={{ active: picking, onPick: (t) => { if (rewindTo(t)) setPicking(false); } }} quickTrade={{ buy: () => place("buy"), sell: () => place("sell"), disabled: !bar || (!(slPips > 0) && !drawnPosition("buy") && !drawnPosition("sell")), note: `${riskPct}% · SL ${slPips}${useTp && tpPips > 0 ? ` · TP ${tpPips}` : ""}` }} />
                 </ChartBoundary>
-                {floatCtl && !ctlHidden && controls}
-                {floatCtl && ctlHidden && (
-                  <button type="button" className={`pl-bt-ctl-show ${playing ? "is-playing" : ""}`} onClick={() => { setCtlHidden(false); saveCtl({ hidden: false }); }}
-                    title={tr("Show the replay buttons")} aria-label={tr("Show the replay buttons")}>
-                    <span aria-hidden>{playing ? "❚❚" : "▶"}</span> {tr("Replay")}
-                    <svg viewBox="0 0 20 20" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12l5-5 5 5" /></svg>
-                  </button>
-                )}
               </div>
             )}
             {!floatCtl && controls}

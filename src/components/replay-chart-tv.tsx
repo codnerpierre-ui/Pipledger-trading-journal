@@ -20,6 +20,7 @@ import { useSize } from "./dashboard/ui";
 import { useT, useTheme } from "./prefs";
 import { DEFAULT_LOOK, cleanLook, cleanTemplates, isLight, lineStyleOf, pushHistory, redoHistory, saveTemplate, undoHistory, type History, type Look, type LookTemplate } from "@/lib/chart-look";
 import { ChartMenu, ChartSettings } from "./chart-settings";
+import { Portal } from "./portal";
 import { STUDIES_KEY, STUDY_COLORS, STYLES, ic, newId, when, type HandleId, type Level, type PlannedOrder, type Tool } from "./replay-chart";
 import type { ChartEvent } from "@/lib/pair-macro";
 
@@ -160,7 +161,7 @@ function NumField({ value, onCommit, step, min, label }: { value: number | null;
 
 const POS_KEY = "pl-pos-style";
 
-export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions, quickTrade, pickBar }: {
+export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions, quickTrade, pickBar, overlay }: {
   candles: Candle[];
   ci: number;
   trades: BtTrade[];
@@ -198,6 +199,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   quickTrade?: { buy: () => void; sell: () => void; note?: string; disabled?: boolean };
   /** Replay rewind: while active, tapping a candle picks it (its time is passed back). */
   pickBar?: { active: boolean; onPick: (t: number) => void };
+  /** Floating controls drawn over the price area (not over the toolbar), e.g. the replay buttons. */
+  overlay?: ReactNode;
 }) {
   const tr = useT();
   const mode = useTheme();
@@ -246,6 +249,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [flyout, setFlyout] = useState<string | null>(null);
+  // Where a tool group's menu opens (on the page, so a scrolling toolbar can't cut it off).
+  const [flyAt, setFlyAt] = useState<{ left: number; top: number; maxH: number }>({ left: 8, top: 8, maxH: 400 });
   const [groupTool, setGroupTool] = useState<Record<string, Tool>>({});
   const [magnet, setMagnet] = useState(false);
   const [stay, setStay] = useState(false);
@@ -293,7 +298,19 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   };
   const [menuOpen, setMenuOpen] = useState(false);
   const [tradeSel, setTradeSel] = useState<string | null>(null);
-  const [closeMenu, setCloseMenu] = useState(false); // the selected trade's "close how much" chips
+  const [closeMenu, setCloseMenu] = useState(false);
+  // The one-tap Sell / Buy bar can be tucked into a small chip (kept on this device).
+  const [quickHidden, setQuickHidden] = useState(false);
+  useEffect(() => {
+    let v = false;
+    try { v = window.localStorage.getItem("pl-quick-hidden") === "1"; } catch {}
+    const id = setTimeout(() => setQuickHidden(v), 0);
+    return () => clearTimeout(id);
+  }, []);
+  const toggleQuick = () => setQuickHidden((q) => {
+    try { window.localStorage.setItem("pl-quick-hidden", q ? "0" : "1"); } catch {}
+    return !q;
+  }); // the selected trade's "close how much" chips
   useEffect(() => { const id = setTimeout(() => setCloseMenu(false), 0); return () => clearTimeout(id); }, [tradeSel]);
   const [pickX, setPickX] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -1709,14 +1726,27 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             <div key={g.id} className="pl-tvc-group">
               <button type="button" className={`${active ? "is-on" : ""} ${multi ? "has-more" : ""}`} aria-pressed={active} aria-haspopup={multi ? "menu" : undefined} aria-expanded={multi ? flyout === g.id : undefined}
                 title={tr(multi ? g.label : TOOL_LABEL[shown])} aria-label={tr(multi ? g.label : TOOL_LABEL[shown])}
-                onClick={() => {
-                  if (multi) { setFlyout((f) => (f === g.id ? null : g.id)); return; }
+                onClick={(e) => {
+                  if (multi) {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const W = window.innerWidth;
+                    const H = window.innerHeight;
+                    // Beside the button when the tools are a column; under it when they are a row (phones).
+                    const side = r.right + 230 < W && W > 640;
+                    const left = side ? r.right + 8 : Math.max(8, Math.min(r.left, W - 258));
+                    const top = side ? Math.max(8, Math.min(r.top - 4, H - 360)) : r.bottom + 6;
+                    setFlyAt({ left, top, maxH: Math.max(180, H - top - 8) });
+                    setFlyout((f) => (f === g.id ? null : g.id));
+                    return;
+                  }
                   setTool(shown); setDraft(null); setSelected(null); setFlyout(null);
                 }}>
                 {TV_ICONS[shown]}
               </button>
               {flyout === g.id && (
-                <div className="pl-tvc-flyout" role="menu" aria-label={tr(g.label)}>
+                <Portal>
+                <div className="pl-tvc-fly-back" onClick={() => setFlyout(null)} aria-hidden />
+                <div className="pl-tvc-flyout is-fixed" role="menu" aria-label={tr(g.label)} style={{ left: flyAt.left, top: flyAt.top, maxHeight: flyAt.maxH }}>
                   {(g.sections ?? [{ label: g.label, tools: g.tools }]).map((sec) => (
                     <div key={sec.label} className="pl-tvc-flyout-sec" role="group" aria-label={tr(sec.label)}>
                       <b>{tr(sec.label)}</b>
@@ -1729,6 +1759,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
                     </div>
                   ))}
                 </div>
+                </Portal>
               )}
             </div>
           );
@@ -1775,11 +1806,23 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
           </>}
           {flatFeed && <span className="pl-rc-flat">{tr("Line: this feed has one price per bar")}</span>}
           {quickTrade && (
-            <><i className="pl-tvc-quick-br" aria-hidden /><span className="pl-tvc-quick">
-              <button type="button" className="is-sell" disabled={quickTrade.disabled} onClick={quickTrade.sell}><small>{tr("Sell")}</small>{fmt(live.c)}</button>
-              {quickTrade.note && <em>{quickTrade.note}</em>}
-              <button type="button" className="is-buy" disabled={quickTrade.disabled} onClick={quickTrade.buy}><small>{tr("Buy")}</small>{fmt(live.c)}</button>
-            </span></>
+            <><i className="pl-tvc-quick-br" aria-hidden />{quickHidden ? (
+              <span className="pl-tvc-quick is-min">
+                <button type="button" className="is-show" onClick={toggleQuick} title={tr("Show the Buy / Sell buttons")} aria-label={tr("Show the Buy / Sell buttons")}>
+                  <i className="is-s" aria-hidden /><i className="is-b" aria-hidden />
+                  <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4.5 2.5L8 6l-3.5 3.5" /></svg>
+                </button>
+              </span>
+            ) : (
+              <span className="pl-tvc-quick">
+                <button type="button" className="is-sell" disabled={quickTrade.disabled} onClick={quickTrade.sell}><small>{tr("Sell")}</small>{fmt(live.c)}</button>
+                {quickTrade.note && <em>{quickTrade.note}</em>}
+                <button type="button" className="is-buy" disabled={quickTrade.disabled} onClick={quickTrade.buy}><small>{tr("Buy")}</small>{fmt(live.c)}</button>
+                <button type="button" className="is-hide" onClick={toggleQuick} title={tr("Hide the Buy / Sell buttons")} aria-label={tr("Hide the Buy / Sell buttons")}>
+                  <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7.5 2.5L4 6l3.5 3.5" /></svg>
+                </button>
+              </span>
+            )}</>
           )}
           {look.slStudies && overlayLegend.map((o) => <span key={o.label} className="pl-rc-study-leg" style={{ color: o.color }}>{o.label} <i>{o.value == null ? "—" : fmt(o.value)}</i></span>)}
         </div>
@@ -2160,6 +2203,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             </button>
           )}
         </div>
+        {overlay}
       </div>
     </div>
   );
