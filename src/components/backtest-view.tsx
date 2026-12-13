@@ -462,6 +462,17 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
     }));
   };
   const removeTrade = (id: string) => setState((s) => ({ ...s, trades: s.trades.filter((t) => t.id !== id) }));
+  // Tap a trade on the chart: close it (or cancel the order), add or remove its target, move the stop to break-even.
+  const tradeActions = {
+    editable: () => true,
+    keepStop: true,
+    breakEven,
+    close: (id: string) => (trades.find((t) => t.id === id)?.pending ? cancelOrder(id) : closeTrade(id)),
+    setLevel: (id: string, which: "sl" | "tp", price: number | null) => {
+      if (price != null) moveLevel(id, which, price);
+      else if (which === "tp") setState((s) => ({ ...s, trades: s.trades.map((t) => (t.id === id && t.exit == null ? { ...t, tp: null } : t)) }));
+    },
+  };
 
   const progress = candles.length && bar ? Math.max(0, bar.t - startT) : 0;
 
@@ -533,7 +544,8 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                     onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} />
                 }>
                   <ReplayChartTV candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel}
-                    onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} riskAmount={riskAmount} accountSize={stats.balance} />
+                    onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} riskAmount={riskAmount} accountSize={stats.balance}
+                    tradeActions={tradeActions} quickTrade={{ buy: () => place("buy"), sell: () => place("sell"), disabled: !bar || !(slPips > 0), note: `${riskPct}% · SL ${slPips}${useTp && tpPips > 0 ? ` · TP ${tpPips}` : ""}` }} />
                 </ChartBoundary>
                 {floatCtl && controls}
               </div>

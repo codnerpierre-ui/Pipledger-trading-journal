@@ -2847,7 +2847,7 @@ html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
 .pl-pt-broker em { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; color: #93c5fd; background: rgba(59, 130, 246, 0.14); }
 
 /* Managing a practice position on the chart */
-.pl-tvc-tradebar { position: absolute; z-index: 7; display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 14px; border: 1px solid var(--pl-line-2); background: rgb(var(--pl-surface) / 0.96); box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.8); backdrop-filter: blur(10px); }
+.pl-tvc-tradebar { position: absolute; z-index: 12; display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 14px; border: 1px solid var(--pl-line-2); background: rgb(var(--pl-surface) / 0.96); box-shadow: 0 16px 36px -14px rgba(0, 0, 0, 0.8); backdrop-filter: blur(10px); }
 .pl-tvc-tradebar button { all: unset; cursor: pointer; padding: 7px 10px; border-radius: 10px; font-size: 12.5px; font-weight: 700; color: var(--pl-strong); white-space: nowrap; }
 .pl-tvc-tradebar button:hover { background: rgb(var(--pl-ink) / 0.08); }
 .pl-tvc-tradebar button.is-sl { color: var(--pl-red-2); }
@@ -2862,3 +2862,14 @@ html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
 .pl-live-card.is-full .pl-live-market > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .pl-live-card.is-full .pl-live-market select { min-width: 150px; }
 .pl-live-toggle, .pl-live-trade, .pl-live-status { white-space: nowrap; }
+/* One-tap Sell / Buy on the chart (backtest) */
+.pl-tvc-quick-br { flex-basis: 100%; height: 0; }
+.pl-tvc-quick { display: inline-flex; align-items: stretch; gap: 0; width: max-content; margin-top: 4px; pointer-events: auto; border-radius: 10px; overflow: hidden; border: 1px solid var(--pl-line-2); background: rgb(var(--pl-surface) / 0.92); box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.8); backdrop-filter: blur(8px); font-family: var(--font-geist-sans, Inter), system-ui, sans-serif; }
+.pl-tvc-quick button { all: unset; cursor: pointer; display: grid; justify-items: center; padding: 5px 12px; min-width: 74px; font: 700 13px var(--pl-mono, ui-monospace), monospace; font-variant-numeric: tabular-nums; }
+.pl-tvc-quick button small { font: 700 10px var(--font-geist-sans, Inter), system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.85; }
+.pl-tvc-quick .is-sell { color: #fff; background: linear-gradient(135deg, #fb7185, #be123c); }
+.pl-tvc-quick .is-buy { color: #04130b; background: linear-gradient(135deg, #4ade80, #16a34a); }
+.pl-tvc-quick button:not(:disabled):active { filter: brightness(0.92); }
+.pl-tvc-quick button:disabled { opacity: 0.45; cursor: default; }
+.pl-tvc-quick em { display: grid; place-items: center; padding: 0 10px; font: 600 10.5px var(--pl-mono, ui-monospace), monospace; font-style: normal; color: var(--pl-muted); white-space: nowrap; }
+.pl-tvc-tradebar button:disabled { opacity: 0.4; cursor: default; }

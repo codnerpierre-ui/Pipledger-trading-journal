@@ -2082,5 +2082,6 @@
  "pts": "pts",
  "Practice trading is unavailable right now.": "Le trading d’entraînement est indisponible pour le moment.",
  "You can have up to {0} practice accounts.": "Vous pouvez avoir jusqu’à {0} comptes d’entraînement.",
- "New order": "Nouvel ordre"
+ "New order": "Nouvel ordre",
+ "Move the stop to the entry": "Placer le stop à l’entrée"
 }
