@@ -22,6 +22,28 @@ export const LIVE_TF: Record<BtTimeframe, { lookbackDays: number; refreshMs: num
 export const LIVE_TFS = Object.keys(LIVE_TF) as BtTimeframe[];
 
 /** A market for the chart: a backtest instrument, or any 6-letter forex pair Yahoo quotes. */
+/**
+ * Whether the market's trading hours say it is open now (New York time): forex runs from Sunday
+ * 17:00 to Friday 17:00; metals, oil and futures from Sunday 18:00 to Friday 17:00 with a daily
+ * break 17:00–18:00; crypto never closes. null for markets with exchange hours (stocks, indices),
+ * where the latest candle tells.
+ */
+export function sessionOpen(inst: BtInstrument, nowSec: number): boolean | null {
+  const g = inst.group;
+  if (g === "Crypto" || g === "Memecoins") return true;
+  const fx = g === "Forex";
+  if (!fx && g !== "Commodities" && g !== "Futures") return null;
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(nowSec * 1000));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(get("weekday"));
+  const mins = Number(get("hour")) * 60 + Number(get("minute"));
+  if (day < 0 || !Number.isFinite(mins)) return null;
+  if (day === 6) return false;
+  if (day === 5) return mins < 17 * 60;
+  if (day === 0) return mins >= (fx ? 17 : 18) * 60;
+  return fx || mins < 17 * 60 || mins >= 18 * 60;
+}
+
 export function chartInstrument(symbol: string): BtInstrument | null {
   const id = symbol.toUpperCase().replace(/[^A-Z0-9]/g, "");
   const known = BT_BY_ID.get(id);

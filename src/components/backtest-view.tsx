@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BT_BY_ID, BT_INSTRUMENTS, BT_TIMEFRAMES, CONTEXT_BARS, REPLAY_TFS, backtestStats, fillInBar, hitInBar, orderKind, pipsOf, pnlOf, rMultiple,
+  BT_BY_ID, BT_INSTRUMENTS, BT_TIMEFRAMES, CONTEXT_BARS, REPLAY_TFS, historyOldest, backtestStats, fillInBar, hitInBar, orderKind, pipsOf, pnlOf, rMultiple,
   type BtInstrument, type BtTimeframe, type BtTrade, type Candle, type Side,
 } from "@/lib/backtest";
 import { Card, Empty, Segmented } from "./dashboard/ui";
@@ -130,7 +130,8 @@ function NewSession({ onCreated }: { onCreated: (s: Session) => void }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const oldest = new Date(Date.now() - BT_TIMEFRAMES[tf].maxAgeDays * DAY * 1000).toISOString().slice(0, 10);
+  const oldestOf = (id: string, t: BtTimeframe) => new Date(historyOldest(id, t) * 1000).toISOString().slice(0, 10);
+  const oldest = oldestOf(symbol, tf);
   const latest = new Date(Date.now() - 2 * DAY * 1000).toISOString().slice(0, 10);
 
   const submit = async (e: React.FormEvent) => {
@@ -154,7 +155,7 @@ function NewSession({ onCreated }: { onCreated: (s: Session) => void }) {
       <form onSubmit={submit} className="pl-bt-form">
         <label>
           <span>{tr("Market")}</span>
-          <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
+          <select value={symbol} onChange={(e) => { const id = e.target.value; setSymbol(id); const o = oldestOf(id, tf); if (date < o) setDate(o); }}>
             {GROUPS.map((g) => (
               <optgroup key={g} label={tr(g)}>
                 {BT_INSTRUMENTS.filter((i) => i.group === g).map((i) => <option key={i.id} value={i.id}>{tr(i.label)}</option>)}
@@ -164,7 +165,7 @@ function NewSession({ onCreated }: { onCreated: (s: Session) => void }) {
         </label>
         <div className="pl-bt-field">
           <span>{tr("Timeframe")}</span>
-          <Segmented label={__t("Timeframe")} options={REPLAY_TFS} value={tf} onChange={(v) => { setTf(v); const o = new Date(Date.now() - BT_TIMEFRAMES[v].maxAgeDays * DAY * 1000).toISOString().slice(0, 10); if (date < o) setDate(o); }} />
+          <Segmented label={__t("Timeframe")} options={REPLAY_TFS} value={tf} onChange={(v) => { setTf(v); const o = oldestOf(symbol, v); if (date < o) setDate(o); }} />
         </div>
         <label>
           <span>{tr("Start date")}</span>

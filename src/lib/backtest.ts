@@ -67,6 +67,33 @@ export const BT_INSTRUMENTS: BtInstrument[] = [
 ];
 export const BT_BY_ID = new Map(BT_INSTRUMENTS.map((i) => [i.id, i]));
 
+/** Dukascopy names for markets whose older intraday candles come from Dukascopy's public files. */
+const DK_OTHER: Record<string, string> = {
+  XAUUSD: "XAUUSD", XAGUSD: "XAGUSD", SPX500: "USA500IDXUSD", NAS100: "USATECHIDXUSD", US30: "USA30IDXUSD",
+  GER40: "DEUIDXEUR", UK100: "GBRIDXGBP", FRA40: "FRAIDXEUR", JP225: "JPNIDXJPY", EU50: "EUSIDXEUR",
+  USOIL: "LIGHTCMDUSD", UKOIL: "BRENTCMDUSD", BTCUSD: "BTCUSD", ETHUSD: "ETHUSD",
+};
+
+/** Dukascopy symbol for a market, or null when only Yahoo's history is available. */
+export function dkCode(id: string): string | null {
+  const inst = BT_BY_ID.get(id);
+  if (!inst) return null;
+  return inst.group === "Forex" ? inst.id : DK_OTHER[id] ?? null;
+}
+
+/**
+ * Oldest replay start (unix seconds) for a market and timeframe. Yahoo keeps 1-hour bars for
+ * about two years and smaller ones for weeks; forex, metals, main indices, oil and BTC/ETH go
+ * back further through Dukascopy's history files.
+ */
+export function historyOldest(id: string, tf: BtTimeframe, now = Date.now() / 1000): number {
+  const spec = BT_TIMEFRAMES[tf];
+  const yahoo = Math.floor(now) - spec.maxAgeDays * 86400;
+  if (spec.seconds >= 86400 || !dkCode(id)) return yahoo;
+  const since = Date.UTC(id === "BTCUSD" || id === "ETHUSD" ? 2018 : 2012, 0, 1) / 1000;
+  return Math.min(yahoo, since);
+}
+
 /**
  * Chart timeframes. `interval` is what Yahoo is asked for; with `agg` those bars are merged into
  * `seconds`-long bars (aligned to UTC midnight). `maxAgeDays` is how far back Yahoo keeps that
