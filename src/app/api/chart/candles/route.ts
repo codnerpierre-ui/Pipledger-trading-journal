@@ -1,9 +1,8 @@
 import { connection, type NextRequest } from "next/server";
-import { BT_TIMEFRAMES, aggregate, intervalSeconds, isTimeframe, parseYahooOhlc } from "@/lib/backtest";
+import { BT_TIMEFRAMES, intervalSeconds, isTimeframe, parseYahooOhlc, toTimeframe } from "@/lib/backtest";
 import { LIVE_TF, chartInstrument, historyFrom } from "@/lib/live-chart";
 import { yahooChart } from "@/lib/yahoo";
 
-const DAY = 86400;
 
 /**
  * Latest candles for the live chart: ?symbol=EURUSD&tf=M5[&from=<unix>][&recent=1].
@@ -29,8 +28,7 @@ export async function GET(request: NextRequest) {
     return Response.json({ error: "Prices are unavailable right now. Try again in a minute." }, { status: 502 });
   }
   if (recent) candles = candles.slice(-30);
-  else if (tf === "H4") candles = aggregate(candles, BT_TIMEFRAMES.H4.seconds);
-  else if (tf === "D1") candles = aggregate(candles, DAY);
+  else candles = toTimeframe(candles, tf);
   const s = LIVE_TF[tf].cacheSeconds;
   return Response.json(
     { symbol: inst.id, tf, candles, from },

@@ -1,9 +1,9 @@
 // A trader's linked broker (cTrader) in the database: tokens kept sealed, refreshed before they
 // expire, and the chart candles read from the broker for the account they picked.
 import { db } from "./db";
-import { BT_TIMEFRAMES, type BtTimeframe, type Candle } from "./backtest";
+import { BT_TIMEFRAMES, aggregate, type BtTimeframe, type Candle } from "./backtest";
 import { chartInstrument } from "./live-chart";
-import { ctCandles, ctSymbolMap, ctTokens, ctraderConfig, type CtAccount, type CtTokens } from "./ctrader";
+import { CT_BASE, CT_PERIOD, ctCandles, ctSymbolMap, ctTokens, ctraderConfig, type CtAccount, type CtTokens } from "./ctrader";
 import { open, seal } from "./secret-box";
 
 const key = () => process.env.BROKER_TOKEN_KEY || ctraderConfig()?.clientSecret || "";
@@ -104,6 +104,8 @@ export async function brokerCandles(userId: string, symbol: string, tf: BtTimefr
   const symbolId = inst ? (l.c.symbols as Record<string, number>)[inst.id] : undefined;
   if (!inst || symbolId == null) return null;
   // The broker's own bars, daily ones on its trading day, like its platform shows them.
-  const candles = await ctCandles(l.acc, l.token, symbolId, tf, fromSec, toSec, inst.digits, BT_TIMEFRAMES[tf].seconds);
+  const base = CT_PERIOD[tf] != null ? tf : CT_BASE[tf] ?? "H1";
+  let candles = await ctCandles(l.acc, l.token, symbolId, base, fromSec, toSec, inst.digits, BT_TIMEFRAMES[base].seconds);
+  if (base !== tf) candles = aggregate(candles, BT_TIMEFRAMES[tf].seconds);
   return { candles, source: labelOf(l.acc) ?? "cTrader" };
 }

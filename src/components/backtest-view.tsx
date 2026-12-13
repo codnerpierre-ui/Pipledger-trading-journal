@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BT_BY_ID, BT_INSTRUMENTS, BT_TIMEFRAMES, CONTEXT_BARS, backtestStats, fillInBar, hitInBar, orderKind, pipsOf, pnlOf, rMultiple,
+  BT_BY_ID, BT_INSTRUMENTS, BT_TIMEFRAMES, CONTEXT_BARS, REPLAY_TFS, backtestStats, fillInBar, hitInBar, orderKind, pipsOf, pnlOf, rMultiple,
   type BtInstrument, type BtTimeframe, type BtTrade, type Candle, type Side,
 } from "@/lib/backtest";
 import { Card, Empty, Segmented } from "./dashboard/ui";
@@ -164,7 +164,7 @@ function NewSession({ onCreated }: { onCreated: (s: Session) => void }) {
         </label>
         <div className="pl-bt-field">
           <span>{tr("Timeframe")}</span>
-          <Segmented label={__t("Timeframe")} options={Object.keys(BT_TIMEFRAMES) as BtTimeframe[]} value={tf} onChange={(v) => { setTf(v); const o = new Date(Date.now() - BT_TIMEFRAMES[v].maxAgeDays * DAY * 1000).toISOString().slice(0, 10); if (date < o) setDate(o); }} />
+          <Segmented label={__t("Timeframe")} options={REPLAY_TFS} value={tf} onChange={(v) => { setTf(v); const o = new Date(Date.now() - BT_TIMEFRAMES[v].maxAgeDays * DAY * 1000).toISOString().slice(0, 10); if (date < o) setDate(o); }} />
         </div>
         <label>
           <span>{tr("Start date")}</span>

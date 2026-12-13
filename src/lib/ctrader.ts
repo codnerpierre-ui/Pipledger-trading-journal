@@ -20,7 +20,9 @@ export const PT = {
 } as const;
 
 /** ProtoOATrendbarPeriod for each chart timeframe. */
-export const CT_PERIOD: Record<BtTimeframe, number> = { M1: 1, M5: 5, M15: 7, H1: 9, H4: 10, D1: 12 };
+export const CT_PERIOD: Partial<Record<BtTimeframe, number>> = { M1: 1, M3: 3, M5: 5, M15: 7, M30: 8, H1: 9, H4: 10, D1: 12, W1: 13, MN: 14 };
+/** Timeframes cTrader doesn't have: built from these. */
+export const CT_BASE: Partial<Record<BtTimeframe, BtTimeframe>> = { M45: "M15", H2: "H1", H3: "H1" };
 
 export function ctraderConfig(): { clientId: string; clientSecret: string } | null {
   const clientId = process.env.CTRADER_CLIENT_ID?.trim();
@@ -192,7 +194,7 @@ export const ctCandles = (acc: { id: number; live: boolean }, accessToken: strin
     let to = toSec;
     let all: Candle[] = [];
     for (let i = 0; i < 5 && from < to; i++) {
-      const res = await send(PT.GET_TRENDBARS_REQ, { ctidTraderAccountId: acc.id, symbolId, period: CT_PERIOD[tf], fromTimestamp: from * 1000, toTimestamp: to * 1000 }, PT.GET_TRENDBARS_RES);
+      const res = await send(PT.GET_TRENDBARS_REQ, { ctidTraderAccountId: acc.id, symbolId, period: CT_PERIOD[tf] ?? CT_PERIOD[CT_BASE[tf] ?? "H1"], fromTimestamp: from * 1000, toTimestamp: to * 1000 }, PT.GET_TRENDBARS_RES);
       const chunk = toCandles(res, digits);
       all = mergeCandles(all, chunk);
       if (!res.hasMore || !chunk.length) break;

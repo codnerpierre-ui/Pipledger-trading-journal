@@ -1,5 +1,5 @@
 import { connection, type NextRequest } from "next/server";
-import { BT_BY_ID, BT_TIMEFRAMES, aggregate, intervalSeconds, isTimeframe, parseYahooOhlc } from "@/lib/backtest";
+import { BT_BY_ID, BT_TIMEFRAMES, intervalSeconds, isTimeframe, parseYahooOhlc, toTimeframe } from "@/lib/backtest";
 import { yahooChart } from "@/lib/yahoo";
 
 const DAY = 86400;
@@ -28,9 +28,8 @@ export async function GET(request: NextRequest) {
     console.error("backtest candles", inst.id, tf, e);
     return Response.json({ error: "Prices are unavailable right now. Try again in a minute." }, { status: 502 });
   }
-  if (tf === "H4") candles = aggregate(candles, spec.seconds);
-  // Daily bars from Yahoo are stamped at the exchange's midnight; use UTC days.
-  if (tf === "D1") candles = aggregate(candles, DAY);
+  // Merged bars (3m, 45m, 2h, 4h…); daily bars from Yahoo are stamped at the exchange's midnight, so UTC days.
+  candles = toTimeframe(candles, tf);
   const recent = to > now - 2 * DAY;
   return Response.json(
     { symbol: inst.id, tf, candles, oldest },
