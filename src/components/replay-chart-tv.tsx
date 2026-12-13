@@ -145,7 +145,7 @@ function NumField({ value, onCommit, step, min, label }: { value: number | null;
 
 const POS_KEY = "pl-pos-style";
 
-export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions, quickTrade }: {
+export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions, quickTrade, pickBar }: {
   candles: Candle[];
   ci: number;
   trades: BtTrade[];
@@ -179,6 +179,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   };
   /** One-tap Sell / Buy on the chart (backtest), with a short note of what an order uses. */
   quickTrade?: { buy: () => void; sell: () => void; note?: string; disabled?: boolean };
+  /** Replay rewind: while active, tapping a candle picks it (its time is passed back). */
+  pickBar?: { active: boolean; onPick: (t: number) => void };
 }) {
   const tr = useT();
   const mode = useTheme();
@@ -274,6 +276,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   };
   const [menuOpen, setMenuOpen] = useState(false);
   const [tradeSel, setTradeSel] = useState<string | null>(null);
+  const [pickX, setPickX] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [geoTick, setGeoTick] = useState(0);
   const [autoFit, setAutoFit] = useState(true);
@@ -1659,6 +1662,30 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         )}
         {placeBtn}
         {tradeBar}
+        {pickBar?.active && w > 0 && (() => {
+          const at = (x: number) => {
+            const lg = chart?.timeScale().coordinateToLogical(x);
+            if (lg == null) return null;
+            const i = Math.min(shown.length - 1, Math.max(0, Math.round(lg)));
+            return shown[i] ?? null;
+          };
+          const hov = pickX != null ? at(pickX) : null;
+          const hx = hov ? x(barPos(times, hov.t, step)) : null;
+          return (
+            <div className="pl-tvc-pick" style={{ width: w, height: h }}
+              onPointerMove={(e) => setPickX(e.clientX - e.currentTarget.getBoundingClientRect().left)}
+              onPointerLeave={() => setPickX(null)}
+              onClick={(e) => { const k = at(e.clientX - e.currentTarget.getBoundingClientRect().left); if (k) pickBar.onPick(k.t); }}>
+              {hov && hx != null && (
+                <>
+                  <i className="pl-tvc-pick-line" style={{ left: hx }} />
+                  <span className="pl-tvc-pick-tag" style={{ left: Math.min(Math.max(hx, 70), w - 70) }}>⟲ {when(hov.t, tf, true, timeZone, h12)}</span>
+                  <i className="pl-tvc-pick-shade" style={{ left: hx, width: Math.max(0, w - hx) }} />
+                </>
+              )}
+            </div>
+          );
+        })()}
         {editBar}
         {shotMsg && <div className="pl-tvc-toast" role="status">{shotMsg}</div>}
         {countdown && look.lastLabel && main && w > 0 && (() => {

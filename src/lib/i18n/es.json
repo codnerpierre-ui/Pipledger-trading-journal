@@ -2154,5 +2154,14 @@
  "Crude oil future": "Futuro del petróleo",
  "Natural gas future": "Futuro del gas natural",
  "Russell 2000": "Russell 2000",
- "Avalanche": "Avalanche"
+ "Avalanche": "Avalanche",
+ "Go back to {when}? {n} trade(s) taken after it will be removed and {m} will be open again.": "¿Volver al {when}? Se eliminarán {n} operación(es) tomadas después y {m} volverán a estar abiertas.",
+ "That date is ahead of the replay. Use Play or +1 day to move forward.": "Esa fecha está por delante del replay. Usa Reproducir o +1 día para avanzar.",
+ "No candles that far back for this timeframe.": "No hay velas tan atrás para esta temporalidad.",
+ "Go back in time: pick a candle or a date": "Volver atrás en el tiempo: elige una vela o una fecha",
+ "One bar back": "Una barra atrás",
+ "Go back in time": "Volver atrás en el tiempo",
+ "Tap a candle on the chart to restart the replay from it, or pick a date.": "Toca una vela en el gráfico para reiniciar el replay desde ella, o elige una fecha.",
+ "Date": "Fecha",
+ "Go": "Ir"
 }
