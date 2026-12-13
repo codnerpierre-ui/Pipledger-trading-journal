@@ -332,6 +332,63 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   }, [ci, candles, inst.id, tf, spec.spanDays]);
 
   const atEnd = ci >= candles.length - 1 && exhausted.current;
+
+  // Rewind: go back to an earlier candle (picked on the chart, a date, or one bar back).
+  // Trades opened after that moment are removed; trades closed after it are open again.
+  const [picking, setPicking] = useState(false);
+  const [rewindDate, setRewindDate] = useState("");
+  const [rewindMsg, setRewindMsg] = useState<string | null>(null);
+  const rewindTo = (t: number, ask = true): boolean => {
+    let idx = -1;
+    for (let i = 0; i < candles.length; i++) if (candles[i].t <= t) idx = i;
+    if (idx < 0 || idx >= ci) return false;
+    const target = candles[idx].t;
+    const removed = trades.filter((x) => x.openT > target).length;
+    const reopened = trades.filter((x) => x.openT <= target && x.closeT != null && x.closeT > target).length;
+    if (ask && (removed || reopened) && !window.confirm(tr("Go back to {when}? {n} trade(s) taken after it will be removed and {m} will be open again.").replace("{when}", when(target, tf, true)).replace("{n}", String(removed)).replace("{m}", String(reopened)))) return false;
+    setPlaying(false);
+    setState((st) => ({
+      ci: idx,
+      trades: st.trades.filter((x) => x.openT <= target).map((x) => {
+        if (x.closeT == null || x.closeT <= target) return x;
+        const open: BtTrade = { ...x };
+        delete open.exit; delete open.closeT; delete open.result;
+        return open;
+      }),
+    }));
+    return true;
+  };
+  const stepBack = (n = 1) => { if (ci > 0) rewindTo(candles[Math.max(0, ci - n)].t); };
+  const goToDate = async () => {
+    if (!rewindDate) return;
+    const t = Math.floor(new Date(`${rewindDate}T00:00:00Z`).getTime() / 1000);
+    if (!Number.isFinite(t)) return;
+    if (bar && t >= bar.t) { setRewindMsg(tr("That date is ahead of the replay. Use Play or +1 day to move forward.")); return; }
+    setRewindMsg(null);
+    if (candles.length && t < candles[0].t) {
+      // Load the earlier stretch first, with some context before it.
+      try {
+        const from = t - Math.ceil(CONTEXT_BARS * spec.seconds * 1.6);
+        const { candles: older } = await api<{ candles: Candle[] }>(`/api/backtest/candles?symbol=${inst.id}&tf=${tf}&from=${from}&to=${candles[0].t - 1}`);
+        const fresh = older.filter((k) => k.t < candles[0].t);
+        if (!fresh.length) { setRewindMsg(tr("No candles that far back for this timeframe.")); return; }
+        const all = [...fresh, ...candles];
+        let idx = -1;
+        for (let i = 0; i < all.length; i++) if (all[i].t <= t) idx = i;
+        const target = all[Math.max(0, idx)].t;
+        const removed = trades.filter((x) => x.openT > target).length;
+        if (removed && !window.confirm(tr("Go back to {when}? {n} trade(s) taken after it will be removed and {m} will be open again.").replace("{when}", when(target, tf, true)).replace("{n}", String(removed)).replace("{m}", "0"))) return;
+        setPlaying(false);
+        setCandles(all);
+        setState((st) => ({ ci: Math.max(0, idx), trades: st.trades.filter((x) => x.openT <= target) }));
+        setPicking(false);
+      } catch (e) {
+        setRewindMsg((e as Error).message);
+      }
+      return;
+    }
+    if (rewindTo(t)) setPicking(false);
+  };
   const step = useCallback((n = 1) => setState((s) => advance(candles, s.ci, s.trades, n)), [candles]);
 
   useEffect(() => {
@@ -493,6 +550,9 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
           <svg viewBox="0 0 12 20" width="10" height="18" aria-hidden><g fill="currentColor"><circle cx="3" cy="4" r="1.6" /><circle cx="9" cy="4" r="1.6" /><circle cx="3" cy="10" r="1.6" /><circle cx="9" cy="10" r="1.6" /><circle cx="3" cy="16" r="1.6" /><circle cx="9" cy="16" r="1.6" /></g></svg>
         </span>
       )}
+      <button type="button" className={`pl-bt-ctl pl-bt-rew ${picking ? "is-on" : ""}`} onClick={() => { setPicking((p) => !p); setPlaying(false); setRewindMsg(null); }} disabled={!bar}
+        aria-pressed={picking} title={tr("Go back in time: pick a candle or a date")} aria-label={tr("Go back in time: pick a candle or a date")}>⟲</button>
+      <button type="button" className="pl-bt-ctl" onClick={() => stepBack(1)} disabled={!bar || ci <= 0} title={tr("One bar back")} aria-label={tr("One bar back")}>−1</button>
       <button type="button" className={`pl-bt-play ${playing ? "is-on" : ""}`} onClick={() => setPlaying((p) => !p)} disabled={!bar || atEnd} aria-label={playing ? tr("Pause") : tr("Play")}>{playing ? "❚❚" : "▶"}</button>
       <button type="button" className="pl-bt-ctl" onClick={() => step(1)} disabled={!bar || atEnd}>+1 {tr("bar")}</button>
       <button type="button" className="pl-bt-ctl" onClick={() => step(10)} disabled={!bar || atEnd}>+10</button>
@@ -537,6 +597,18 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                 <button type="button" className="pl-btn pl-bt-fs-close" onClick={() => setFull(false)} aria-label={tr("Exit full screen")}>✕</button>
               </div>
             )}
+            {picking && bar && (
+              <div className="pl-bt-rewind" role="region" aria-label={tr("Go back in time")}>
+                <span className="pl-bt-rewind-ico" aria-hidden>⟲</span>
+                <span className="pl-bt-rewind-txt"><b>{tr("Go back in time")}</b><small>{tr("Tap a candle on the chart to restart the replay from it, or pick a date.")}</small></span>
+                <form className="pl-bt-rewind-date" onSubmit={(e) => { e.preventDefault(); void goToDate(); }}>
+                  <input type="date" value={rewindDate} max={new Date(bar.t * 1000).toISOString().slice(0, 10)} onChange={(e) => setRewindDate(e.target.value)} aria-label={tr("Date")} />
+                  <button type="submit" className="pl-btn" disabled={!rewindDate}>{tr("Go")}</button>
+                </form>
+                <button type="button" className="pl-bt-rewind-x" onClick={() => setPicking(false)} aria-label={tr("Cancel")}>✕</button>
+                {rewindMsg && <p className="pl-bt-rewind-msg">{rewindMsg}</p>}
+              </div>
+            )}
             {loadErr ? <Empty>{loadErr}</Empty> : !bar ? <div className="pl-shimmer" style={{ height: 460, borderRadius: 14 }} /> : (
               <div ref={cardRef} className={`pl-bt-chart-wrap ${full ? "pl-bt-fs-chart" : ""}`}>
                 <ChartBoundary fallback={
@@ -545,7 +617,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                 }>
                   <ReplayChartTV candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel}
                     onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} riskAmount={riskAmount} accountSize={stats.balance}
-                    tradeActions={tradeActions} quickTrade={{ buy: () => place("buy"), sell: () => place("sell"), disabled: !bar || !(slPips > 0), note: `${riskPct}% · SL ${slPips}${useTp && tpPips > 0 ? ` · TP ${tpPips}` : ""}` }} />
+                    tradeActions={tradeActions} pickBar={{ active: picking, onPick: (t) => { if (rewindTo(t)) setPicking(false); } }} quickTrade={{ buy: () => place("buy"), sell: () => place("sell"), disabled: !bar || !(slPips > 0), note: `${riskPct}% · SL ${slPips}${useTp && tpPips > 0 ? ` · TP ${tpPips}` : ""}` }} />
                 </ChartBoundary>
                 {floatCtl && controls}
               </div>
