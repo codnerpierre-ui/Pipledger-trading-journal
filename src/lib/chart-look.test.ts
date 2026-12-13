@@ -28,7 +28,7 @@ describe("chart look", () => {
     expect(cleanTemplates([{ name: " ", look: {} }, { name: "A", look: { upBody: "#00ff00" } }, { name: "A" }])).toEqual([{ name: "A", look: { ...DEFAULT_LOOK, upBody: "#00ff00" } }]);
   });
   it("undoes and redoes", () => {
-    let h = pushHistory({ past: [], future: [] }, 1);
+    let h = pushHistory<number>({ past: [], future: [] }, 1);
     h = pushHistory(h, 2);
     const u = undoHistory(h, 3)!;
     expect(u.value).toBe(2);
