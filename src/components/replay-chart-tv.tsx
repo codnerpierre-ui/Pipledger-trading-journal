@@ -145,7 +145,7 @@ function NumField({ value, onCommit, step, min, label }: { value: number | null;
 
 const POS_KEY = "pl-pos-style";
 
-export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false }: {
+export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions }: {
   candles: Candle[];
   ci: number;
   trades: BtTrade[];
@@ -168,6 +168,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   accountSize?: number;
   /** Show the time left in the current bar under the last price (live chart, market open). */
   countdown?: boolean;
+  /** Trades the trader can manage on the chart (live practice positions): tap to close, add or remove stop and target. */
+  tradeActions?: { editable: (id: string) => boolean; close: (id: string) => void; setLevel: (id: string, which: Level, price: number | null) => void };
 }) {
   const tr = useT();
   const mode = useTheme();
@@ -262,6 +264,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     try { localStorage.setItem(TPL_KEY, JSON.stringify(list)); } catch {}
   };
   const [menuOpen, setMenuOpen] = useState(false);
+  const [tradeSel, setTradeSel] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [geoTick, setGeoTick] = useState(0);
   const [autoFit, setAutoFit] = useState(true);
@@ -355,7 +358,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     if (process.env.NODE_ENV !== "production") (window as unknown as { __plChart?: IChartApi }).__plChart = chart;
     const onCross = (p: MouseEventParams<Time>) => setHoverIdx(p.logical == null ? null : Math.round(p.logical));
     chart.subscribeCrosshairMove(onCross);
-    const onClick = (p: MouseEventParams<Time>) => { if (!p.hoveredObjectId) setSelected(null); };
+    const onClick = (p: MouseEventParams<Time>) => { if (!p.hoveredObjectId) { setSelected(null); setTradeSel(null); } };
     chart.subscribeClick(onClick);
     // Redraw the SVG layer whenever the chart's mapping changes (scroll, zoom, autoscale, resize).
     let raf = 0;
@@ -589,7 +592,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         title: t.pending ? `${t.side === "buy" ? "BUY" : "SELL"} ${t.pending.toUpperCase()}` : `${t.side === "buy" ? "▲" : "▼"} ${r >= 0 ? "+" : ""}${r.toFixed(2)}R`,
       }));
       // The position box draws the levels; the price axis keeps their labels.
-      priceLines.current.push(main.createPriceLine({ price: t.sl, color: t.sl === t.entry ? "#94a3b8" : DOWN, lineWidth: 1, lineStyle: LINE_DASHED, lineVisible: false, axisLabelVisible: true, title: "SL" }));
+      if (!t.noStop) priceLines.current.push(main.createPriceLine({ price: t.sl, color: t.sl === t.entry ? "#94a3b8" : DOWN, lineWidth: 1, lineStyle: LINE_DASHED, lineVisible: false, axisLabelVisible: true, title: "SL" }));
       if (t.tp != null) priceLines.current.push(main.createPriceLine({ price: t.tp, color: UP, lineWidth: 1, lineStyle: LINE_DASHED, lineVisible: false, axisLabelVisible: true, title: "TP" }));
     }
     for (const d of drawings) {
@@ -632,7 +635,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
-      if (e.key === "Escape") { setDraft(null); setTool("cursor"); setSelected(null); }
+      if (e.key === "Escape") { setDraft(null); setTool("cursor"); setSelected(null); setTradeSel(null); }
       if ((e.key === "Delete" || e.key === "Backspace") && selRef.current) {
         e.preventDefault();
         const id = selRef.current;
@@ -902,6 +905,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const id = el.getAttribute("data-id") ?? "";
     const which = el.getAttribute("data-which") ?? "";
     if (kind === "level") { drag.current = { kind: "level", id, which: which as Level }; setSelected(null); return; }
+    if (kind === "trade") { setTradeSel((s) => (s === id ? null : id)); setSelected(null); return; }
     if (kind === "handle") { drag.current = { kind: "handle", id, which: which as HandleId }; return; }
     const hit = drawings.find((d) => d.id === id);
     if (hit) {
@@ -1308,22 +1312,83 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const slMoney = ((long ? t.sl - t.entry : t.entry - t.sl) / risk) * t.risk;
     const st = posStyle(undefined, posDefault);
     const extra = [...(st.qty && qty != null ? [`Qty: ${qty}`] : []), ...(st.rr && rr != null ? [`Risk/Reward Ratio: ${rr.toFixed(2)}`] : [])];
+    const editable = !!tradeActions?.editable(t.id);
+    const isSel = editable && tradeSel === t.id;
+    const pipsNow = `${(long ? live.c - t.entry : t.entry - live.c) >= 0 ? "+" : "-"}${pips(live.c - t.entry)} pips`;
+    const extraLive = t.lots != null ? [...(st.qty ? [`${t.lots.toFixed(2)} lots`] : []), ...(st.rr && rr != null && !t.noStop ? [`R:R ${rr.toFixed(2)}`] : [])] : extra;
     const mid = t.pending
-      ? [`${long ? "Buy" : "Sell"} ${t.pending} @ ${fmt(t.entry)}`, ...extra]
-      : [...(st.pnl ? [`Open P&L: ${money ? money2(pnl) : `${(long ? live.c - t.entry : t.entry - live.c) >= 0 ? "+" : "-"}${pips(live.c - t.entry)} pips`} (${rNow >= 0 ? "+" : ""}${rNow.toFixed(2)}R)`] : []), ...extra];
+      ? [`${long ? "Buy" : "Sell"} ${t.pending} @ ${fmt(t.entry)}`, ...extraLive]
+      : t.usd != null
+        ? [...(st.pnl ? [`Open P&L: ${t.usd >= 0 ? "+" : ""}${money2(t.usd)} (${pipsNow})`] : []), ...extraLive]
+        : [...(st.pnl ? [`Open P&L: ${money ? money2(pnl) : pipsNow} (${rNow >= 0 ? "+" : ""}${rNow.toFixed(2)}R)`] : []), ...extra];
+    const lh = st.pfs + 3;
+    const midW = Math.max(...mid.map((q) => q.length), 4) * st.pfs * 0.58 + 14;
+    const midH = mid.length * lh + 6;
+    const midUp = t.usd != null ? t.usd >= 0 : rNow >= 0;
     return (
-      <g key={t.id} className={`pl-tvc-pos is-trade ${t.pending ? "is-pending" : ""}`} pointerEvents="none">
+      <g key={t.id} className={`pl-tvc-pos is-trade ${t.pending ? "is-pending" : ""} ${isSel ? "is-sel" : ""}`} pointerEvents="none">
         {yt != null && <rect x={l} width={r - l} y={Math.min(yt, ya)} height={Math.abs(yt - ya)} fill={hexA(st.tp, st.op)} />}
-        <rect x={l} width={r - l} y={Math.min(ys, ya)} height={Math.abs(ys - ya)} fill={hexA(st.sl, st.op)} />
+        {!t.noStop && <rect x={l} width={r - l} y={Math.min(ys, ya)} height={Math.abs(ys - ya)} fill={hexA(st.sl, st.op)} />}
         {st.shade && !t.pending && xNow > l && <rect x={l} width={xNow - l} y={Math.min(ya, yNow)} height={Math.abs(yNow - ya)} fill={hexA(rNow >= 0 ? st.tp : st.sl, Math.min(0.9, st.op + 0.15))} />}
         {st.shade && !t.pending && xNow > l && <line x1={l} y1={ya} x2={xNow} y2={yNow} stroke="#787b86" strokeWidth={1} strokeDasharray="4 3" />}
         <line x1={l} x2={r} y1={ya} y2={ya} stroke={long ? "#2962ff" : "#f23645"} strokeWidth={1.2} strokeDasharray={t.pending ? "5 4" : undefined} />
         {st.labels !== "never" && yt != null && tag(cx, long ? yt - st.fs - 3 : yt + st.fs + 3, [`Target: ${fmt(t.tp!)} (${pips(reward!)}) ${pct(t.tp!)}${money ? `, Amount: ${money2(t.risk * rr!)}` : ""}`], hexA(st.tp, st.tagOp), st.txt, undefined, st.fs)}
-        {st.labels !== "never" && tag(cx, long ? ys + st.fs + 3 : ys - st.fs - 3, [`Stop: ${fmt(t.sl)} (${pips(Math.abs(t.entry - t.sl))}) ${pct(t.sl)}${money ? `, Amount: ${slMoney < 0 ? money2(-slMoney) : `+${money2(slMoney)}`}` : ""}`], t.sl === t.entry ? "#787b86" : hexA(st.sl, st.tagOp), st.txt, undefined, st.fs)}
-        {mid.length > 0 && tag(cx, ya, mid, hexA(t.pending ? st.idle : rNow >= 0 ? st.win : st.loss, st.pop), st.ptxt, undefined, st.pfs)}
+        {st.labels !== "never" && !t.noStop && tag(cx, long ? ys + st.fs + 3 : ys - st.fs - 3, [`Stop: ${fmt(t.sl)} (${pips(Math.abs(t.entry - t.sl))}) ${pct(t.sl)}${money ? `, Amount: ${slMoney < 0 ? money2(-slMoney) : `+${money2(slMoney)}`}` : ""}`], t.sl === t.entry ? "#787b86" : hexA(st.sl, st.tagOp), st.txt, undefined, st.fs)}
+        {mid.length > 0 && tag(cx, ya, mid, hexA(t.pending ? st.idle : midUp ? st.win : st.loss, st.pop), st.ptxt, undefined, st.pfs)}
+        {isSel && <rect x={Math.min(Math.max(cx - midW / 2, 2), Math.max(2, w - midW - 2)) - 2} y={ya - midH / 2 - 2} width={midW + 4} height={midH + 4} rx={5} fill="none" stroke="#fff" strokeWidth={1.5} />}
+        {editable && tool === "cursor" && (
+          // Tap the position (its line or its P&L label) to manage it.
+          <g pointerEvents="all">
+            <rect x={l} width={r - l} y={ya - 9} height={18} fill="transparent" data-hit="trade" data-id={t.id} style={{ cursor: "pointer" }} />
+            <rect x={Math.min(Math.max(cx - midW / 2, 2), Math.max(2, w - midW - 2))} y={ya - midH / 2} width={midW} height={midH} fill="transparent" data-hit="trade" data-id={t.id} style={{ cursor: "pointer" }} />
+          </g>
+        )}
+        {isSel && tool === "cursor" && (["sl", "tp"] as const).map((which) => {
+          const v = which === "sl" ? (t.noStop ? null : t.sl) : t.tp;
+          if (v == null) return null;
+          const yy = y(v);
+          // A big handle at the right end: drag it to move the level.
+          return (
+            <g key={which} pointerEvents="all">
+              <circle cx={r - 14} cy={yy} r={compact ? 11 : 8} fill={which === "sl" ? "#f23645" : "#089981"} stroke="#fff" strokeWidth={2} data-hit="level" data-id={t.id} data-which={which} style={{ cursor: "ns-resize" }} />
+              <path d={`M${r - 17} ${yy - 2}l3 -3 3 3M${r - 17} ${yy + 2}l3 3 3 -3`} stroke="#fff" strokeWidth={1.4} fill="none" pointerEvents="none" />
+            </g>
+          );
+        })}
       </g>
     );
   };
+
+  /** What a stop or target added from the chart starts at: a few typical bar ranges away. */
+  const typRange = (() => {
+    const rs = candles.slice(-60).map((k) => k.h - k.l).filter((v) => v > 0).sort((a, b) => a - b);
+    return rs[Math.floor(rs.length / 2)] ?? inst.pip * 10;
+  })();
+  let tradeBar: ReactNode = null;
+  const selTrade = tradeSel && tradeActions ? open.find((t) => t.id === tradeSel) : undefined;
+  if (selTrade && tradeActions && w > 0) {
+    const t = selTrade;
+    const long = t.side === "buy";
+    const [l, r] = tradeBox(t);
+    const ya = y(t.entry);
+    const ref = t.pending ? t.entry : live.c;
+    const addLevel = (which: Level) => {
+      const d = (long ? 1 : -1) * (which === "sl" ? -1 : 1);
+      const base = which === "sl" ? (long ? Math.min(t.entry, ref) : Math.max(t.entry, ref)) : long ? Math.max(t.entry, ref) : Math.min(t.entry, ref);
+      tradeActions.setLevel(t.id, which, rnd(base + d * typRange * (which === "sl" ? 3 : 6)));
+    };
+    const hasSl = !t.noStop;
+    const hasTp = t.tp != null;
+    tradeBar = (
+      <div className="pl-tvc-tradebar" style={{ left: Math.min(Math.max(4, (l + r) / 2 - 150), Math.max(4, w - 304)), top: ya + 26 < h - 60 ? ya + 26 : Math.max(4, ya - 74) }}>
+        <span className={`pl-tvc-tradebar-side is-${t.side}`}>{tr(t.pending ? (long ? "Buy" : "Sell") : long ? "Long" : "Short")}{t.lots != null ? ` ${t.lots.toFixed(2)}` : ""}</span>
+        <button type="button" onClick={() => (hasSl ? tradeActions.setLevel(t.id, "sl", null) : addLevel("sl"))} className={hasSl ? "is-on is-sl" : ""}>{hasSl ? "✕ SL" : "+ SL"}</button>
+        <button type="button" onClick={() => (hasTp ? tradeActions.setLevel(t.id, "tp", null) : addLevel("tp"))} className={hasTp ? "is-on is-tp" : ""}>{hasTp ? "✕ TP" : "+ TP"}</button>
+        <button type="button" className="is-close" onClick={() => { tradeActions.close(t.id); setTradeSel(null); }}>{tr(t.pending ? "Cancel order" : "Close")}</button>
+        <button type="button" className="is-x" aria-label={tr("Done")} onClick={() => setTradeSel(null)}>✓</button>
+      </div>
+    );
+  }
 
   // "Place order" for the selected long/short position.
   let placeBtn: ReactNode = null;
@@ -1544,7 +1609,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             })}
             {open.map((t) => renderTrade(t))}
             {onLevel && tool === "cursor" && open.flatMap((t) => (["sl", "tp"] as const).map((which) => {
-              const v = which === "sl" ? t.sl : t.tp;
+              const v = which === "sl" ? (t.noStop ? null : t.sl) : t.tp;
               if (v == null) return null;
               const [bx1, bx2] = tradeBox(t);
               return <line key={`${t.id}-${which}`} x1={bx1} x2={bx2} y1={y(v)} y2={y(v)} className="pl-tvc-hitline is-level" data-hit="level" data-id={t.id} data-which={which} />;
@@ -1575,6 +1640,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
           </div>
         )}
         {placeBtn}
+        {tradeBar}
         {editBar}
         {shotMsg && <div className="pl-tvc-toast" role="status">{shotMsg}</div>}
         {countdown && look.lastLabel && main && w > 0 && (() => {
@@ -1586,9 +1652,11 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
           const ss = left % 60;
           const txt = `${hh ? `${String(hh).padStart(2, "0")}:` : ""}${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
           const up = live.c >= live.o;
+          // The last price label's colour, with text that stays readable on it (white candles too).
+          const bg = up ? (look.bodyOn ? look.upBody : look.upBorder) : (look.bodyOn ? look.downBody : look.downBorder);
           return (
             <div className="pl-tvc-countdown" title={tr("Time until this candle closes")}
-              style={{ left: w + 1, top: yy + 10, width: Math.max(40, (chart?.priceScale("right").width() ?? 60) - 2), background: up ? look.upBody : look.downBody }}>
+              style={{ left: w + 1, top: yy + 10, width: Math.max(40, (chart?.priceScale("right").width() ?? 60) - 2), background: bg, color: isLight(bg) ? "#131722" : "#ffffff", boxShadow: isLight(bg) ? "inset 0 0 0 1px rgba(19,23,34,0.25)" : undefined }}>
               {txt}
             </div>
           );

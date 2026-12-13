@@ -3,8 +3,8 @@
 // TradingView's chart settings dialog for the PipLedger chart: Symbol, Status line, Scales and
 // lines, Canvas and Events tabs, a Template menu, and changes that apply instantly.
 
-import { useEffect, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useState, type ReactNode } from "react";
+import { Portal } from "./portal";
 import { useT } from "./prefs";
 import { DEFAULT_LOOK, TZ_CHOICES, type LineStyleName, type Look, type LookTemplate } from "@/lib/chart-look";
 import type { ChartStyle } from "@/lib/indicators";
@@ -60,13 +60,6 @@ function StyleSelect({ value, onChange, label }: { value: LineStyleName; onChang
       <option value="dotted">{tr("Dotted")}</option>
     </select>
   );
-}
-
-/** Dialogs go to the page root (.pl-dash, for its colours and font), so no transformed or blurred parent inside the chart can trap them. */
-function Portal({ children }: { children: ReactNode }) {
-  const [host, setHost] = useState<HTMLElement | null>(null);
-  useEffect(() => { const id = setTimeout(() => setHost(document.querySelector<HTMLElement>(".pl-dash") ?? document.body), 0); return () => clearTimeout(id); }, []);
-  return host ? createPortal(children, host) : null;
 }
 
 export function ChartSettings({ look, setLook, style, setStyle, dark, hasEvents, templates, onSaveTemplate, onDeleteTemplate, onClose, onMenu }: {

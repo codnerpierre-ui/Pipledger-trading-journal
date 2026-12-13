@@ -52,6 +52,9 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const [tradeOpen, setTradeOpen] = useState(false);
   const [prefill, setPrefill] = useState<PaperPrefill | null>(null);
   const paper = usePaper(symbol, tradeOpen);
+  // Stop / target being dragged on the chart: shown at once, saved when the drag settles.
+  const [levelEdits, setLevelEdits] = useState<Record<string, { sl?: number; tp?: number }>>({});
+  const levelTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const initialFocus = useMemo<Focus | null>(() => {
     const t = trades.find((x) => x.id === focusId);
@@ -211,13 +214,22 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const paperTrades = useMemo<BtTrade[]>(() => {
     const d = paper.data;
     if (!d) return [];
+    const now = candles[candles.length - 1]?.c ?? null;
     return d.positions.filter((p) => p.symbol === symbol).map((p) => {
+      const edit = levelEdits[p.id] ?? {};
       const entry = p.entry ?? p.price ?? 0;
-      const sl = p.sl ?? entry;
-      const risk = p.sl != null ? -(pnlUsd(p.symbol, p.side, p.lots, entry, p.sl, d.chartRate) ?? 0) : 0;
-      return { id: `paper:${p.id}`, side: p.side, entry, sl, sl0: sl, tp: p.tp, risk: Math.max(0, risk), openT: p.openedAt ?? p.createdAt, ...(p.status === "pending" ? { pending: p.type === "stop" ? "stop" as const : "limit" as const } : {}) };
+      const slv = edit.sl ?? p.sl;
+      const tpv = edit.tp ?? p.tp;
+      const sl = slv ?? entry;
+      const risk = slv != null ? -(pnlUsd(p.symbol, p.side, p.lots, entry, slv, d.chartRate) ?? 0) : 0;
+      const usd = p.status === "open" && now != null ? pnlUsd(p.symbol, p.side, p.lots, entry, now, d.chartRate) ?? undefined : undefined;
+      return {
+        id: `paper:${p.id}`, side: p.side, entry, sl, sl0: sl, tp: tpv, risk: Math.max(0, risk), openT: p.openedAt ?? p.createdAt,
+        noStop: slv == null, lots: p.lots, usd,
+        ...(p.status === "pending" ? { pending: p.type === "stop" ? "stop" as const : "limit" as const } : {}),
+      };
     });
-  }, [paper.data, symbol]);
+  }, [paper.data, symbol, levelEdits, candles]);
   const chartTrades = useMemo(() => [...(showTrades ? mine.map((t) => toChartTrade(t, inst.pip)) : []), ...paperTrades], [showTrades, mine, inst.pip, paperTrades]);
 
   const ci = candles.length - 1;
@@ -225,10 +237,27 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const prev = candles[ci - 1];
   const stale = last ? Date.now() / 1000 - last.t > Math.max(3 * BT_TIMEFRAMES[tf].seconds, 15 * 60) + BT_TIMEFRAMES[tf].seconds : false;
   const ready = candles.length > 1 && (!focus || candles[0].t <= focus.t0);
-  // Drag a paper position's stop or target on the chart.
+  // Drag a practice position's stop or target on the chart; saved once the drag settles.
+  const saveLevel = (pid: string, which: "sl" | "tp", price: number | null) => paper.act({ action: "modify", id: pid, [which]: price }).then((e) => {
+    setLevelEdits((m) => { const n = { ...m }; delete n[pid]; return n; });
+    if (e) window.alert(tr(e));
+  });
   const onLevel = (id: string, which: "sl" | "tp", price: number) => {
     if (!id.startsWith("paper:")) return;
-    void paper.act({ action: "modify", id: id.slice(6), [which]: +price.toFixed(inst.digits) });
+    const pid = id.slice(6);
+    const v = +price.toFixed(inst.digits);
+    setLevelEdits((m) => ({ ...m, [pid]: { ...m[pid], [which]: v } }));
+    clearTimeout(levelTimer.current);
+    levelTimer.current = setTimeout(() => void saveLevel(pid, which, v), 700);
+  };
+  const tradeActions = {
+    editable: (id: string) => id.startsWith("paper:"),
+    close: (id: string) => {
+      const p = paper.data?.positions.find((q) => `paper:${q.id}` === id);
+      if (!p) return;
+      void paper.act({ action: p.status === "pending" ? "cancel" : "close", id: p.id }).then((e) => e && window.alert(tr(e)));
+    },
+    setLevel: (id: string, which: "sl" | "tp", price: number | null) => { if (id.startsWith("paper:")) void saveLevel(id.slice(6), which, price); },
   };
   // The long/short tool's order button fills the ticket.
   const onPlaceOrder = (o: { side: "buy" | "sell"; entry: number; sl: number; tp: number; risk?: number }) => {
@@ -287,7 +316,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   );
 
   return (
-    <div className="pl-live">
+    <div className={`pl-live ${full ? "has-full" : ""}`}>
       {!full && (
         <header className="pl-live-head">
           <div>
@@ -330,7 +359,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
                 drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
                 fill={full} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
                 events={showEvents ? events : undefined}
-                countdown={!stale} onLevel={onLevel} onPlaceOrder={onPlaceOrder}
+                countdown={!stale} onLevel={onLevel} onPlaceOrder={onPlaceOrder} tradeActions={tradeActions}
                 accountSize={paper.data?.summary.balance} riskAmount={paper.data ? Math.round(paper.data.summary.balance) / 100 : undefined}
               />
             </ChartBoundary>
