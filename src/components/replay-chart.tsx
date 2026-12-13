@@ -9,12 +9,12 @@ import { useSize } from "./dashboard/ui";
 import { useT, T } from "./prefs";
 
 /** "Oct 9 21:00" (or "Oct 9, 2025" on daily charts), in UTC unless a time zone is given. Daily bars are UTC days. */
-export function when(t: number, tf: BtTimeframe, withYear = false, timeZone = "UTC") {
+export function when(t: number, tf: BtTimeframe, withYear = false, timeZone = "UTC", hour12 = false) {
   const d = new Date(t * 1000);
   const tz = tf === "D1" ? "UTC" : timeZone;
   const date = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: withYear || tf === "D1" ? "numeric" : undefined, timeZone: tz });
   if (tf === "D1") return date;
-  return `${date} ${d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz })}`;
+  return `${date} ${d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12, timeZone: tz })}`;
 }
 
 export type Tool = "cursor" | DrawingType;
