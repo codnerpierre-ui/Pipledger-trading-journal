@@ -55,4 +55,13 @@ describe("position settings", () => {
     expect(posStyle(undefined, { fs: 14 }).fs).toBe(14);
     expect(hexA("#089981", 0.2)).toBe("rgba(8,153,129,0.2)");
   });
+  it("keeps the P&L label style and the hidden flag", async () => {
+    const { cleanDrawings, posStyle } = await import("./drawings");
+    const out = cleanDrawings([{ id: "p", type: "short", a: { t: 1, p: 1.1 }, b: { t: 9, p: 1.1 }, sl: 1.11, tp: 1.08, color: "#22c55e", hidden: true,
+      ps: { win: "#0000ff", loss: "nope", pop: 0.5, tagOp: 0.1, pfs: 13, qty: false, shade: false, ptxt: "#000000" } }])!;
+    expect(out[0].hidden).toBe(true);
+    expect(out[0].ps).toEqual({ win: "#0000ff", ptxt: "#000000", qty: false, shade: false, pop: 0.5, pfs: 13 });
+    expect(posStyle(out[0].ps).rr).toBe(true);
+    expect(cleanDrawings([{ id: "h", type: "hline", a: { t: 1, p: 1.1 }, color: "#ffffff", hidden: "yes" }])![0].hidden).toBeUndefined();
+  });
 });

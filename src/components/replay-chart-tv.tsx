@@ -75,6 +75,7 @@ const TV_ICONS: Record<string, ReactNode> = {
   arrowdown: tvi(<><path d="M14 23l7-8h-4V6h-6v9H7z" fill="#f23645" fillOpacity="0.4" stroke="#f23645" /></>),
   daterange: tvi(<><path d="M6 5v18M22 5v18M8 14h12M17 11l3 3-3 3" /></>),
   datepricerange: tvi(<><rect x="5" y="6" width="18" height="16" rx="1" /><path d="M14 9v10M11 16l3 3 3-3M9 14h10" /></>),
+  tree: tvi(<><path d="M5 7h3M5 14h3M5 21h3M11 7h12M11 14h12M11 21h12" /></>),
   gear: tvi(<><circle cx="14" cy="14" r="3.2" /><path d="M14 3.5v3M14 21.5v3M3.5 14h3M21.5 14h3M6.6 6.6l2.1 2.1M19.3 19.3l2.1 2.1M6.6 21.4l2.1-2.1M19.3 8.7l2.1-2.1" /></>),
 };
 const TOOL_LABEL: Record<Tool, string> = {
@@ -154,6 +155,7 @@ function NumField({ value, onCommit, step, min, label }: { value: number | null;
 }
 
 const POS_KEY = "pl-pos-style";
+const CLOSED_KEY = "pl-show-closed";
 
 export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone = "UTC", riskAmount, accountSize, events }: {
   candles: Candle[];
@@ -203,7 +205,18 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const [evSel, setEvSel] = useState<string | null>(null);
   // Long/short position settings dialog (TradingView's Inputs / Style), and the trader's saved default look.
   const [posOpen, setPosOpen] = useState<string | null>(null);
-  const [posTab, setPosTab] = useState<"inputs" | "style">("inputs");
+  const [posTab, setPosTab] = useState<"inputs" | "style" | "pnl">("inputs");
+  const [objsOpen, setObjsOpen] = useState(false);
+  const [objSel, setObjSel] = useState<string[]>([]);
+  const [objFilter, setObjFilter] = useState<"all" | "pos">("all");
+  const [showClosed, setShowClosedState] = useState(true);
+  useEffect(() => {
+    try { setShowClosedState(localStorage.getItem(CLOSED_KEY) !== "0"); } catch {}
+  }, []);
+  const setShowClosed = (v: boolean) => {
+    setShowClosedState(v);
+    try { localStorage.setItem(CLOSED_KEY, v ? "1" : "0"); } catch {}
+  };
   const [posDefault, setPosDefaultState] = useState<PosStyle | null>(null);
   useEffect(() => {
     try { setPosDefaultState(cleanPosStyle(JSON.parse(localStorage.getItem(POS_KEY) ?? "null")) ?? null); } catch {}
@@ -521,17 +534,17 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       if (t.tp != null) priceLines.current.push(main.createPriceLine({ price: t.tp, color: UP, lineWidth: 1, lineStyle: LINE_DASHED, lineVisible: false, axisLabelVisible: true, title: "TP" }));
     }
     for (const d of drawings) {
-      if (d.type === "hline") priceLines.current.push(main.createPriceLine({ price: d.a.p, color: d.color, lineWidth: 1, lineVisible: false, axisLabelVisible: true, title: "" }));
+      if (d.type === "hline" && !d.hidden && !hidden) priceLines.current.push(main.createPriceLine({ price: d.a.p, color: d.color, lineWidth: 1, lineVisible: false, axisLabelVisible: true, title: "" }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trades, live.c, drawings, seriesVersion]);
+  }, [trades, live.c, drawings, seriesVersion, hidden]);
 
   // Closed trades: arrows where they opened, a dot where they closed.
   useEffect(() => {
     const m = markersRef.current;
     if (!m) return;
     const marks: SeriesMarker<Time>[] = [];
-    for (const t of trades) {
+    for (const t of showClosed ? trades : []) {
       if (t.exit == null || t.closeT == null || t.closeT > live.t) continue;
       const win = rMultiple(t, t.exit) > 0;
       marks.push({ time: utc(t.openT), position: t.side === "buy" ? "belowBar" : "aboveBar", shape: t.side === "buy" ? "arrowUp" : "arrowDown", color: t.side === "buy" ? "#2962ff" : DOWN });
@@ -539,7 +552,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     }
     marks.sort((a, b) => (a.time as number) - (b.time as number));
     m.setMarkers(marks);
-  }, [trades, live.t, seriesVersion]);
+  }, [trades, live.t, seriesVersion, showClosed]);
 
   // Bring a trade into view.
   const focusKey = focus?.key;
@@ -1021,13 +1034,15 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       const slLines = [st.compact ? `SL ${fmt(d.sl!)} (${pips(risk)})${amount ? ` · ${money2(amount)}` : ""}` : `Stop: ${fmt(d.sl!)} (${pips(risk)}) ${pct(d.sl!)}${amount ? `, Amount: ${money2(amount)}` : ""}`];
       const pnl = res && amount ? (res.closed ? (res.win ? amount * rr : -amount) : ((long ? res.price - d.a.p : d.a.p - res.price) / (risk || 1)) * amount) : null;
       const pnlText = res ? `${pnl != null ? money2(pnl) : `${(((long ? res.price - d.a.p : d.a.p - res.price) / (risk || 1))).toFixed(2)}R`}` : null;
-      const mid = st.compact
-        ? [[pnlText ? `P&L ${pnlText}` : null, qty != null ? `Qty ${qty}` : null, `R:R ${rr.toFixed(2)}`].filter(Boolean).join(" · ")]
+      const midParts = st.compact
+        ? [[st.pnl && pnlText ? `P&L ${pnlText}` : null, st.qty && qty != null ? `Qty ${qty}` : null, st.rr ? `R:R ${rr.toFixed(2)}` : null].filter(Boolean).join(" · ")].filter(Boolean)
         : ([
-          res ? `${res.closed ? "Closed" : "Open"} P&L: ${pnlText}` : null,
-          qty != null ? `Qty: ${qty}` : null,
-          `Risk/Reward Ratio: ${rr.toFixed(2)}`,
+          st.pnl && res ? `${res.closed ? "Closed" : "Open"} P&L: ${pnlText}` : null,
+          st.qty && qty != null ? `Qty: ${qty}` : null,
+          st.rr ? `Risk/Reward Ratio: ${rr.toFixed(2)}` : null,
         ].filter(Boolean) as string[]);
+      const rRes = res ? (res.closed ? (res.win ? rr : -1) : (long ? res.price - d.a.p : d.a.p - res.price) / (risk || 1)) : null;
+      const midBg = hexA(rRes == null ? st.idle : rRes >= 0 ? st.win : st.loss, st.pop);
       const showTags = st.labels === "always" ? isSel || ghost || r - l > 70 : st.labels === "selected" ? isSel || ghost : isSel && ghost;
       const xe = res ? Math.min(r, x(res.i)) : l;
       const ye = res ? y(res.price) : ya;
@@ -1035,14 +1050,14 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         <g className="pl-tvc-pos">
           <rect x={l} width={r - l} y={Math.min(yt, ya)} height={Math.abs(yt - ya)} fill={hexA(st.tp, st.op)} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
           <rect x={l} width={r - l} y={Math.min(ys, ya)} height={Math.abs(ys - ya)} fill={hexA(st.sl, st.op)} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
-          {res && xe > l && <rect x={l} width={xe - l} y={Math.min(ya, ye)} height={Math.abs(ye - ya)} fill={hexA(res.win ? st.tp : st.sl, Math.min(0.9, st.op + 0.15))} pointerEvents="none" />}
-          {res && xe > l && <line x1={l} y1={ya} x2={xe} y2={ye} stroke="#787b86" strokeWidth={1} strokeDasharray="4 3" pointerEvents="none" />}
+          {st.shade && res && xe > l && <rect x={l} width={xe - l} y={Math.min(ya, ye)} height={Math.abs(ye - ya)} fill={hexA(res.win ? st.tp : st.sl, Math.min(0.9, st.op + 0.15))} pointerEvents="none" />}
+          {st.shade && res && xe > l && <line x1={l} y1={ya} x2={xe} y2={ye} stroke="#787b86" strokeWidth={1} strokeDasharray="4 3" pointerEvents="none" />}
           <line x1={l} x2={r} y1={ya} y2={ya} stroke={st.line} strokeWidth={st.lw} />
           {showTags && (
             <>
-              {tag(cx, long ? yt - st.fs - 3 : yt + st.fs + 3, tpLines, st.tp, st.txt, undefined, st.fs)}
-              {tag(cx, long ? ys + st.fs + 3 : ys - st.fs - 3, slLines, st.sl, st.txt, undefined, st.fs)}
-              {tag(cx, ya, mid, res ? (res.win ? st.tp : st.sl) : "rgba(30,34,45,0.92)", st.txt, undefined, st.fs)}
+              {tag(cx, long ? yt - st.fs - 3 : yt + st.fs + 3, tpLines, hexA(st.tp, st.tagOp), st.txt, undefined, st.fs)}
+              {tag(cx, long ? ys + st.fs + 3 : ys - st.fs - 3, slLines, hexA(st.sl, st.tagOp), st.txt, undefined, st.fs)}
+              {midParts.length > 0 && tag(cx, ya, midParts, midBg, st.ptxt, undefined, st.pfs)}
             </>
           )}
         </g>
@@ -1114,19 +1129,20 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const yNow = y(live.c);
     const slMoney = ((long ? t.sl - t.entry : t.entry - t.sl) / risk) * t.risk;
     const st = posStyle(undefined, posDefault);
+    const extra = [...(st.qty && qty != null ? [`Qty: ${qty}`] : []), ...(st.rr && rr != null ? [`Risk/Reward Ratio: ${rr.toFixed(2)}`] : [])];
     const mid = t.pending
-      ? [`${long ? "Buy" : "Sell"} ${t.pending} @ ${fmt(t.entry)}`, ...(qty != null ? [`Qty: ${qty}`] : []), ...(rr != null ? [`Risk/Reward Ratio: ${rr.toFixed(2)}`] : [])]
-      : [`Open P&L: ${money ? money2(pnl) : `${(long ? live.c - t.entry : t.entry - live.c) >= 0 ? "+" : "-"}${pips(live.c - t.entry)} pips`} (${rNow >= 0 ? "+" : ""}${rNow.toFixed(2)}R)`, ...(qty != null ? [`Qty: ${qty}`] : []), ...(rr != null ? [`Risk/Reward Ratio: ${rr.toFixed(2)}`] : [])];
+      ? [`${long ? "Buy" : "Sell"} ${t.pending} @ ${fmt(t.entry)}`, ...extra]
+      : [...(st.pnl ? [`Open P&L: ${money ? money2(pnl) : `${(long ? live.c - t.entry : t.entry - live.c) >= 0 ? "+" : "-"}${pips(live.c - t.entry)} pips`} (${rNow >= 0 ? "+" : ""}${rNow.toFixed(2)}R)`] : []), ...extra];
     return (
       <g key={t.id} className={`pl-tvc-pos is-trade ${t.pending ? "is-pending" : ""}`} pointerEvents="none">
         {yt != null && <rect x={l} width={r - l} y={Math.min(yt, ya)} height={Math.abs(yt - ya)} fill={hexA(st.tp, st.op)} />}
         <rect x={l} width={r - l} y={Math.min(ys, ya)} height={Math.abs(ys - ya)} fill={hexA(st.sl, st.op)} />
-        {!t.pending && xNow > l && <rect x={l} width={xNow - l} y={Math.min(ya, yNow)} height={Math.abs(yNow - ya)} fill={hexA(rNow >= 0 ? st.tp : st.sl, Math.min(0.9, st.op + 0.15))} />}
-        {!t.pending && xNow > l && <line x1={l} y1={ya} x2={xNow} y2={yNow} stroke="#787b86" strokeWidth={1} strokeDasharray="4 3" />}
+        {st.shade && !t.pending && xNow > l && <rect x={l} width={xNow - l} y={Math.min(ya, yNow)} height={Math.abs(yNow - ya)} fill={hexA(rNow >= 0 ? st.tp : st.sl, Math.min(0.9, st.op + 0.15))} />}
+        {st.shade && !t.pending && xNow > l && <line x1={l} y1={ya} x2={xNow} y2={yNow} stroke="#787b86" strokeWidth={1} strokeDasharray="4 3" />}
         <line x1={l} x2={r} y1={ya} y2={ya} stroke={long ? "#2962ff" : "#f23645"} strokeWidth={1.2} strokeDasharray={t.pending ? "5 4" : undefined} />
-        {st.labels !== "never" && yt != null && tag(cx, long ? yt - st.fs - 3 : yt + st.fs + 3, [`Target: ${fmt(t.tp!)} (${pips(reward!)}) ${pct(t.tp!)}${money ? `, Amount: ${money2(t.risk * rr!)}` : ""}`], st.tp, st.txt, undefined, st.fs)}
-        {st.labels !== "never" && tag(cx, long ? ys + st.fs + 3 : ys - st.fs - 3, [`Stop: ${fmt(t.sl)} (${pips(Math.abs(t.entry - t.sl))}) ${pct(t.sl)}${money ? `, Amount: ${slMoney < 0 ? money2(-slMoney) : `+${money2(slMoney)}`}` : ""}`], t.sl === t.entry ? "#787b86" : st.sl, st.txt, undefined, st.fs)}
-        {tag(cx, ya, mid, t.pending ? "rgba(30,34,45,0.92)" : rNow >= 0 ? st.tp : st.sl, st.txt, undefined, st.fs)}
+        {st.labels !== "never" && yt != null && tag(cx, long ? yt - st.fs - 3 : yt + st.fs + 3, [`Target: ${fmt(t.tp!)} (${pips(reward!)}) ${pct(t.tp!)}${money ? `, Amount: ${money2(t.risk * rr!)}` : ""}`], hexA(st.tp, st.tagOp), st.txt, undefined, st.fs)}
+        {st.labels !== "never" && tag(cx, long ? ys + st.fs + 3 : ys - st.fs - 3, [`Stop: ${fmt(t.sl)} (${pips(Math.abs(t.entry - t.sl))}) ${pct(t.sl)}${money ? `, Amount: ${slMoney < 0 ? money2(-slMoney) : `+${money2(slMoney)}`}` : ""}`], t.sl === t.entry ? "#787b86" : hexA(st.sl, st.tagOp), st.txt, undefined, st.fs)}
+        {mid.length > 0 && tag(cx, ya, mid, hexA(t.pending ? st.idle : rNow >= 0 ? st.win : st.loss, st.pop), st.ptxt, undefined, st.pfs)}
       </g>
     );
   };
@@ -1275,6 +1291,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
           }}>
           {confirmClear ? <b>✓</b> : TV_ICONS.trash}
         </button>
+        <button type="button" className={objsOpen ? "is-on" : ""} aria-pressed={objsOpen} title={tr("Object tree")} aria-label={tr("Object tree")}
+          onClick={() => { setObjsOpen((o) => !o); setObjSel([]); setPosOpen(null); setStudiesOpen(false); setSettingsOpen(false); }}>{TV_ICONS.tree}</button>
         <span className="pl-rc-sep" />
         <button type="button" className={studiesOpen ? "is-on" : ""} aria-pressed={studiesOpen} title={tr("Indicators")} aria-label={tr("Indicators")} onClick={() => { setStudiesOpen((o) => !o); setSettingsOpen(false); }}>
           <span className="pl-rc-fx">ƒx</span>
@@ -1332,7 +1350,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
                 <title>{`${m.e.currency} · ${m.e.title}`}</title>
               </g>
             ))}
-            {trades.filter((t) => t.exit != null && t.closeT! <= live.t).map((t) => {
+            {showClosed && trades.filter((t) => t.exit != null && t.closeT! <= live.t).map((t) => {
               const xa = x(barPos(times, t.openT, step));
               const xb = x(barPos(times, t.closeT!, step));
               if (xb < 0 || xa > w) return null;
@@ -1346,7 +1364,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
               const [bx1, bx2] = tradeBox(t);
               return <line key={`${t.id}-${which}`} x1={bx1} x2={bx2} y1={y(v)} y2={y(v)} className="pl-tvc-hitline is-level" data-hit="level" data-id={t.id} data-which={which} />;
             }))}
-            {!hidden && drawings.map((d) => renderDrawing(d))}
+            {!hidden && drawings.filter((d) => !d.hidden).map((d) => renderDrawing(d))}
             {draft && renderDrawing(draft, true)}
           </svg>
         )}
@@ -1401,12 +1419,74 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             <button type="button" className="pl-btn pl-tvc-reset" onClick={() => setLook(null)}>{tr("Reset to default")}</button>
           </div>
         )}
+        {objsOpen && (() => {
+          const list = drawings.filter((d) => objFilter === "all" || isPosition(d.type));
+          const ids = list.map((d) => d.id);
+          const allOn = ids.length > 0 && ids.every((id) => objSel.includes(id));
+          const sel = objSel.filter((id) => drawings.some((d) => d.id === id));
+          const when = (t: number) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tf === "D1" ? "UTC" : timeZone }).format(t * 1000);
+          const remove = (rm: string[]) => {
+            setDrawings((ds) => ds.filter((d) => !rm.includes(d.id)));
+            setObjSel((s0) => s0.filter((id) => !rm.includes(id)));
+            if (selected && rm.includes(selected)) setSelected(null);
+          };
+          const setHid = (hid: string[], v: boolean) => {
+            setDrawings((ds) => ds.map((d) => (hid.includes(d.id) ? { ...d, hidden: v || undefined } : d)));
+            if (v && selected && hid.includes(selected)) setSelected(null);
+          };
+          return (
+            <div className="pl-rc-studies pl-tvc-settings pl-tvc-posset pl-tvc-objs" role="dialog" aria-label={tr("Object tree")}>
+              <div className="pl-rc-studies-head"><b>{tr("Object tree")}</b><button type="button" onClick={() => setObjsOpen(false)} aria-label={tr("Close")}>✕</button></div>
+              <div className="pl-seg">
+                {(["all", "pos"] as const).map((f) => (
+                  <button key={f} type="button" className={objFilter === f ? "is-on" : ""} aria-pressed={objFilter === f} onClick={() => { setObjFilter(f); setObjSel([]); }}>
+                    {tr(f === "all" ? "All drawings" : "Positions")} ({f === "all" ? drawings.length : drawings.filter((d) => isPosition(d.type)).length})
+                  </button>
+                ))}
+              </div>
+              {list.length === 0 ? <p className="pl-tvc-empty">{tr(objFilter === "pos" ? "No positions on the chart." : "No drawings on the chart.")}</p> : (
+                <>
+                  <div className="pl-tvc-objbar">
+                    <label className="pl-rc-study"><input type="checkbox" checked={allOn} onChange={(e) => setObjSel(e.target.checked ? ids : [])} aria-label={tr("Select all")} /><span>{tr("Select all")}</span></label>
+                    <span className="pl-tvc-objact">
+                      <button type="button" className="pl-btn" disabled={!sel.length} onClick={() => setHid(sel, true)}>{tr("Hide")}</button>
+                      <button type="button" className="pl-btn" disabled={!sel.length} onClick={() => setHid(sel, false)}>{tr("Show")}</button>
+                      <button type="button" className="pl-btn is-danger" disabled={!sel.length} onClick={() => remove(sel)}>{tr("Delete")}{sel.length ? ` (${sel.length})` : ""}</button>
+                    </span>
+                  </div>
+                  <ul className="pl-tvc-objlist">
+                    {list.slice().reverse().map((d) => {
+                      const pos = isPosition(d.type) && d.b;
+                      const res = pos ? outcome(d) : null;
+                      return (
+                        <li key={d.id} className={`${d.hidden ? "is-hidden" : ""} ${selected === d.id ? "is-sel" : ""}`}>
+                          <input type="checkbox" checked={objSel.includes(d.id)} aria-label={tr("Select")} onChange={(e) => setObjSel((s0) => (e.target.checked ? [...s0, d.id] : s0.filter((id) => id !== d.id)))} />
+                          <span className="pl-tvc-objicon" style={{ color: pos ? (d.type === "long" ? "#089981" : "#f23645") : d.color }}>{TV_ICONS[d.type as keyof typeof TV_ICONS] ?? TV_ICONS.trend}</span>
+                          <button type="button" className="pl-tvc-objname" disabled={d.hidden} onClick={() => setSelected(d.id)}>
+                            <b>{tr(TOOL_LABEL[d.type])}</b>
+                            <small>{pos ? `${fmt(d.a.p)} · SL ${fmt(d.sl!)} · TP ${fmt(d.tp!)}` : `${fmt(d.a.p)} · ${when(d.a.t)}`}</small>
+                          </button>
+                          {res?.closed && <span className={`pl-tvc-objres ${res.win ? "is-win" : "is-loss"}`}>{tr(res.win ? "Target hit" : "Stop hit")}</span>}
+                          {pos && <button type="button" className="pl-tvc-objbtn" title={tr("Position settings")} aria-label={tr("Position settings")} onClick={() => { setObjsOpen(false); setSelected(d.id); setPosOpen(d.id); }}>{TV_ICONS.gear}</button>}
+                          <button type="button" className="pl-tvc-objbtn" title={tr(d.hidden ? "Show" : "Hide")} aria-label={tr(d.hidden ? "Show" : "Hide")} onClick={() => setHid([d.id], !d.hidden)}>{d.hidden ? TV_ICONS.eyeOff : TV_ICONS.eye}</button>
+                          <button type="button" className="pl-tvc-objbtn is-danger" title={tr("Delete")} aria-label={tr("Delete")} onClick={() => remove([d.id])}>{TV_ICONS.trash}</button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+              <b className="pl-tvc-sub">{tr("Trades on the chart")}</b>
+              <label className="pl-rc-study"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /><span>{tr("Show closed trades (arrows and lines)")}</span></label>
+            </div>
+          );
+        })()}
         {posDraw && (
           <div className="pl-rc-studies pl-tvc-settings pl-tvc-posset" role="dialog" aria-label={tr("Position settings")}>
             <div className="pl-rc-studies-head"><b>{tr(posDraw.type === "long" ? "Long position" : "Short position")}</b><button type="button" onClick={() => setPosOpen(null)} aria-label={tr("Close")}>✕</button></div>
             <div className="pl-tvc-tabs" role="tablist">
-              {(["inputs", "style"] as const).map((tb) => (
-                <button key={tb} type="button" role="tab" aria-selected={posTab === tb} className={posTab === tb ? "is-on" : ""} onClick={() => setPosTab(tb)}>{tr(tb === "inputs" ? "Inputs" : "Style")}</button>
+              {(["inputs", "style", "pnl"] as const).map((tb) => (
+                <button key={tb} type="button" role="tab" aria-selected={posTab === tb} className={posTab === tb ? "is-on" : ""} onClick={() => setPosTab(tb)}>{tr(tb === "inputs" ? "Inputs" : tb === "style" ? "Style" : "P&L label")}</button>
               ))}
             </div>
             {posTab === "inputs" ? (() => {
@@ -1453,6 +1533,43 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
                   </div>
                 </div>
               );
+            })() : posTab === "pnl" ? (() => {
+              const st = posStyle(posDraw.ps, posDefault);
+              const setPs = (patch: PosStyle) => updatePos({ ps: { ...(posDraw.ps ?? {}), ...patch } });
+              const swatch = (k: "win" | "loss" | "idle", label: string) => (
+                <label className="pl-tvc-swatch"><span>{tr(label)}</span><span className="pl-tvc-colorpick"><input type="color" value={st[k]} onChange={(e) => setPs({ [k]: e.target.value })} aria-label={tr(label)} /></span></label>
+              );
+              return (
+                <div className="pl-tvc-form">
+                  <div className="pl-tvc-pnlprev" style={{ background: hexA(st.win, st.pop), color: st.ptxt, fontSize: st.pfs }}>
+                    {[st.pnl ? "Closed P&L: 1,500.00" : null, st.qty ? "Qty: 2.49" : null, st.rr ? "Risk/Reward Ratio: 3.00" : null].filter(Boolean).map((l) => <span key={l}>{l}</span>)}
+                  </div>
+                  <div className="pl-tvc-swatches">
+                    {swatch("win", "In profit")}
+                    {swatch("loss", "In loss")}
+                    {swatch("idle", "Not started")}
+                  </div>
+                  <label className="pl-tvc-range"><span>{tr("Label opacity")} <b>{Math.round(st.pop * 100)}%</b></span>
+                    <input type="range" min={20} max={100} step={5} value={Math.round(st.pop * 100)} onChange={(e) => setPs({ pop: Number(e.target.value) / 100 })} />
+                  </label>
+                  <div className="pl-tvc-set-row">
+                    <span>{tr("Text")}</span>
+                    <label className="pl-tvc-colorpick"><input type="color" value={st.ptxt} onChange={(e) => setPs({ ptxt: e.target.value })} aria-label={tr("P&L text colour")} /></label>
+                    <select aria-label={tr("P&L font size")} value={st.pfs} onChange={(e) => setPs({ pfs: Number(e.target.value) })}>
+                      {[9, 10, 11, 12, 13, 14, 16, 18].map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </div>
+                  <b className="pl-tvc-sub">{tr("Show")}</b>
+                  <label className="pl-rc-study"><input type="checkbox" checked={st.pnl} onChange={(e) => setPs({ pnl: e.target.checked })} /><span>{tr("P&L (open / closed)")}</span></label>
+                  <label className="pl-rc-study"><input type="checkbox" checked={st.qty} onChange={(e) => setPs({ qty: e.target.checked })} /><span>{tr("Quantity")}</span></label>
+                  <label className="pl-rc-study"><input type="checkbox" checked={st.rr} onChange={(e) => setPs({ rr: e.target.checked })} /><span>{tr("Risk/reward ratio")}</span></label>
+                  <label className="pl-rc-study"><input type="checkbox" checked={st.shade} onChange={(e) => setPs({ shade: e.target.checked })} /><span>{tr("Shade the move")}</span></label>
+                  <div className="pl-tvc-set-row is-actions">
+                    <button type="button" className="pl-btn" onClick={() => savePosDefault(cleanPosStyle(st) ?? null)}>{tr("Save as default")}</button>
+                    <button type="button" className="pl-btn" onClick={() => updatePos({ ps: undefined })}>{tr("Reset")}</button>
+                  </div>
+                </div>
+              );
             })() : (() => {
               const st = posStyle(posDraw.ps, posDefault);
               const setPs = (patch: PosStyle) => updatePos({ ps: { ...(posDraw.ps ?? {}), ...patch } });
@@ -1491,6 +1608,9 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
                       ))}
                     </div>
                   </div>
+                  <label className="pl-tvc-range"><span>{tr("Label opacity")} <b>{Math.round(st.tagOp * 100)}%</b></span>
+                    <input type="range" min={20} max={100} step={5} value={Math.round(st.tagOp * 100)} onChange={(e) => setPs({ tagOp: Number(e.target.value) / 100 })} />
+                  </label>
                   <label className="pl-rc-study"><input type="checkbox" checked={st.compact} onChange={(e) => setPs({ compact: e.target.checked })} /><span>{tr("Compact stats")}</span></label>
                   <div className="pl-tvc-set-row is-actions">
                     <button type="button" className="pl-btn" onClick={() => savePosDefault(cleanPosStyle(st) ?? null)}>{tr("Save as default")}</button>

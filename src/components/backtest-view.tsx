@@ -261,7 +261,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const ctlRef = useRef<HTMLDivElement | null>(null);
   const [floatCtl, setFloatCtl] = useState(true);
-  const [ctlPos, setCtlPos] = useState({ x: 0.03, y: 0.8 });
+  const [ctlPos, setCtlPos] = useState({ x: 0.4, y: 0.92 });
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem("pl-bt-controls");

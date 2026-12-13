@@ -2573,3 +2573,40 @@ html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
 .pl-tvc-set-row .pl-seg button { font-size: 11.5px; padding: 5px 8px; }
 .pl-tvc-set-row.is-actions { justify-content: space-between; margin-top: 4px; }
 .pl-tvc-set-row.is-actions .pl-btn { padding: 7px 12px; font-size: 12.5px; }
+
+/* Position P&L label tab */
+.pl-tvc-pnlprev { display: grid; gap: 1px; justify-items: center; padding: 6px 10px; border-radius: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pl-tvc-swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pl-tvc-swatch { display: grid; justify-items: center; gap: 4px; font-size: 11.5px; color: var(--pl-muted); text-align: center; }
+
+/* Object tree: every drawing and position, to pick, hide or delete */
+.pl-tvc-objs { width: min(360px, calc(100% - 8px)); }
+.pl-tvc-objs > .pl-seg { width: 100%; }
+.pl-tvc-objs > .pl-seg button { flex: 1; font-size: 12px; }
+.pl-tvc-empty { margin: 4px 0; font-size: 12.5px; color: var(--pl-muted); }
+.pl-tvc-objbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.pl-tvc-objact { display: flex; gap: 4px; }
+.pl-tvc-objact .pl-btn { padding: 5px 9px; font-size: 12px; }
+.pl-tvc-objact .pl-btn:disabled { opacity: 0.45; cursor: default; }
+.pl-btn.is-danger:not(:disabled) { color: #fff; background: #e11d48; border-color: #e11d48; }
+.pl-tvc-objlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 260px; overflow-y: auto; }
+.pl-tvc-objlist li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 8px; }
+.pl-tvc-objlist li.is-sel { background: rgba(41, 98, 255, 0.14); }
+.pl-tvc-objlist li.is-hidden .pl-tvc-objname, .pl-tvc-objlist li.is-hidden .pl-tvc-objicon { opacity: 0.4; }
+.pl-tvc-objlist input[type="checkbox"] { accent-color: #2962ff; width: 16px; height: 16px; flex: none; }
+.pl-tvc-objicon { display: grid; place-items: center; flex: none; }
+.pl-tvc-objicon svg { width: 20px; height: 20px; }
+.pl-tvc-objname { all: unset; cursor: pointer; flex: 1; min-width: 0; display: grid; }
+.pl-tvc-objname b { font-size: 12.5px; font-weight: 600; color: var(--pl-strong); text-transform: none; letter-spacing: 0; margin: 0; }
+.pl-tvc-objname small { font-size: 11px; color: var(--pl-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.pl-tvc-objres { flex: none; font-size: 10.5px; font-weight: 600; padding: 2px 6px; border-radius: 999px; }
+.pl-tvc-objres.is-win { color: #089981; background: rgba(8, 153, 129, 0.14); }
+.pl-tvc-objres.is-loss { color: #f23645; background: rgba(242, 54, 69, 0.14); }
+.pl-tvc-objbtn { all: unset; cursor: pointer; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--pl-muted); flex: none; }
+.pl-tvc-objbtn svg { width: 18px; height: 18px; }
+.pl-tvc-objbtn:hover { background: rgb(var(--pl-ink) / 0.08); color: var(--pl-strong); }
+.pl-tvc-objbtn.is-danger:hover { color: #f23645; }
+@media (max-width: 560px) { .pl-tvc-objres { display: none; } }
+/* Chart dialogs sit above the floating replay controls */
+.pl-tvc-chart .pl-rc-studies { z-index: 11; }
+.pl-tvc-form > label.pl-rc-study { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--pl-strong); }
