@@ -109,11 +109,13 @@ export async function syncRows(rows: Row[], minGapSec = 0): Promise<number> {
   return changed;
 }
 
-/** The user's paper accounts (a $100,000 one is made the first time). */
+/** The user's practice accounts (a $100,000 one is made the first time). */
 export async function accountsOf(userId: string) {
+  // The first accounts were called "Paper Trading"; they're "Practice account" now.
+  await db.paperAccount.updateMany({ where: { userId, name: "Paper Trading" }, data: { name: "Practice account" } });
   let list = await db.paperAccount.findMany({ where: { userId }, orderBy: { createdAt: "asc" } });
   if (list.length === 0) {
-    await db.paperAccount.create({ data: { userId, name: "Paper Trading", startBalance: DEFAULT_BALANCE, balance: DEFAULT_BALANCE } });
+    await db.paperAccount.create({ data: { userId, name: "Practice account", startBalance: DEFAULT_BALANCE, balance: DEFAULT_BALANCE } });
     list = await db.paperAccount.findMany({ where: { userId }, orderBy: { createdAt: "asc" } });
   }
   return list;

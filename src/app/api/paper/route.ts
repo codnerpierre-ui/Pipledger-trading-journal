@@ -70,7 +70,7 @@ export async function POST(req: Request) {
   switch (b.action) {
     case "order": {
       const inst = chartInstrument(String(b.symbol ?? ""));
-      if (!inst || !tradable(inst.id)) return fail(400, "This market can't be paper traded.");
+      if (!inst || !tradable(inst.id)) return fail(400, "This market can't be traded on a practice account.");
       const side: PaperSide | null = b.side === "buy" || b.side === "sell" ? b.side : null;
       const type: PaperType | null = b.type === "market" || b.type === "limit" || b.type === "stop" ? b.type : null;
       const lots = cleanLots(b.lots);
@@ -134,9 +134,9 @@ export async function POST(req: Request) {
       break;
     }
     case "account": {
-      if (accounts.length >= MAX_ACCOUNTS) return fail(400, `You can have up to ${MAX_ACCOUNTS} paper accounts.`);
+      if (accounts.length >= MAX_ACCOUNTS) return fail(400, `You can have up to ${MAX_ACCOUNTS} practice accounts.`);
       const bal = START_BALANCES.includes(b.balance as number) ? (b.balance as number) : 100_000;
-      const name = typeof b.name === "string" && b.name.trim() ? b.name.trim().slice(0, 40) : `Paper account ${accounts.length + 1}`;
+      const name = typeof b.name === "string" && b.name.trim() ? b.name.trim().slice(0, 40) : `Practice account ${accounts.length + 1}`;
       const created = await db.paperAccount.create({ data: { userId: user.id, name, startBalance: bal, balance: bal } });
       return Response.json(await state(user.id, created.id));
     }
@@ -152,7 +152,7 @@ export async function POST(req: Request) {
       break;
     }
     case "delete": {
-      if (accounts.length <= 1) return fail(400, "Keep at least one paper account.");
+      if (accounts.length <= 1) return fail(400, "Keep at least one practice account.");
       await db.paperAccount.delete({ where: { id: acc.id } });
       return Response.json(await state(user.id, null));
     }

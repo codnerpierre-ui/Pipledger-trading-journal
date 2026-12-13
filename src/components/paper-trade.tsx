@@ -1,12 +1,13 @@
 "use client";
 
-// Paper trading by PipLedger on the live chart: an order ticket, open positions and orders,
-// several simulated accounts, and where broker connections will go.
+// Practice (demo) trading by PipLedger on the live chart: an order ticket, open positions and
+// orders, several simulated accounts, and where broker connections will go.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BtInstrument } from "@/lib/backtest";
 import { START_BALANCES, lotsForRisk, pnlUsd, tradable, type PaperPos, type PaperSide, type PaperType } from "@/lib/paper";
 import { T, useT, useTimeZone } from "./prefs";
+import { Portal } from "./portal";
 
 export interface PaperAccountLite { id: string; name: string; startBalance: number; balance: number }
 export interface PaperState {
@@ -35,7 +36,7 @@ export function usePaper(symbol: string, fast: boolean) {
     try {
       const r = await fetch(`/api/paper?symbol=${symbol}${acct.current ? `&account=${acct.current}` : ""}`, { cache: "no-store" });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error ?? "Paper trading is unavailable right now.");
+      if (!r.ok) throw new Error(j.error ?? "Practice trading is unavailable right now.");
       acct.current = j.account;
       setData(j);
       setErr(null);
@@ -91,8 +92,8 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, prefill, onClo
   const tr = useT();
   const tz = useTimeZone();
   const { data, err, busy, act } = paper;
-  const [tab, setTab] = useState<"order" | "positions">("order");
-  const [menu, setMenu] = useState<null | "accounts" | "more">(null);
+  const [view, setView] = useState<"ticket" | "open" | "history">("ticket");
+  const [menu, setMenu] = useState(false);
   const [dialog, setDialog] = useState<null | "new" | "broker" | "rename">(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const flash = (ok: boolean, text: string) => { setMsg({ ok, text }); setTimeout(() => setMsg(null), 3500); };
@@ -100,10 +101,12 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, prefill, onClo
   // Ticket
   const [side, setSide] = useState<PaperSide>("buy");
   const [type, setType] = useState<PaperType>("market");
+  const [sizeMode, setSizeMode] = useState<"lots" | "risk">("lots");
   const [lotsText, setLotsText] = useState("0.10");
+  const [riskText, setRiskText] = useState("1");
   const [priceText, setPriceText] = useState("");
-  const [slOn, setSlOn] = useState(false);
-  const [tpOn, setTpOn] = useState(false);
+  const [slOn, setSlOn] = useState(true);
+  const [tpOn, setTpOn] = useState(true);
   const [slText, setSlText] = useState("");
   const [tpText, setTpText] = useState("");
   const fmt = (v: number) => v.toFixed(inst.digits);
@@ -112,23 +115,27 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, prefill, onClo
     if (!prefill || prefill.key === lastPrefill.current) return;
     lastPrefill.current = prefill.key;
     const id = setTimeout(() => {
-      setTab("order");
+      setView("ticket");
       setSide(prefill.side);
       setType(prefill.type);
       if (prefill.price != null) setPriceText(fmt(prefill.price));
       setSlOn(true); setSlText(fmt(prefill.sl));
       setTpOn(true); setTpText(fmt(prefill.tp));
-      if (prefill.lots) setLotsText(prefill.lots.toFixed(2));
+      if (prefill.lots) { setSizeMode("lots"); setLotsText(prefill.lots.toFixed(2)); }
     }, 0);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill]);
 
-  const lots = Number(lotsText);
   const at = type === "market" ? price : Number(priceText) || null;
   const sl = slOn ? Number(slText) || null : null;
   const tp = tpOn ? Number(tpText) || null : null;
   const rate = data?.chartRate ?? null;
+  const bal = data?.summary.balance ?? 0;
+  const riskPct = Number(riskText);
+  const lots = sizeMode === "lots"
+    ? Number(lotsText)
+    : at != null && sl != null && riskPct > 0 ? lotsForRisk(inst.id, side, at, sl, (bal * riskPct) / 100, rate) ?? 0 : 0;
   const riskUsd = at != null && sl != null && lots > 0 ? pnlUsd(inst.id, side, lots, at, sl, rate) : null;
   const rewardUsd = at != null && tp != null && lots > 0 ? pnlUsd(inst.id, side, lots, at, tp, rate) : null;
   const pipsTo = (v: number | null) => (v != null && at != null ? Math.abs(v - at) / inst.pip : null);
@@ -137,19 +144,38 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, prefill, onClo
     const dir = (side === "buy" ? 1 : -1) * (which === "sl" ? -1 : 1);
     (which === "sl" ? setSlText : setTpText)(fmt(at + dir * pipsV * inst.pip));
   };
-  const turnOn = (which: "sl" | "tp", on: boolean) => {
-    (which === "sl" ? setSlOn : setTpOn)(on);
-    if (on && at != null && !(which === "sl" ? slText : tpText)) setPips(which, which === "sl" ? 20 : 40);
+  // Stop and target follow the side and price until the trader types them.
+  const defPips = inst.pip >= 1 ? Math.max(20, Math.round((price ?? 0) * 0.002)) : 20;
+  useEffect(() => {
+    if (at == null) return;
+    const id = setTimeout(() => {
+      if (slOn && !slText) setPips("sl", defPips);
+      if (tpOn && !tpText) setPips("tp", defPips * 2);
+    }, 0);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at == null, slOn, tpOn]);
+  const flip = (s: PaperSide) => {
+    if (s === side) return;
+    setSide(s);
+    // Keep the same distances on the other side.
+    const sp = pipsTo(sl);
+    const tpp = pipsTo(tp);
+    setTimeout(() => {
+      if (at == null) return;
+      const d = s === "buy" ? 1 : -1;
+      if (sp) setSlText(fmt(at - d * sp * inst.pip));
+      if (tpp) setTpText(fmt(at + d * tpp * inst.pip));
+    }, 0);
   };
   const acc = data?.accounts.find((a) => a.id === data.account);
   const canTrade = tradable(inst.id);
-  const units = lots > 0 ? Math.round(lots * 100_000) : 0;
 
   const submit = async () => {
-    if (!(lots > 0)) return flash(false, tr("Enter a size."));
+    if (!(lots > 0)) return flash(false, tr(sizeMode === "risk" && sl == null ? "Set a stop to size by risk." : "Enter a size."));
     const e = await act({ action: "order", symbol: inst.id, side, type, lots, price: type === "market" ? undefined : at, sl, tp });
     if (e) flash(false, tr(e));
-    else { flash(true, tr(type === "market" ? "Order filled." : "Order placed.")); setTab("positions"); }
+    else { flash(true, tr(type === "market" ? "Order filled." : "Order placed.")); setView("open"); }
   };
 
   const positions = data?.positions ?? [];
@@ -158,148 +184,191 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, prefill, onClo
   const openNow = useMemo(() => positions.reduce((sum, p) => sum + (openPnl(p, priceOf(p.symbol), rateOf(p.symbol)) ?? 0), 0),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [positions, price, data]);
-  const bal = data?.summary.balance ?? 0;
+  const equity = bal + openNow;
+  const today = data ? data.summary.today - data.summary.open + openNow : 0;
+  const net = acc ? equity - acc.startBalance : 0;
   const when = (t: number) => new Date(t * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz });
+  const kindLabel = (s: PaperSide, t: PaperType) => tr(t === "market" ? (s === "buy" ? "Buy" : "Sell") : s === "buy" ? (t === "limit" ? "Buy limit" : "Buy stop") : t === "limit" ? "Sell limit" : "Sell stop");
 
   return (
-    <div className="pl-pt-back" onClick={onClose}>
-      <aside className="pl-pt" role="dialog" aria-label={tr("Trade")} onClick={(e) => e.stopPropagation()}>
+    <Portal>
+    <div className="pl-pt-back">
+      <aside className="pl-pt" role="dialog" aria-label={tr("Trade")}>
         <i className="pl-pt-grab" aria-hidden />
         <header className="pl-pt-head">
-          <div className="pl-pt-tabs" role="tablist">
-            <button type="button" role="tab" aria-selected={tab === "order"} className={tab === "order" ? "is-on" : ""} onClick={() => setTab("order")}><T>{"Order"}</T></button>
-            <button type="button" role="tab" aria-selected={tab === "positions"} className={tab === "positions" ? "is-on" : ""} onClick={() => setTab("positions")}>
-              <T>{"Positions"}</T>{positions.length ? <em>{positions.length}</em> : null}
+          <span className="pl-pt-mark" aria-hidden><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 14l4-4 3 3 7-7M13 6h4v4" /></svg></span>
+          <div className="pl-pt-title"><b><T>{"Trade"}</T></b><small>{inst.id}</small></div>
+          <div className="pl-pt-acct">
+            <button type="button" className="pl-pt-chip" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+              <span className="pl-pt-demo"><T>{"Demo"}</T></span>
+              <span className="pl-pt-chip-name">{acc?.name ?? tr("Practice account")}</span>
+              <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
             </button>
+            {menu && (
+              <div className="pl-pt-menu" role="menu">
+                <small><T>{"Accounts"}</T></small>
+                {data?.accounts.map((a) => (
+                  <button key={a.id} type="button" role="menuitemradio" aria-checked={a.id === data.account} className={a.id === data.account ? "is-on" : ""} onClick={() => { paper.switchAccount(a.id); setMenu(false); }}>
+                    <span className="pl-pt-demo"><T>{"Demo"}</T></span>
+                    <span className="pl-pt-menu-name">{a.name}</span>
+                    <em>{usd(a.balance)}</em>
+                  </button>
+                ))}
+                <button type="button" role="menuitem" className="is-add" onClick={() => { setDialog("new"); setMenu(false); }}>＋ <T>{"New practice account"}</T></button>
+                <hr />
+                <button type="button" role="menuitem" onClick={() => { setDialog("rename"); setMenu(false); }}><T>{"Rename account"}</T></button>
+                <button type="button" role="menuitem" onClick={async () => {
+                  setMenu(false);
+                  if (!window.confirm(tr("Reset this practice account? Its positions and history are removed and the balance goes back to the start."))) return;
+                  const e = await act({ action: "reset" });
+                  flash(!e, e ? tr(e) : tr("Account reset."));
+                }}><T>{"Reset account"}</T></button>
+                <button type="button" role="menuitem" className="is-danger" disabled={(data?.accounts.length ?? 0) <= 1} onClick={async () => {
+                  setMenu(false);
+                  if (!window.confirm(tr("Delete this practice account and its history?"))) return;
+                  const e = await act({ action: "delete" });
+                  if (e) flash(false, tr(e));
+                }}><T>{"Delete account"}</T></button>
+                <hr />
+                <button type="button" role="menuitem" className="is-broker" onClick={() => { setDialog("broker"); setMenu(false); }}>
+                  <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><path d="M8 12l4-4M7 9l-2 2a3 3 0 0 0 4 4l2-2M13 11l2-2a3 3 0 0 0-4-4L9 7" /></svg>
+                  <T>{"Connect a broker"}</T>
+                </button>
+              </div>
+            )}
           </div>
           <button type="button" className="pl-pt-x" onClick={onClose} aria-label={tr("Close")}>✕</button>
         </header>
 
         <div className="pl-pt-body">
-          <div className="pl-pt-acct">
-            <button type="button" className="pl-pt-acct-btn" aria-expanded={menu === "accounts"} onClick={() => setMenu((m) => (m === "accounts" ? null : "accounts"))}>
-              <span className="pl-pt-logo" aria-hidden>PL</span>
-              <b>{acc?.name ?? tr("Paper Trading")}</b>
-              <span aria-hidden>{menu === "accounts" ? "▴" : "▾"}</span>
-            </button>
-            <button type="button" className="pl-pt-more" aria-label={tr("Account options")} aria-expanded={menu === "more"} onClick={() => setMenu((m) => (m === "more" ? null : "more"))}>⋯</button>
-            {menu === "accounts" && (
-              <div className="pl-pt-menu" role="menu">
-                <small><T>{"Trade on"}</T></small>
-                {data?.accounts.map((a) => (
-                  <button key={a.id} type="button" role="menuitemradio" aria-checked={a.id === data.account} onClick={() => { paper.switchAccount(a.id); setMenu(null); }}>
-                    <span className="pl-pt-logo" aria-hidden>PL</span>
-                    <span className="pl-pt-menu-name">{a.name} <small><T>{"by PipLedger"}</T></small></span>
-                    <span className="pl-pt-pill"><T>{"Paper"}</T></span>
-                    {a.id === data.account && <b aria-hidden>✓</b>}
-                  </button>
-                ))}
-                <hr />
-                <button type="button" role="menuitem" onClick={() => { setDialog("new"); setMenu(null); }}>＋ <T>{"New paper account…"}</T></button>
-                <button type="button" role="menuitem" onClick={() => { setDialog("broker"); setMenu(null); }}>＋ <T>{"Connect a broker"}</T></button>
-              </div>
-            )}
-            {menu === "more" && (
-              <div className="pl-pt-menu is-right" role="menu">
-                <button type="button" role="menuitem" onClick={() => { setDialog("rename"); setMenu(null); }}><T>{"Rename account"}</T></button>
-                <button type="button" role="menuitem" onClick={async () => {
-                  setMenu(null);
-                  if (!window.confirm(tr("Reset this paper account? Its positions and history are removed and the balance goes back to the start."))) return;
-                  const e = await act({ action: "reset" });
-                  flash(!e, e ? tr(e) : tr("Account reset."));
-                }}><T>{"Reset account"}</T></button>
-                <button type="button" role="menuitem" className="is-danger" disabled={(data?.accounts.length ?? 0) <= 1} onClick={async () => {
-                  setMenu(null);
-                  if (!window.confirm(tr("Delete this paper account and its history?"))) return;
-                  const e = await act({ action: "delete" });
-                  if (e) flash(false, tr(e));
-                }}><T>{"Delete account"}</T></button>
-              </div>
-            )}
-          </div>
-          <p className="pl-pt-paper"><span className="pl-pt-pill"><T>{"Paper"}</T></span> <T>{"Simulated, not real money"}</T></p>
-
-          <div className="pl-pt-stats">
-            <div><span><T>{"Balance"}</T></span><b>{data ? usd(bal) : "—"}</b></div>
-            <div><span><T>{"Equity"}</T></span><b>{data ? usd(bal + openNow) : "—"}</b></div>
-            <div><span><T>{"Open P&L"}</T></span><b className={tone(openNow)}>{data ? usd(openNow, true) : "—"}</b></div>
-            <div><span><T>{"Today (UTC)"}</T></span><b className={tone(data ? data.summary.today - data.summary.open + openNow : 0)}>{data ? usd(data.summary.today - data.summary.open + openNow, true) : "—"}</b></div>
-          </div>
-          {acc && <p className="pl-pt-start"><T>{"Started with"}</T> {usd(acc.startBalance)} · <T>{"Net"}</T> <span className={tone(bal + openNow - acc.startBalance)}>{usd(bal + openNow - acc.startBalance, true)}</span></p>}
+          <section className="pl-pt-hero">
+            <div className="pl-pt-hero-main">
+              <span><T>{"Equity"}</T></span>
+              <b>{data ? usd(equity) : "—"}</b>
+              {acc && <em className={tone(net)}>{usd(net, true)} ({((net / acc.startBalance) * 100).toFixed(2)}%)</em>}
+            </div>
+            <dl>
+              <div><dt><T>{"Balance"}</T></dt><dd>{data ? usd(bal) : "—"}</dd></div>
+              <div><dt><T>{"Open P&L"}</T></dt><dd className={tone(openNow)}>{data ? usd(openNow, true) : "—"}</dd></div>
+              <div><dt><T>{"Today (UTC)"}</T></dt><dd className={tone(today)}>{data ? usd(today, true) : "—"}</dd></div>
+            </dl>
+          </section>
           {err && !data && <p className="pl-pt-msg is-bad"><T>{err}</T></p>}
 
-          {tab === "order" ? (
+          <nav className="pl-pt-views" role="tablist">
+            {(["ticket", "open", "history"] as const).map((v) => (
+              <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? "is-on" : ""} onClick={() => setView(v)}>
+                <T>{v === "ticket" ? "New order" : v === "open" ? "Open" : "History"}</T>
+                {v === "open" && positions.length > 0 && <em>{positions.length}</em>}
+              </button>
+            ))}
+          </nav>
+
+          {view === "ticket" && (
             <div className="pl-pt-ticket">
-              <div className="pl-pt-sym">
-                <b>{inst.id}</b>
-                <span className={marketOpen ? "is-open" : "is-closed"}><i aria-hidden /> <T>{marketOpen ? "Market open" : "Market closed"}</T></span>
+              <div className="pl-pt-quote">
+                <div><b>{inst.id}</b><small className={marketOpen ? "is-open" : ""}><i aria-hidden /> <T>{marketOpen ? "Market open" : "Market closed"}</T></small></div>
                 <strong>{price != null ? fmt(price) : "—"}</strong>
               </div>
-              {!canTrade ? <p className="pl-pt-msg"><T>{"This market can't be paper traded yet."}</T></p> : <>
-                <div className="pl-pt-sides">
-                  <button type="button" className={`is-sell ${side === "sell" ? "is-on" : ""}`} aria-pressed={side === "sell"} onClick={() => setSide("sell")}><T>{"Sell"}</T>{price != null && <small>{fmt(price)}</small>}</button>
-                  <button type="button" className={`is-buy ${side === "buy" ? "is-on" : ""}`} aria-pressed={side === "buy"} onClick={() => setSide("buy")}><T>{"Buy"}</T>{price != null && <small>{fmt(price)}</small>}</button>
+              {!canTrade ? <p className="pl-pt-msg"><T>{"This market can't be traded on a practice account yet."}</T></p> : <>
+                <div className="pl-pt-dir">
+                  <button type="button" className={`is-buy ${side === "buy" ? "is-on" : ""}`} aria-pressed={side === "buy"} onClick={() => flip("buy")}>
+                    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><path d="M10 15V5M5 10l5-5 5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    <span><b><T>{"Long"}</T></b><small><T>{"Buy"}</T></small></span>
+                  </button>
+                  <button type="button" className={`is-sell ${side === "sell" ? "is-on" : ""}`} aria-pressed={side === "sell"} onClick={() => flip("sell")}>
+                    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><path d="M10 5v10M5 10l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    <span><b><T>{"Short"}</T></b><small><T>{"Sell"}</T></small></span>
+                  </button>
                 </div>
-                <div className="pl-pt-types" role="tablist">
-                  {(["market", "limit", "stop"] as const).map((v) => (
-                    <button key={v} type="button" role="tab" aria-selected={type === v} className={type === v ? "is-on" : ""}
-                      onClick={() => { setType(v); if (v !== "market" && !priceText && price != null) setPriceText(fmt(price)); }}>
-                      <T>{v === "market" ? "Market" : v === "limit" ? "Limit" : "Stop"}</T>
-                    </button>
-                  ))}
+
+                <div className="pl-pt-row">
+                  <span className="pl-pt-lab"><T>{"Execution"}</T></span>
+                  <div className="pl-pt-pills" role="tablist">
+                    {(["market", "limit", "stop"] as const).map((v) => (
+                      <button key={v} type="button" role="tab" aria-selected={type === v} className={type === v ? "is-on" : ""}
+                        onClick={() => { setType(v); if (v !== "market" && !priceText && price != null) setPriceText(fmt(price)); }}>
+                        <T>{v === "market" ? "Market" : v === "limit" ? "Limit" : "Stop"}</T>
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 {type !== "market" && (
-                  <label className="pl-pt-field"><span><T>{type === "limit" ? "Limit price" : "Stop price"}</T></span>
-                    <input inputMode="decimal" value={priceText} onChange={(e) => setPriceText(e.target.value)} aria-label={tr(type === "limit" ? "Limit price" : "Stop price")} />
-                  </label>
-                )}
-                <label className="pl-pt-field"><span><T>{"Size (lots)"}</T> <small>{units ? `= ${units.toLocaleString("en-US")} ${tr("units")}` : ""}</small></span>
-                  <div className="pl-pt-step">
-                    <button type="button" onClick={() => setLotsText(Math.max(0.01, +(lots - 0.01).toFixed(2)).toFixed(2))} aria-label={tr("Less")}>−</button>
-                    <input inputMode="decimal" value={lotsText} onChange={(e) => setLotsText(e.target.value)} aria-label={tr("Size (lots)")} />
-                    <button type="button" onClick={() => setLotsText(Math.min(100, +((lots || 0) + 0.01).toFixed(2)).toFixed(2))} aria-label={tr("More")}>+</button>
+                  <div className="pl-pt-row">
+                    <span className="pl-pt-lab"><T>{type === "limit" ? "Limit price" : "Stop price"}</T></span>
+                    <input className="pl-pt-in" inputMode="decimal" value={priceText} onChange={(e) => setPriceText(e.target.value)} aria-label={tr(type === "limit" ? "Limit price" : "Stop price")} />
                   </div>
-                </label>
-                <div className="pl-pt-chips">
-                  {[0.01, 0.05, 0.1, 0.5, 1, 2].map((v) => <button key={v} type="button" className={lots === v ? "is-on" : ""} onClick={() => setLotsText(v.toFixed(2))}>{v}</button>)}
-                  {sl != null && at != null && [0.5, 1, 2].map((pct) => (
-                    <button key={`r${pct}`} type="button" title={tr("Size for this risk")} onClick={() => {
-                      const l = lotsForRisk(inst.id, side, at, sl, (bal * pct) / 100, rate);
-                      if (l) setLotsText(l.toFixed(2));
-                    }}>{pct}% <T>{"risk"}</T></button>
-                  ))}
+                )}
+
+                <div className="pl-pt-row">
+                  <span className="pl-pt-lab"><T>{"Position size"}</T></span>
+                  <div className="pl-pt-pills is-small" role="tablist">
+                    <button type="button" role="tab" aria-selected={sizeMode === "lots"} className={sizeMode === "lots" ? "is-on" : ""} onClick={() => setSizeMode("lots")}><T>{"Lots"}</T></button>
+                    <button type="button" role="tab" aria-selected={sizeMode === "risk"} className={sizeMode === "risk" ? "is-on" : ""} onClick={() => setSizeMode("risk")}><T>{"Risk %"}</T></button>
+                  </div>
                 </div>
-                {(["sl", "tp"] as const).map((which) => {
-                  const on = which === "sl" ? slOn : tpOn;
-                  const val = which === "sl" ? slText : tpText;
-                  const p = pipsTo(which === "sl" ? sl : tp);
-                  return (
-                    <div key={which} className={`pl-pt-level ${on ? "is-on" : ""} is-${which}`}>
-                      <label className="pl-pt-check"><input type="checkbox" checked={on} onChange={(e) => turnOn(which, e.target.checked)} /><span><T>{which === "sl" ? "Stop loss" : "Take profit"}</T></span></label>
-                      {on && (
-                        <div className="pl-pt-pair">
-                          <label><small><T>{"Price"}</T></small><input inputMode="decimal" value={val} onChange={(e) => (which === "sl" ? setSlText : setTpText)(e.target.value)} aria-label={tr(which === "sl" ? "Stop loss price" : "Take profit price")} /></label>
-                          <label><small><T>{"Pips"}</T></small><input inputMode="decimal" value={p != null ? p.toFixed(1) : ""} onChange={(e) => setPips(which, Number(e.target.value))} aria-label={tr(which === "sl" ? "Stop loss pips" : "Take profit pips")} /></label>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-                <div className="pl-pt-sum">
-                  <span><T>{"Risk"}</T> <b className="pl-down">{riskUsd != null ? usd(-riskUsd) : "—"}</b>{riskUsd != null && bal > 0 ? <small> ({((-riskUsd / bal) * 100).toFixed(2)}%)</small> : null}</span>
-                  <span><T>{"Reward"}</T> <b className="pl-up">{rewardUsd != null ? usd(rewardUsd) : "—"}</b></span>
-                  <span>R:R <b>{riskUsd && rewardUsd ? (rewardUsd / -riskUsd).toFixed(2) : "—"}</b></span>
+                <div className="pl-pt-size">
+                  <button type="button" aria-label={tr("Less")} onClick={() => sizeMode === "lots"
+                    ? setLotsText(Math.max(0.01, +((Number(lotsText) || 0) - 0.01).toFixed(2)).toFixed(2))
+                    : setRiskText(Math.max(0.1, +((riskPct || 0) - 0.25).toFixed(2)).toString())}>−</button>
+                  <label>
+                    <input inputMode="decimal" value={sizeMode === "lots" ? lotsText : riskText} onChange={(e) => (sizeMode === "lots" ? setLotsText : setRiskText)(e.target.value)} aria-label={tr(sizeMode === "lots" ? "Size (lots)" : "Risk %")} />
+                    <small>{sizeMode === "lots" ? tr("lots") : "%"}</small>
+                  </label>
+                  <button type="button" aria-label={tr("More")} onClick={() => sizeMode === "lots"
+                    ? setLotsText(Math.min(100, +((Number(lotsText) || 0) + 0.01).toFixed(2)).toFixed(2))
+                    : setRiskText(Math.min(10, +((riskPct || 0) + 0.25).toFixed(2)).toString())}>+</button>
                 </div>
+                <p className="pl-pt-hint">
+                  {sizeMode === "risk"
+                    ? (sl == null ? <T>{"Set a stop to size by risk."}</T> : <>= <b>{lots > 0 ? lots.toFixed(2) : "—"}</b> {tr("lots")}</>)
+                    : <>{lots > 0 ? `${Math.round(lots * 100_000).toLocaleString("en-US")} ${tr("units")}` : ""}{riskUsd != null && bal > 0 ? ` · ${((-riskUsd / bal) * 100).toFixed(2)}% ${tr("of the account at risk")}` : ""}</>}
+                </p>
+
+                <div className="pl-pt-protect">
+                  {(["sl", "tp"] as const).map((which) => {
+                    const on = which === "sl" ? slOn : tpOn;
+                    const val = which === "sl" ? slText : tpText;
+                    const p = pipsTo(which === "sl" ? sl : tp);
+                    return (
+                      <div key={which} className={`pl-pt-guard is-${which} ${on ? "is-on" : ""}`}>
+                        <label className="pl-pt-guard-head">
+                          <span><T>{which === "sl" ? "Stop loss" : "Take profit"}</T></span>
+                          <span className="pl-tvc-switch"><input type="checkbox" role="switch" checked={on} aria-label={tr(which === "sl" ? "Stop loss" : "Take profit")} onChange={(e) => {
+                            (which === "sl" ? setSlOn : setTpOn)(e.target.checked);
+                            if (e.target.checked && !val) setPips(which, which === "sl" ? defPips : defPips * 2);
+                          }} /><i /></span>
+                        </label>
+                        {on ? <>
+                          <div className="pl-pt-pipstep">
+                            <button type="button" aria-label={tr("Fewer pips")} onClick={() => p && setPips(which, Math.max(1, p - (inst.pip >= 1 ? 10 : 1)))}>−</button>
+                            <span><input inputMode="decimal" value={p != null ? (inst.pip >= 1 ? p.toFixed(0) : p.toFixed(1)) : ""} onChange={(e) => setPips(which, Number(e.target.value))} aria-label={tr(which === "sl" ? "Stop loss pips" : "Take profit pips")} /><small>{tr(inst.pip >= 1 ? "pts" : "pips")}</small></span>
+                            <button type="button" aria-label={tr("More pips")} onClick={() => setPips(which, (p ?? 0) + (inst.pip >= 1 ? 10 : 1))}>+</button>
+                          </div>
+                          <input className="pl-pt-in is-price" inputMode="decimal" value={val} onChange={(e) => (which === "sl" ? setSlText : setTpText)(e.target.value)} aria-label={tr(which === "sl" ? "Stop loss price" : "Take profit price")} />
+                        </> : <p className="pl-pt-off"><T>{which === "sl" ? "No stop" : "No target"}</T></p>}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="pl-pt-preview">
+                  <div><span><T>{"Entry"}</T></span><b>{at != null ? fmt(at) : "—"}{type === "market" && <small> · <T>{"market"}</T></small>}</b></div>
+                  <div><span><T>{"Risk"}</T></span><b className="pl-down">{riskUsd != null ? usd(riskUsd) : "—"}</b></div>
+                  <div><span><T>{"Reward"}</T></span><b className="pl-up">{rewardUsd != null ? usd(rewardUsd, true) : "—"}</b></div>
+                  <div><span>R:R</span><b>{riskUsd && rewardUsd ? `1 : ${(rewardUsd / -riskUsd).toFixed(2)}` : "—"}</b></div>
+                </div>
+
                 <button type="button" className={`pl-pt-go is-${side}`} disabled={busy || !(lots > 0) || (type === "market" && !marketOpen)} onClick={submit}>
-                  {type === "market"
-                    ? `${tr(side === "buy" ? "Buy" : "Sell")} ${lots > 0 ? lots.toFixed(2) : "—"} ${tr("lot")} ${inst.id} ${tr("at market")}`
-                    : `${tr(side === "buy" ? (type === "limit" ? "Buy limit" : "Buy stop") : (type === "limit" ? "Sell limit" : "Sell stop"))} ${lots > 0 ? lots.toFixed(2) : "—"} ${tr("lot")} @ ${at != null ? fmt(at) : "—"}`}
+                  <b>{type === "market" ? tr(side === "buy" ? "Place buy order" : "Place sell order") : `${tr("Place")} ${kindLabel(side, type).toLowerCase()}`}</b>
+                  <small>{lots > 0 ? lots.toFixed(2) : "—"} {tr("lots")} · {inst.id}{type !== "market" && at != null ? ` @ ${fmt(at)}` : ""}</small>
                 </button>
-                {type === "market" && !marketOpen && <p className="pl-pt-note"><T>{"The market is closed. Place a limit or stop order instead."}</T></p>}
-                <p className="pl-pt-note"><T>{"Paper · fills are estimates at the chart price, without spread or commission."}</T></p>
+                {type === "market" && !marketOpen && <p className="pl-pt-hint is-center"><T>{"The market is closed. Place a limit or stop order instead."}</T></p>}
               </>}
             </div>
-          ) : (
+          )}
+
+          {view === "open" && (
             <div className="pl-pt-list">
               {positions.length === 0 && <p className="pl-pt-empty"><T>{"No open positions or orders."}</T></p>}
               {positions.map((p) => {
@@ -307,42 +376,47 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, prefill, onClo
                 const v = openPnl(p, now, rateOf(p.symbol));
                 const dg = p.symbol === inst.id ? inst.digits : 5;
                 return (
-                  <div key={p.id} className="pl-pt-pos">
+                  <article key={p.id} className={`pl-pt-pos is-${p.side}`}>
                     <div className="pl-pt-pos-top">
-                      <span className={`pl-pt-side is-${p.side}`}>{tr(p.status === "pending" ? (p.side === "buy" ? (p.type === "limit" ? "Buy limit" : "Buy stop") : (p.type === "limit" ? "Sell limit" : "Sell stop")) : p.side === "buy" ? "Buy" : "Sell")}</span>
                       <button type="button" className="pl-pt-pos-sym" onClick={() => onShow(p.symbol)}>{p.symbol}</button>
-                      <span>{p.lots.toFixed(2)} {tr("lot")}</span>
+                      <span className={`pl-pt-side is-${p.side}`}>{kindLabel(p.side, p.status === "pending" ? p.type : "market")}</span>
+                      <span className="pl-pt-pos-lots">{p.lots.toFixed(2)}</span>
                       <b className={tone(v)}>{p.status === "pending" ? <T>{"Waiting"}</T> : v != null ? usd(v, true) : "—"}</b>
                     </div>
-                    <div className="pl-pt-pos-mid">
-                      <span>{p.status === "pending" ? <><T>{"At"}</T> {p.price?.toFixed(dg)}</> : <>{p.entry?.toFixed(dg)} → {now?.toFixed(dg) ?? "—"}</>}</span>
-                      <span><T>{"SL"}</T> {p.sl?.toFixed(dg) ?? "—"} · <T>{"TP"}</T> {p.tp?.toFixed(dg) ?? "—"}</span>
+                    <div className="pl-pt-pos-grid">
+                      <span><small><T>{p.status === "pending" ? "Trigger" : "Entry"}</T></small>{(p.status === "pending" ? p.price : p.entry)?.toFixed(dg)}</span>
+                      <span><small><T>{"Now"}</T></small>{now?.toFixed(dg) ?? "—"}</span>
+                      <span><small><T>{"Stop"}</T></small>{p.sl?.toFixed(dg) ?? "—"}</span>
+                      <span><small><T>{"Target"}</T></small>{p.tp?.toFixed(dg) ?? "—"}</span>
                     </div>
                     <div className="pl-pt-pos-act">
                       <small>{when(p.openedAt ?? p.createdAt)}</small>
                       {p.status === "open"
-                        ? <button type="button" className="pl-btn" disabled={busy} onClick={async () => { const e = await act({ action: "close", id: p.id }); flash(!e, e ? tr(e) : tr("Position closed.")); }}><T>{"Close"}</T></button>
-                        : <button type="button" className="pl-btn" disabled={busy} onClick={async () => { const e = await act({ action: "cancel", id: p.id }); flash(!e, e ? tr(e) : tr("Order cancelled.")); }}><T>{"Cancel"}</T></button>}
+                        ? <button type="button" className="pl-pt-close" disabled={busy} onClick={async () => { const e = await act({ action: "close", id: p.id }); flash(!e, e ? tr(e) : tr("Position closed.")); }}><T>{"Close position"}</T></button>
+                        : <button type="button" className="pl-pt-close" disabled={busy} onClick={async () => { const e = await act({ action: "cancel", id: p.id }); flash(!e, e ? tr(e) : tr("Order cancelled.")); }}><T>{"Cancel order"}</T></button>}
                     </div>
-                  </div>
+                  </article>
                 );
               })}
-              {(data?.history.length ?? 0) > 0 && (
-                <details className="pl-pt-hist">
-                  <summary><T>{"History"}</T> <em>{data!.history.length}</em></summary>
-                  {data!.history.map((p) => (
-                    <div key={p.id} className="pl-pt-hrow">
-                      <span className={`pl-pt-side is-${p.side}`}>{tr(p.side === "buy" ? "Buy" : "Sell")}</span>
-                      <span>{p.symbol} · {p.lots.toFixed(2)}</span>
-                      <small>{p.status === "cancelled" ? tr("Cancelled") : tr(p.reason === "tp" ? "Target hit" : p.reason === "sl" ? "Stop hit" : "Closed")}</small>
-                      <b className={tone(p.pnl)}>{p.pnl != null ? usd(p.pnl, true) : "—"}</b>
-                    </div>
-                  ))}
-                </details>
-              )}
+              {positions.some((p) => p.symbol === inst.id) && <p className="pl-pt-hint is-center"><T>{"Tip: tap a position on the chart to close it, or drag its stop and target lines."}</T></p>}
+            </div>
+          )}
+
+          {view === "history" && (
+            <div className="pl-pt-list">
+              {(data?.history.length ?? 0) === 0 && <p className="pl-pt-empty"><T>{"No closed trades yet."}</T></p>}
+              {data?.history.map((p) => (
+                <div key={p.id} className="pl-pt-hrow">
+                  <span className={`pl-pt-side is-${p.side}`}>{tr(p.side === "buy" ? "Buy" : "Sell")}</span>
+                  <span><b>{p.symbol}</b> <small>{p.lots.toFixed(2)} · {when(p.closedAt ?? p.createdAt)}</small></span>
+                  <small>{p.status === "cancelled" ? tr("Cancelled") : tr(p.reason === "tp" ? "Target hit" : p.reason === "sl" ? "Stop hit" : "Closed")}</small>
+                  <b className={tone(p.pnl)}>{p.pnl != null ? usd(p.pnl, true) : "—"}</b>
+                </div>
+              ))}
             </div>
           )}
           {msg && <p className={`pl-pt-msg ${msg.ok ? "is-ok" : "is-bad"}`} role="status">{msg.text}</p>}
+          <p className="pl-pt-foot"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" /><path d="M8 7v4M8 5v.5" stroke="currentColor" strokeLinecap="round" /></svg> <T>{"Practice account: no real money. Fills use the chart price, without spread or commission."}</T></p>
         </div>
 
         {dialog === "new" && <NewAccount onClose={() => setDialog(null)} onCreate={async (name, balance) => { const e = await act({ action: "account", name, balance }); if (e) flash(false, tr(e)); else setDialog(null); }} busy={busy} />}
@@ -350,6 +424,7 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, prefill, onClo
         {dialog === "broker" && <Brokers onClose={() => setDialog(null)} />}
       </aside>
     </div>
+    </Portal>
   );
 }
 
@@ -358,8 +433,8 @@ function NewAccount({ onClose, onCreate, busy }: { onClose: () => void; onCreate
   const [name, setName] = useState("");
   const [bal, setBal] = useState(100_000);
   return (
-    <div className="pl-pt-dlg" role="dialog" aria-label={tr("New paper account")}>
-      <h3><T>{"New paper account"}</T></h3>
+    <div className="pl-pt-dlg" role="dialog" aria-label={tr("New practice account")}>
+      <h3><T>{"New practice account"}</T></h3>
       <label className="pl-pt-field"><span><T>{"Name"}</T></span><input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder={tr("e.g. Prop challenge practice")} /></label>
       <label className="pl-pt-field"><span><T>{"Starting balance"}</T></span>
         <select value={bal} onChange={(e) => setBal(Number(e.target.value))}>{START_BALANCES.map((b) => <option key={b} value={b}>${b.toLocaleString("en-US")}</option>)}</select>
@@ -397,7 +472,7 @@ function Brokers({ onClose }: { onClose: () => void }) {
   return (
     <div className="pl-pt-dlg" role="dialog" aria-label={tr("Connect a broker")}>
       <h3><T>{"Connect a broker"}</T></h3>
-      <p className="pl-pt-note"><T>{"Trading a real broker account from the PipLedger chart is coming. Until then, practice with paper accounts and import your broker's trades into the journal."}</T></p>
+      <p className="pl-pt-hint"><T>{"Trading a real broker account from the PipLedger chart is coming. Until then, practice on a demo account and import your broker's trades into the journal."}</T></p>
       <div className="pl-pt-brokers">
         {BROKERS.map((b) => (
           <div key={b.name} className="pl-pt-broker">

@@ -135,6 +135,10 @@ export interface BtTrade {
   note?: string;
   /** Set while the order waits for price to reach `entry` (placed at `openT`). */
   pending?: "limit" | "stop";
+  /** Live chart practice positions: drawn without a stop when none is set, with their $ P&L and size. */
+  noStop?: boolean;
+  usd?: number;
+  lots?: number;
 }
 
 /**
