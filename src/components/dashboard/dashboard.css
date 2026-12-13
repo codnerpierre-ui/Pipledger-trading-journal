@@ -3023,3 +3023,7 @@ html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
 .pl-live-status.is-wait i { width: 8px; height: 8px; border-radius: 50%; background: #fbbf24; animation: pl-live-ping 1.8s ease-out infinite; }
 .pl-pt-quote small.is-wait { color: #fbbf24; }
 .pl-pt-quote small.is-wait i { background: #fbbf24; }
+
+/* Replay form: older candles through the broker */
+.pl-bt-deep { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; font-weight: 600; color: var(--pl-accent, #22d3ee); }
+.pl-bt-deep:hover { text-decoration: underline; }
