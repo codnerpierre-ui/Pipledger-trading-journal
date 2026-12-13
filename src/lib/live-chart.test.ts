@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartInstrument, historyFrom, pickTimeframe, toChartTrade } from "./live-chart";
+import { chartInstrument, mergeTick, historyFrom, pickTimeframe, toChartTrade } from "./live-chart";
 
 const DAY = 86400;
 const NOW = Date.UTC(2026, 11, 10, 15) / 1000;
@@ -38,5 +38,13 @@ describe("live chart", () => {
     const open = toChartTrade({ ...base, direction: "SHORT", status: "OPEN", exitPrice: null, stopLoss: 1.102, closedAt: null }, 0.0001);
     expect(open.exit).toBeUndefined();
     expect(open).toMatchObject({ side: "sell", sl: 1.102 });
+  });
+  it("folds the latest minute into the current bar or starts the next", () => {
+    const H = 3600;
+    const cs = [{ t: 0, o: 1, h: 1.2, l: 0.9, c: 1.1 }, { t: H, o: 1.1, h: 1.15, l: 1.05, c: 1.12 }];
+    expect(mergeTick(cs, { t: H + 600, o: 1.12, h: 1.18, l: 1.11, c: 1.17 }, H).at(-1)).toEqual({ t: H, o: 1.1, h: 1.18, l: 1.05, c: 1.17 });
+    expect(mergeTick(cs, { t: 2 * H + 60, o: 1.12, h: 1.13, l: 1.1, c: 1.13 }, H).at(-1)).toEqual({ t: 2 * H, o: 1.12, h: 1.13, l: 1.1, c: 1.13 });
+    expect(mergeTick(cs, { t: 60, o: 1, h: 1, l: 1, c: 1 }, H)).toBe(cs);
+    expect(mergeTick(cs, undefined, H)).toBe(cs);
   });
 });
