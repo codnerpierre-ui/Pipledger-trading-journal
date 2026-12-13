@@ -195,6 +195,9 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   });
   const [dragging, setDragging] = useState(false);
   const [geoTick, setGeoTick] = useState(0);
+  const [autoFit, setAutoFit] = useState(true);
+  const toolRef = useRef<Tool>("cursor");
+  toolRef.current = tool;
   const [pane, setPane] = useState({ w: 0, h: 0 });
   const drag = useRef<Drag | null>(null);
   const [studies, setStudiesState] = useState<Studies>(DEFAULT_STUDIES);
@@ -291,16 +294,55 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const loop = () => {
       const m = mainRef.current;
       const ts = chart.timeScale();
-      const key = m ? `${ts.logicalToCoordinate(0 as never)}|${ts.logicalToCoordinate(100 as never)}|${m.priceToCoordinate(1)}|${m.priceToCoordinate(2)}|${ts.width()}|${chart.paneSize(0).height}` : "";
+      const auto = chart.priceScale("right").options().autoScale;
+      const key = m ? `${ts.logicalToCoordinate(0 as never)}|${ts.logicalToCoordinate(100 as never)}|${m.priceToCoordinate(1)}|${m.priceToCoordinate(2)}|${ts.width()}|${chart.paneSize(0).height}|${auto}` : "";
       if (key !== last) {
         last = key;
+        setAutoFit(auto);
         setPane({ w: ts.width(), h: chart.paneSize(0).height });
         setGeoTick((n) => (n + 1) % 1_000_000);
       }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
+
+    // Drag up/down like TradingView: Lightweight Charts only moves prices once auto-fit is off,
+    // so the first clearly vertical drag turns it off and moves the price scale with the finger
+    // or mouse (time still pans as usual). After that the chart pans both ways by itself; the
+    // "A" button (or a double-click on the price axis) brings auto-fit back.
+    const paneHost = hostRef.current!;
+    let vp: { id: number; x: number; y: number; range: { from: number; to: number } | null } | null = null;
+    const onDown = (e: PointerEvent) => {
+      if (toolRef.current !== "cursor" || e.button > 0) return;
+      const t = e.target as Element | null;
+      if (t?.closest?.("[data-hit], .pl-tvc-ev, button, input, select, textarea")) return;
+      const ps = chart.priceScale("right");
+      if (!ps.options().autoScale) return;
+      const r = paneHost.getBoundingClientRect();
+      if (e.clientX - r.left > r.width - ps.width() || e.clientY - r.top > chart.paneSize(0).height) return;
+      vp = { id: e.pointerId, x: e.clientX, y: e.clientY, range: null };
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!vp || e.pointerId !== vp.id) return;
+      const dy = e.clientY - vp.y;
+      if (!vp.range) {
+        if (Math.abs(dy) < 6 || Math.abs(dy) < Math.abs(e.clientX - vp.x) * 0.6) return;
+        vp.range = chart.priceScale("right").getVisibleRange();
+        if (!vp.range) { vp = null; return; }
+      }
+      const per = (vp.range.to - vp.range.from) / Math.max(1, chart.paneSize(0).height);
+      chart.priceScale("right").setVisibleRange({ from: vp.range.from + dy * per, to: vp.range.to + dy * per });
+    };
+    const onUp = (e: PointerEvent) => { if (vp && e.pointerId === vp.id) vp = null; };
+    paneHost.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onUp, true);
     return () => {
+      paneHost.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onUp, true);
       cancelAnimationFrame(raf);
       chart.unsubscribeCrosshairMove(onCross);
       chart.unsubscribeClick(onClick);
@@ -1284,7 +1326,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         <div className="pl-rc-zoom pl-tvc-zoom" style={{ right: Math.max(8, size.width - w + 8), bottom: Math.max(8, (fill ? size.height : height) - h + 8) }}>
           <button type="button" onClick={() => zoom(1.25)} aria-label={tr("Zoom out")}>−</button>
           <button type="button" onClick={() => zoom(0.8)} aria-label={tr("Zoom in")}>+</button>
-          <button type="button" className="pl-tvc-auto" onClick={() => chartRef.current?.priceScale("right").applyOptions({ autoScale: true })} title={tr("Fit prices to the screen")} aria-label={tr("Fit prices to the screen")}>A</button>
+          <button type="button" className={`pl-tvc-auto ${autoFit ? "is-on" : ""}`} aria-pressed={autoFit} onClick={() => chartRef.current?.priceScale("right").applyOptions({ autoScale: true })} title={tr("Fit prices to the screen")} aria-label={tr("Fit prices to the screen")}>A</button>
           {scrolledBack && <button type="button" className="is-latest" onClick={() => chartRef.current?.timeScale().scrollToRealTime()} aria-label={tr("Go to the latest candle")}>⇥</button>}
           {onFullscreen && (
             <button type="button" onClick={onFullscreen} aria-label={fill ? tr("Exit full screen") : tr("Full screen")} title={fill ? tr("Exit full screen") : tr("Full screen")}>
