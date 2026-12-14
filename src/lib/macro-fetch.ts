@@ -259,7 +259,8 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
     safe("ONS GDP", ons("economy/grossdomesticproductgdp/timeseries/ihyq/pn2", "quarters", `${Number(start.slice(0, 4)) - 1}`)
       .catch(() => ons("economy/grossdomesticproductgdp/timeseries/ihyq/qna", "quarters", `${Number(start.slice(0, 4)) - 1}`))),
     // 2062815: unemployment rate, 15+, SA. 62305752: real GDP, chained 2017 dollars, SAAR.
-    safe("StatCan", statcan([2062815, 62305752], `${Number(start.slice(0, 4)) - 1}-01-01`)),
+    // Unemployment rate, real GDP, and the all-items CPI index (for y/y; the calendar only carries m/m for Canada).
+    safe("StatCan", statcan([2062815, 62305752, 41690973], `${Number(start.slice(0, 4)) - 2}-01-01`)),
     // Unemployment rate, persons 15+, seasonally adjusted, Australia, monthly.
     safe("ABS unemployment", abs("ABS,LF,1.0.0/M13.3.1599.20.AUS.M", start)),
     // GDP, chain volume, % change on the quarter, seasonally adjusted.
@@ -295,6 +296,11 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   put("GBP", "gdp", (ukGdp ? tail(ukGdp, 12) : undefined), "Office for National Statistics");
   put("CAD", "unemployment", ca?.get(2062815)?.map((p) => ({ period: p.period.slice(0, 7), value: p.value })), "Statistics Canada");
   put("CAD", "gdp", ca?.get(62305752) ? tail(qoq(ca.get(62305752)!), 12) : undefined, "Statistics Canada");
+  // Statistics Canada's CPI is out the morning of the release (the BIS set takes weeks, and the
+  // calendar only carries m/m for Canada): y/y from the all-items index, as StatCan publishes it.
+  const caCpi = ca?.get(41690973);
+  const caYoy = caCpi?.length ? yoy(caCpi.map((p) => ({ period: p.period.slice(0, 7), value: p.value }))) : [];
+  if (caYoy.length && caYoy.at(-1)!.period >= (data.CAD.cpi?.points.at(-1)?.period ?? "")) put("CAD", "cpi", tail(caYoy, 25), "Statistics Canada");
   put("AUD", "unemployment", auUnemp ?? undefined, "Australian Bureau of Statistics");
   // Whichever is more recent: the OECD set or the national / FRED series.
   const prefer = (c: MacroCcy, key: IndicatorKey, pts: Point[] | null | undefined, source: string) => {
