@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { db } from "@/lib/db";
-import { cleanTrades } from "@/lib/backtest";
+import { cleanTrades, isTimeframe } from "@/lib/backtest";
 import { cleanDrawings } from "@/lib/drawings";
 import { SESSION_SELECT, backtestUser, fail } from "@/lib/backtest-api";
 
@@ -21,7 +21,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   return error ?? Response.json({ session });
 }
 
-/** Save progress: any of { name, cursorT, riskPct, trades, drawings }. */
+/** Save progress: any of { name, timeframe, cursorT, riskPct, trades, drawings }. */
 export async function PATCH(req: Request, ctx: Ctx) {
   await connection();
   const { session, error } = await own(ctx);
@@ -32,8 +32,13 @@ export async function PATCH(req: Request, ctx: Ctx) {
   } catch {
     return fail(400, "Invalid request.");
   }
-  const data: { name?: string; cursorT?: number; riskPct?: number; trades?: object[]; drawings?: object[] } = {};
+  const data: { name?: string; timeframe?: string; cursorT?: number; riskPct?: number; trades?: object[]; drawings?: object[] } = {};
   if (typeof body.name === "string" && body.name.trim()) data.name = body.name.trim().slice(0, 60);
+  // The replay's timeframe can be changed along the way.
+  if (body.timeframe !== undefined) {
+    if (!isTimeframe(body.timeframe)) return fail(400, "Unknown timeframe.");
+    data.timeframe = body.timeframe;
+  }
   if (body.cursorT != null) {
     const c = Number(body.cursorT);
     if (!Number.isInteger(c) || c < 0 || c > Date.now() / 1000 + 86400) return fail(400, "Invalid replay position.");

@@ -191,7 +191,7 @@ model BacktestSession {
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   name         String
   symbol       String // instrument id, e.g. "EURUSD"
-  timeframe    String // "M1" | "M5" | "M15" | "H1" | "H4" | "D1"
+  timeframe    String // any chart timeframe: "M1" … "H4", "D1", "W1", "MN"; can change during the replay
   startAt      DateTime // first bar of the replay
   cursorT      Int // unix seconds of the last revealed bar
   startBalance Float

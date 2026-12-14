@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  BT_BY_ID, BT_INSTRUMENTS, BT_TIMEFRAMES, CONTEXT_BARS, REPLAY_TFS, historyOldest, splitTrade, backtestStats, fillInBar, hitInBar, orderKind, pipsOf, pnlOf, rMultiple,
+  BT_BY_ID, BT_INSTRUMENTS, BT_TIMEFRAMES, CONTEXT_BARS, TF_LABEL, historyOldest, isDayTf, splitTrade, backtestStats, fillInBar, hitInBar, orderKind, pipsOf, pnlOf, rMultiple,
   type BtInstrument, type BtTimeframe, type BtTrade, type Candle, type Side,
 } from "@/lib/backtest";
 import { Card, Empty, Segmented } from "./dashboard/ui";
+import { TimeframePicker } from "./chart-pickers";
 import { useT, T } from "./prefs";
 import { ReplayChart, when, type PlannedOrder } from "./replay-chart";
 import { ReplayChartTV } from "./replay-chart-tv";
@@ -172,7 +173,7 @@ function NewSession({ onCreated }: { onCreated: (s: Session) => void }) {
         </label>
         <div className="pl-bt-field">
           <span>{tr("Timeframe")}</span>
-          <Segmented label={__t("Timeframe")} options={REPLAY_TFS} value={tf} onChange={(v) => { setTf(v); const o = oldestOf(v); if (date < o) setDate(o); }} />
+          <TimeframePicker value={tf} onChange={(v) => { setTf(v); const o = oldestOf(v); if (date < o) setDate(o); }} />
         </div>
         <label>
           <span>{tr("Start date")}</span>
@@ -255,9 +256,14 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   const __t = useT();
   const tr = useT();
   const inst = BT_BY_ID.get(session.symbol) as BtInstrument;
-  const tf = session.timeframe;
+  // The timeframe can be changed during the replay (kept with the session).
+  const [tf, setTfNow] = useState<BtTimeframe>(session.timeframe);
   const spec = BT_TIMEFRAMES[tf];
   const startT = Math.floor(new Date(session.startAt).getTime() / 1000);
+  const broker = useBroker();
+  const deepHistory = !!broker?.connected;
+  const [tfBusy, setTfBusy] = useState(false);
+  const [tfMsg, setTfMsg] = useState<string | null>(null);
 
   const [candles, setCandles] = useState<Candle[]>([]);
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -321,7 +327,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   // First load: some history before the start for context, and a stretch after it.
   useEffect(() => {
     let alive = true;
-    const from = Math.min(startT, session.cursorT) - Math.ceil(CONTEXT_BARS * spec.seconds * (tf === "D1" ? 1.5 : 1.6));
+    const from = Math.min(startT, session.cursorT) - Math.ceil(CONTEXT_BARS * spec.seconds * (isDayTf(tf) ? 1.5 : 1.6));
     const to = Math.max(startT, session.cursorT) + spec.spanDays * DAY;
     api<{ candles: Candle[]; needsBroker?: boolean }>(`/api/backtest/candles?symbol=${inst.id}&tf=${tf}&from=${from}&to=${to}`)
       .then(({ candles: c, needsBroker }) => {
@@ -353,6 +359,43 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   }, [ci, candles, inst.id, tf, spec.spanDays]);
 
   const atEnd = ci >= candles.length - 1 && exhausted.current;
+
+  // Switch timeframe at the same moment of the replay: the new bars up to the close of the
+  // current one (a longer bar only once it has closed, so nothing ahead is shown).
+  const tfUnavailable = (t: BtTimeframe): string | null => {
+    if (!bar) return null;
+    return bar.t + spec.seconds < historyOldest(t, deepHistory) ? tr("Too far back") : null;
+  };
+  const changeTf = async (next: BtTimeframe) => {
+    if (next === tf || !bar || tfBusy) return;
+    const ns = BT_TIMEFRAMES[next];
+    const now = bar.t + spec.seconds;
+    setPlaying(false);
+    setTfBusy(true);
+    setTfMsg(null);
+    try {
+      const from = now - Math.ceil(CONTEXT_BARS * ns.seconds * (isDayTf(next) ? 1.5 : 1.6));
+      const { candles: c, needsBroker } = await api<{ candles: Candle[]; needsBroker?: boolean }>(`/api/backtest/candles?symbol=${inst.id}&tf=${next}&from=${from}&to=${now + ns.spanDays * DAY}`);
+      if (!c.length) { setTfMsg(tr(needsBroker ? OLD_MSG : "No candles for this timeframe at this date.")); return; }
+      let idx = 0;
+      for (let i = 0; i < c.length; i++) if (c[i].t + ns.seconds <= now) idx = i;
+      exhausted.current = false;
+      setCandles(c);
+      setTfNow(next);
+      setState((s) => ({ ...s, ci: idx }));
+    } catch (e) {
+      setTfMsg((e as Error).message);
+    } finally {
+      setTfBusy(false);
+    }
+  };
+  const tfPicker = (
+    <div className={`pl-bt-tfbar ${tfBusy ? "is-busy" : ""}`}>
+      <TimeframePicker value={tf} onChange={(t) => void changeTf(t)} unavailable={tfUnavailable} />
+      {tfBusy && <span className="pl-bt-tfbar-note">{tr("Loading…")}</span>}
+      {tfMsg && <span className="pl-bt-tfbar-note is-warn">{tfMsg}</span>}
+    </div>
+  );
 
   // Rewind: go back to an earlier candle (picked on the chart, a date, or one bar back).
   // Trades opened after that moment are removed; trades closed after it are open again.
@@ -459,7 +502,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   }, [step]);
 
   // Save progress a moment after it changes.
-  const payload = useMemo(() => (bar ? JSON.stringify({ cursorT: bar.t, trades, riskPct, drawings }) : null), [bar, trades, riskPct, drawings]);
+  const payload = useMemo(() => (bar ? JSON.stringify({ cursorT: bar.t, timeframe: tf, trades, riskPct, drawings }) : null), [bar, tf, trades, riskPct, drawings]);
   const savedPayload = useRef<string | null>(null);
   useEffect(() => {
     if (!payload) return;
@@ -593,7 +636,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
       <button type="button" className={`pl-bt-play ${playing ? "is-on" : ""}`} onClick={() => setPlaying((p) => !p)} disabled={!bar || atEnd} aria-label={playing ? tr("Pause") : tr("Play")}>{playing ? "❚❚" : "▶"}</button>
       <button type="button" className="pl-bt-ctl" onClick={() => step(1)} disabled={!bar || atEnd} title={`+1 ${tr("bar")}`} aria-label={`+1 ${tr("bar")}`}>{floatCtl ? "+1" : `+1 ${tr("bar")}`}</button>
       <button type="button" className="pl-bt-ctl" onClick={() => step(10)} disabled={!bar || atEnd}>+10</button>
-      <button type="button" className="pl-bt-ctl" onClick={() => step(Math.max(1, Math.round(DAY / spec.seconds)))} disabled={!bar || atEnd || tf === "D1"} title={`+1 ${tr("day")}`} aria-label={`+1 ${tr("day")}`}>{floatCtl ? `+1${tr("d")}` : `+1 ${tr("day")}`}</button>
+      <button type="button" className="pl-bt-ctl" onClick={() => step(Math.max(1, Math.round(DAY / spec.seconds)))} disabled={!bar || atEnd || isDayTf(tf)} title={`+1 ${tr("day")}`} aria-label={`+1 ${tr("day")}`}>{floatCtl ? `+1${tr("d")}` : `+1 ${tr("day")}`}</button>
       {floatCtl
         ? <button type="button" className="pl-bt-ctl pl-bt-speed" onClick={() => setSpeed((s) => (s === "1×" ? "2×" : s === "2×" ? "4×" : s === "4×" ? "8×" : "1×"))} title={tr("Speed")} aria-label={`${tr("Speed")} ${speed}`}>{speed}</button>
         : <Segmented label={__t("Speed")} options={["1×", "2×", "4×", "8×"] as const} value={speed} onChange={setSpeed} />}
@@ -625,7 +668,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
         <button type="button" className="pl-btn" onClick={onExit}>← {tr("Sessions")}</button>
         <div className="pl-bt-title">
           <b>{session.name}</b>
-          <span className="pl-bt-tag">{inst.id} · {tf}</span>
+          <span className="pl-bt-tag">{inst.id} · {TF_LABEL[tf]}</span>
           <span className={`pl-bt-save is-${save}`}>{save === "saved" ? `✓ ${tr("Saved")}` : save === "saving" ? tr("Saving…") : save === "dirty" ? "•" : tr("Not saved — check your connection")}</span>
         </div>
         <div className="pl-bt-kpis">
@@ -640,11 +683,13 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
           <div className={`pl-card pl-bt-chart-card ${full ? "is-full" : ""} ${floatCtl ? "has-float" : ""}`} role={full ? "dialog" : undefined} aria-modal={full || undefined} aria-label={full ? `${inst.id} ${tf}` : undefined}>
             {full && bar && (
               <div className="pl-bt-fs-bar">
-                <b>{inst.id} · {tf}</b>
+                <b>{inst.id}</b>
+                {tfPicker}
                 <span className={tone(floating)}>{tr("Equity")} {money(stats.balance + floating)}</span>
                 <button type="button" className="pl-btn pl-bt-fs-close" onClick={() => setFull(false)} aria-label={tr("Exit full screen")}>✕</button>
               </div>
             )}
+            {!full && bar && tfPicker}
             {picking && bar && (
               <div className="pl-bt-rewind" role="region" aria-label={tr("Go back in time")}>
                 <span className="pl-bt-rewind-ico" aria-hidden>⟲</span>
