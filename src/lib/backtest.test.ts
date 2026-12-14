@@ -22,6 +22,20 @@ describe("backtest", () => {
     ]);
   });
 
+  it("opens daily forex bars at the previous close when asked (chain)", () => {
+    const D = 86400;
+    // Yahoo's daily forex bars often carry the close as their open.
+    const json = { chart: { result: [{ timestamp: [D, 2 * D, 5 * D], indicators: { quote: [{
+      open: [1.1, 1.105, 1.098], high: [1.106, 1.108, 1.101], low: [1.098, 1.097, 1.095], close: [1.1, 1.105, 1.098] }] } }] } };
+    expect(parseYahooOhlc(json, D, true)).toEqual([
+      { t: D, o: 1.1, h: 1.106, l: 1.098, c: 1.1 },
+      { t: 2 * D, o: 1.1, h: 1.108, l: 1.097, c: 1.105 },
+      { t: 5 * D, o: 1.105, h: 1.105, l: 1.095, c: 1.098 }, // across the weekend too; the high takes in the open
+    ]);
+    // Without chain (stocks, indices): the feed's own opens.
+    expect(parseYahooOhlc(json, D)[1].o).toBe(1.105);
+  });
+
   it("aggregates H1 bars into H4", () => {
     const h = 3600;
     const bars = [0, 1, 2, 3, 4].map((i) => ({ t: i * h, o: i + 1, h: i + 2, l: i, c: i + 1.5 }));
