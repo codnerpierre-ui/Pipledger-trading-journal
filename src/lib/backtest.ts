@@ -131,8 +131,11 @@ export function intervalSeconds(interval: string): number {
  * - each bar opens where the bar before it closed when they follow each other with no gap,
  *   as forex and other round-the-clock markets do (Yahoo's own intraday opens are often
  *   stale, which leaves thin bodies and long wicks). Gaps between sessions are kept.
+ * With `chain` (forex), daily, weekly and monthly bars also open at the previous bar's close:
+ * Yahoo's daily forex bars often carry the close as their open, which draws every candle as a
+ * flat dash instead of the body a broker's chart shows.
  */
-export function parseYahooOhlc(json: unknown, step = 0): Candle[] {
+export function parseYahooOhlc(json: unknown, step = 0, chain = false): Candle[] {
   const r = (json as { chart?: { result?: unknown[] } } | null)?.chart?.result?.[0] as
     | { timestamp?: number[]; indicators?: { quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[]; volume?: (number | null)[] }[] } }
     | undefined;
@@ -159,7 +162,7 @@ export function parseYahooOhlc(json: unknown, step = 0): Candle[] {
       if (v) last.v = (last.v ?? 0) + v;
       continue;
     }
-    const open = intraday && last && t - last.t === step ? last.c : o;
+    const open = last && (intraday ? t - last.t === step : chain) ? last.c : o;
     out.push({ t, o: open, h: Math.max(h, o, c, open), l: Math.min(l, o, c, open), c, ...(v ? { v } : {}) });
   }
   return trimSpikes(out);

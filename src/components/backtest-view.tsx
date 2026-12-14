@@ -11,7 +11,7 @@ import { useT, T } from "./prefs";
 import { ReplayChart, when, type PlannedOrder } from "./replay-chart";
 import { ReplayChartTV } from "./replay-chart-tv";
 import { ChartBoundary } from "./chart-boundary";
-import { BrokerDialog, useBroker } from "./broker-connect";
+import { BrokerDialog, useBroker, useBrokerState } from "./broker-connect";
 import type { Drawing } from "@/lib/drawings";
 import "./dashboard/dashboard.css";
 
@@ -178,7 +178,7 @@ function NewSession({ onCreated }: { onCreated: (s: Session) => void }) {
         <label>
           <span>{tr("Start date")}</span>
           <input type="date" value={date} min={oldest} max={latest} onChange={(e) => setDate(e.target.value)} required />
-          <small>{tf} · {tr("history from")} {oldest}{deep && BT_TIMEFRAMES[tf].seconds < DAY ? ` · ${tr("from your broker")}` : ""}</small>
+          <small>{tf} · {tr("history from")} {oldest}{deep ? ` · ${tr("from your broker")}` : ""}</small>
           {!deep && BT_TIMEFRAMES[tf].seconds < DAY && (
             <button type="button" className="pl-bt-deep" onClick={() => setBrokerOpen(true)}>
               <span aria-hidden>⛓</span> {tr("Older candles (e.g. 2022)? Connect your cTrader account")}
@@ -260,8 +260,10 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   const [tf, setTfNow] = useState<BtTimeframe>(session.timeframe);
   const spec = BT_TIMEFRAMES[tf];
   const startT = Math.floor(new Date(session.startAt).getTime() / 1000);
-  const broker = useBroker();
+  const { status: broker, loaded: brokerLoaded } = useBrokerState();
   const deepHistory = !!broker?.connected;
+  // A linked broker: the whole replay (every timeframe and date) uses its prices.
+  const src = deepHistory ? "&src=broker" : "";
   const [tfBusy, setTfBusy] = useState(false);
   const [tfMsg, setTfMsg] = useState<string | null>(null);
 
@@ -324,12 +326,14 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   const { ci, trades } = state;
   const bar = ci >= 0 ? candles[ci] : undefined;
 
-  // First load: some history before the start for context, and a stretch after it.
+  // First load: some history before the start for context, and a stretch after it
+  // (once we know whether the trader has linked a broker, so the replay uses its prices).
   useEffect(() => {
+    if (!brokerLoaded) return;
     let alive = true;
     const from = Math.min(startT, session.cursorT) - Math.ceil(CONTEXT_BARS * spec.seconds * (isDayTf(tf) ? 1.5 : 1.6));
     const to = Math.max(startT, session.cursorT) + spec.spanDays * DAY;
-    api<{ candles: Candle[]; needsBroker?: boolean }>(`/api/backtest/candles?symbol=${inst.id}&tf=${tf}&from=${from}&to=${to}`)
+    api<{ candles: Candle[]; needsBroker?: boolean }>(`/api/backtest/candles?symbol=${inst.id}&tf=${tf}&from=${from}&to=${to}${src}`)
       .then(({ candles: c, needsBroker }) => {
         if (!alive) return;
         if (c.length === 0) { setLoadErr(tr(needsBroker ? OLD_MSG : "No candles for this date. Try a later start date.")); return; }
@@ -341,14 +345,14 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
       .catch((e) => alive && setLoadErr((e as Error).message));
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [brokerLoaded]);
 
   // Keep data ahead of the replay.
   useEffect(() => {
     if (ci < 0 || exhausted.current || loadingMore.current || ci < candles.length - 30) return;
     loadingMore.current = true;
     const last = candles[candles.length - 1].t;
-    api<{ candles: Candle[] }>(`/api/backtest/candles?symbol=${inst.id}&tf=${tf}&from=${last + 1}&to=${last + spec.spanDays * DAY}`)
+    api<{ candles: Candle[] }>(`/api/backtest/candles?symbol=${inst.id}&tf=${tf}&from=${last + 1}&to=${last + spec.spanDays * DAY}${src}`)
       .then(({ candles: more }) => {
         const fresh = more.filter((k) => k.t > last);
         if (fresh.length === 0) exhausted.current = true;
@@ -356,7 +360,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
       })
       .catch(() => {})
       .finally(() => { loadingMore.current = false; });
-  }, [ci, candles, inst.id, tf, spec.spanDays]);
+  }, [ci, candles, inst.id, tf, spec.spanDays, src]);
 
   const atEnd = ci >= candles.length - 1 && exhausted.current;
 
@@ -375,7 +379,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
     setTfMsg(null);
     try {
       const from = now - Math.ceil(CONTEXT_BARS * ns.seconds * (isDayTf(next) ? 1.5 : 1.6));
-      const { candles: c, needsBroker } = await api<{ candles: Candle[]; needsBroker?: boolean }>(`/api/backtest/candles?symbol=${inst.id}&tf=${next}&from=${from}&to=${now + ns.spanDays * DAY}`);
+      const { candles: c, needsBroker } = await api<{ candles: Candle[]; needsBroker?: boolean }>(`/api/backtest/candles?symbol=${inst.id}&tf=${next}&from=${from}&to=${now + ns.spanDays * DAY}${src}`);
       if (!c.length) { setTfMsg(tr(needsBroker ? OLD_MSG : "No candles for this timeframe at this date.")); return; }
       let idx = 0;
       for (let i = 0; i < c.length; i++) if (c[i].t + ns.seconds <= now) idx = i;
@@ -433,7 +437,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
       // Load the earlier stretch first, with some context before it.
       try {
         const from = t - Math.ceil(CONTEXT_BARS * spec.seconds * 1.6);
-        const { candles: older, needsBroker } = await api<{ candles: Candle[]; needsBroker?: boolean }>(`/api/backtest/candles?symbol=${inst.id}&tf=${tf}&from=${from}&to=${candles[0].t - 1}`);
+        const { candles: older, needsBroker } = await api<{ candles: Candle[]; needsBroker?: boolean }>(`/api/backtest/candles?symbol=${inst.id}&tf=${tf}&from=${from}&to=${candles[0].t - 1}${src}`);
         const fresh = older.filter((k) => k.t < candles[0].t);
         if (!fresh.length) { setRewindMsg(tr(needsBroker ? OLD_MSG : "No candles that far back for this timeframe.")); return; }
         const all = [...fresh, ...candles];

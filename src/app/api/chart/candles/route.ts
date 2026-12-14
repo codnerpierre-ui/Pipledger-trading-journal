@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
 
   let candles;
   try {
-    candles = parseYahooOhlc(await yahooChart(inst.yahoo, BT_TIMEFRAMES[tf].interval, from, now + 60), intervalSeconds(BT_TIMEFRAMES[tf].interval));
+    candles = parseYahooOhlc(await yahooChart(inst.yahoo, BT_TIMEFRAMES[tf].interval, from, now + 60), intervalSeconds(BT_TIMEFRAMES[tf].interval), inst.group === "Forex");
   } catch (e) {
     console.error("chart candles", inst.id, tf, e);
     return Response.json({ error: "Prices are unavailable right now. Try again in a minute." }, { status: 502 });

@@ -20,15 +20,21 @@ export interface BrokerStatus {
 
 /** The trader's broker link, kept fresh across the page (the dialog announces changes). */
 export function useBroker() {
+  return useBrokerState().status;
+}
+
+/** The trader's broker link, and whether the first check has finished (even if it failed). */
+export function useBrokerState() {
   const [status, setStatus] = useState<BrokerStatus | null>(null);
+  const [loaded, setLoaded] = useState(false);
   useEffect(() => {
     let alive = true;
-    const load = () => fetch("/api/broker", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => alive && j && setStatus(j)).catch(() => {});
+    const load = () => fetch("/api/broker", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((j) => alive && j && setStatus(j)).catch(() => {}).finally(() => alive && setLoaded(true));
     load();
     window.addEventListener("pl-broker", load);
     return () => { alive = false; window.removeEventListener("pl-broker", load); };
   }, []);
-  return status;
+  return { status, loaded };
 }
 
 const accLabel = (a: BrokerAccount) => `${a.broker || "cTrader"}${a.login ? ` · ${a.login}` : ""}`;
