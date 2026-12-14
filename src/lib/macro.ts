@@ -237,6 +237,84 @@ export function parseSingleSdmxCsv(text: string): Point[] {
     .sort((a, b) => a.period.localeCompare(b.period));
 }
 
+/* ── Policy rates straight from the central banks ─────────────────────── */
+// The BIS set is only refreshed about once a week, so a decision can take days to show.
+// These official series have the new rate the day it takes effect.
+
+const MON_NUM: Record<string, string> = { jan: "01", feb: "02", mar: "03", apr: "04", may: "05", jun: "06", jul: "07", aug: "08", sep: "09", oct: "10", nov: "11", dec: "12" };
+/** "10-Dec-2026", "10 Dec 2026" or "2026-12-10" → "2026-12-10". */
+export function isoDay(s: string): string | null {
+  const t = s.trim().replace(/^"|"$/g, "");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+  const m = /^(\d{1,2})[-\s]([A-Za-z]{3})[A-Za-z]*[-\s](\d{4})$/.exec(t);
+  const mm = m ? MON_NUM[m[2].toLowerCase()] : undefined;
+  return m && mm ? `${m[3]}-${mm}-${m[1].padStart(2, "0")}` : null;
+}
+
+const lastOf = (pts: Point[]): Point | undefined => [...pts].sort((a, b) => a.period.localeCompare(b.period)).at(-1);
+
+/** Bank of Canada Valet JSON (series V39079, target for the overnight rate): the latest day. */
+export function parseValet(json: unknown, series = "V39079"): Point | undefined {
+  const obs = (json as { observations?: Record<string, { v?: string } | string>[] } | null)?.observations ?? [];
+  const pts = obs.flatMap((o) => {
+    const d = typeof o.d === "string" ? o.d : null;
+    const cell = o[series];
+    const v = typeof cell === "object" && cell ? Number(cell.v) : NaN;
+    return d && Number.isFinite(v) ? [{ period: d, value: v }] : [];
+  });
+  return lastOf(pts);
+}
+
+/** SNB data portal CSV (cube snbgwdzid): the latest SNB policy rate ("LZ"). */
+export function parseSnbPolicy(text: string): Point | undefined {
+  const pts = text.split(/\r?\n/).flatMap((line) => {
+    const [d, k, v] = line.split(";").map((c) => c.trim().replace(/^"|"$/g, ""));
+    const value = v === "" || v == null ? NaN : Number(v);
+    return k === "LZ" && /^\d{4}-\d{2}-\d{2}$/.test(d ?? "") && Number.isFinite(value) ? [{ period: d, value }] : [];
+  });
+  return lastOf(pts);
+}
+
+/** ECB Data Portal CSV (deposit facility rate): the latest day. */
+export function parseEcbRate(text: string): Point | undefined {
+  const [head, ...rows] = parseCsv(text);
+  if (!head) return undefined;
+  const t = head.findIndex((h) => h.trim().replace(/^\uFEFF/, "") === "TIME_PERIOD");
+  const v = head.findIndex((h) => h.trim() === "OBS_VALUE");
+  if (t < 0 || v < 0) return undefined;
+  return lastOf(rows.flatMap((r) => {
+    const value = (r[v] ?? "").trim() === "" ? NaN : Number(r[v]);
+    return r[t] && Number.isFinite(value) ? [{ period: r[t].trim(), value }] : [];
+  }));
+}
+
+/**
+ * A date-and-values CSV where one column is the series wanted (RBA statistical tables, where
+ * the column is named by its "Series ID" row; Bank of England database exports, by the header).
+ */
+export function parseDatedColumn(text: string, seriesId: string): Point | undefined {
+  const rows = parseCsv(text);
+  let col = -1;
+  for (const r of rows) {
+    const i = r.findIndex((c) => c.trim() === seriesId);
+    if (i > 0) { col = i; break; }
+  }
+  if (col < 0) return undefined;
+  return lastOf(rows.flatMap((r) => {
+    const d = isoDay(r[0] ?? "");
+    const raw = (r[col] ?? "").trim();
+    const value = raw === "" ? NaN : Number(raw);
+    return d && Number.isFinite(value) ? [{ period: d, value }] : [];
+  }));
+}
+
+/** The official latest rate, when it is at least as recent as what the BIS daily set has. */
+export function officialFirst(bisDaily: Point | undefined, official: Point | undefined): Point | undefined {
+  if (!official) return bisDaily;
+  if (!bisDaily) return official;
+  return official.period >= bisDaily.period ? official : bisDaily;
+}
+
 /* ── Fresher numbers from the economic calendar ─────────────────────── */
 
 /** Calendar events that bring a macro series up to date. */
