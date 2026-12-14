@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyReleases, diff, isStale, newer, nextPeriod, parseSdmxJson, toQuarter, mom, parseCsv, parseEurostat, parseFredCsv, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
+import { applyReleases, isoDay, officialFirst, parseDatedColumn, parseEcbRate, parseSnbPolicy, parseValet, diff, isStale, newer, nextPeriod, parseSdmxJson, toQuarter, mom, parseCsv, parseEurostat, parseFredCsv, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
 
 describe("macro parsers", () => {
   it("parses quoted CSV fields", () => {
@@ -214,5 +214,36 @@ describe("periodTime and mergeSeries", () => {
     const { mergeSeries } = await import("./macro");
     const out = mergeSeries([{ period: "2026-01", value: 1 }, { period: "2026-02", value: 2 }], [{ period: "2026-02", value: 2.5 }, { period: "2026-03", value: 3 }]);
     expect(out).toEqual([{ period: "2026-01", value: 1 }, { period: "2026-02", value: 2.5 }, { period: "2026-03", value: 3 }]);
+  });
+});
+
+describe("policy rates from the central banks", () => {
+  it("reads the Bank of Canada Valet JSON", () => {
+    const json = { observations: [{ d: "2026-12-09", V39079: { v: "2.50" } }, { d: "2026-12-10", V39079: { v: "2.75" } }] };
+    expect(parseValet(json)).toEqual({ period: "2026-12-10", value: 2.75 });
+    expect(parseValet({})).toBe(undefined);
+  });
+  it("reads the SNB policy rate from its cube", () => {
+    const csv = '"CubeId";"snbgwdzid"\n\n"Date";"D0";"Value"\n"2026-12-10";"LZ";"0"\n"2026-12-10";"SARON";"-0.04"\n"2026-12-11";"LZ";\n';
+    expect(parseSnbPolicy(csv)).toEqual({ period: "2026-12-10", value: 0 });
+  });
+  it("reads the ECB deposit facility rate", () => {
+    const csv = "KEY,FREQ,TIME_PERIOD,OBS_VALUE\nFM.D.U2.EUR.4F.KR.DFR.LEV,D,2026-12-10,2.5\nFM.D.U2.EUR.4F.KR.DFR.LEV,D,2026-12-11,2.5\n";
+    expect(parseEcbRate(csv)).toEqual({ period: "2026-12-11", value: 2.5 });
+  });
+  it("reads a dated column: RBA tables and Bank of England exports", () => {
+    const rba = "F1.1 INTEREST RATES\nTitle,Cash Rate Target,Interbank\nSeries ID,FIRMMCRTD,FIRMMCRID\n07-Dec-2026,4.85,4.84\n08-Dec-2026,4.85,4.85\n";
+    expect(parseDatedColumn(rba, "FIRMMCRTD")).toEqual({ period: "2026-12-08", value: 4.85 });
+    const boe = "DATE,IUDBEDR\n05 Nov 2026,4.0000\n11 Dec 2026,4.0000\n";
+    expect(parseDatedColumn(boe, "IUDBEDR")).toEqual({ period: "2026-12-11", value: 4 });
+    expect(isoDay("1 Sep 2026")).toBe("2026-09-01");
+  });
+  it("uses the bank's figure when it is at least as recent as the BIS one", () => {
+    const bis = { period: "2026-12-08", value: 2.5 };
+    const bank = { period: "2026-12-10", value: 2.75 };
+    expect(officialFirst(bis, bank)).toBe(bank);
+    expect(officialFirst({ period: "2026-12-11", value: 2.5 }, { period: "2026-11-30", value: 2.25 })?.value).toBe(2.5);
+    expect(officialFirst(undefined, bank)).toBe(bank);
+    expect(withLatest([{ period: "2026-11", value: 2.5 }], officialFirst(bis, bank)).at(-1)).toEqual({ period: "2026-12", value: 2.75 });
   });
 });

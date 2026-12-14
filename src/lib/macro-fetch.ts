@@ -15,6 +15,11 @@ import {
   toQuarter,
   withLatest,
   applyReleases,
+  officialFirst,
+  parseDatedColumn,
+  parseEcbRate,
+  parseSnbPolicy,
+  parseValet,
   yoy,
   type Indicator,
   type IndicatorKey,
@@ -177,12 +182,51 @@ async function fred(id: string, from: string): Promise<Point[]> {
   return parseFredCsv(await text(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${from}`));
 }
 
+/**
+ * Policy rates published by the central banks themselves, which have a new rate the day it
+ * takes effect (the BIS set catches up about a week later). Each on its own: one failing
+ * leaves that currency on the BIS figure. The Fed's comes from FRED; Japan and New Zealand
+ * have no open feed, so the BIS set and the economic calendar cover them.
+ */
+async function officialRates(): Promise<Partial<Record<MacroCcy, Point>>> {
+  const from = new Date(Date.now() - 120 * 86_400_000).toISOString().slice(0, 10);
+  // The Bank of England database wants "01/Sep/2026".
+  const boeFrom = (() => {
+    const d = new Date(Date.now() - 120 * 86_400_000);
+    const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()];
+    return `${String(d.getUTCDate()).padStart(2, "0")}/${mon}/${d.getUTCFullYear()}`;
+  })();
+  const [cad, chf, eur, aud, gbp] = await Promise.all([
+    safe("Bank of Canada", (async () => {
+      const res = await fetch(`https://www.bankofcanada.ca/valet/observations/V39079/json?start_date=${from}`, { headers: { ...HEADERS, Accept: "application/json" }, signal: AbortSignal.timeout(12_000), cache: "no-store" });
+      if (!res.ok) throw new Error(`Bank of Canada ${res.status}`);
+      return parseValet(await res.json());
+    })()),
+    safe("SNB", text(`https://data.snb.ch/api/cube/snbgwdzid/data/csv/en?fromDate=${from}`).then(parseSnbPolicy)),
+    safe("ECB", text(`https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.DFR.LEV?startPeriod=${from}&format=csvdata`).then(parseEcbRate)),
+    safe("RBA", text("https://www.rba.gov.au/statistics/tables/csv/f1.1-data.csv").then((t) => parseDatedColumn(t, "FIRMMCRTD"))),
+    safe("Bank of England", text(`https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp?csv.x=yes&Datefrom=${boeFrom}&Dateto=now&SeriesCodes=IUDBEDR&CSVF=TN&UsingCodes=Y&VPD=Y&VFD=N`).then((t) => parseDatedColumn(t, "IUDBEDR"))),
+  ]);
+  const out: Partial<Record<MacroCcy, Point>> = {};
+  if (cad) out.CAD = cad;
+  if (chf) out.CHF = chf;
+  if (eur) out.EUR = eur;
+  if (aud) out.AUD = aud;
+  if (gbp) out.GBP = gbp;
+  return out;
+}
+
+const BANK_SOURCE: Partial<Record<MacroCcy, string>> = {
+  CAD: "Bank of Canada", CHF: "Swiss National Bank", EUR: "European Central Bank (deposit facility rate)", AUD: "Reserve Bank of Australia", GBP: "Bank of England",
+};
+
 /** Everything the Macro page shows, for all eight currencies. */
 export async function macroData(opts: { months?: number; history?: boolean } = {}): Promise<{ data: MacroData; sources: { name: string; ok: boolean }[]; errors: Record<string, string>; fresh: string[] }> {
   // The Macro page needs the last couple of years; the economic data charts (history) go back a decade.
   const start = since(opts.months ?? 30);
   const tail = (pts: Point[], n: number) => (opts.history ? pts : pts.slice(-n));
   const calendar = safe("Economic calendar", loadCalendar());
+  const official = officialRates();
   const stored = safe("Stored releases", storedReleases());
   const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usPpi, usUnemp, usGdp, usRate, euUnemp, euHicp, euGdp, ukUnemp, ukGdp, ca, auUnemp, auGdp, jpUnemp, jpGdp, chUnemp, chGdp, nzUnemp] = await Promise.all([
     safe("BIS policy rates", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/M.${bisAreas}/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
@@ -230,13 +274,17 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   ]);
 
   const data = Object.fromEntries(MACRO_CCYS.map((c) => [c, {}])) as MacroData;
+  const banks = await official;
   const put = (c: MacroCcy, key: IndicatorKey, points: Point[] | undefined, source: string) => {
     if (points && points.length) data[c][key] = { key, points, source } satisfies Indicator;
   };
 
   for (const c of MACRO_CCYS) {
     const { bis, oecd } = AREAS[c];
-    put(c, "rate", withLatest(rateM?.get(bis) ?? [], rateD?.get(bis)?.at(-1)), "BIS central bank policy rates");
+    const bisDay = rateD?.get(bis)?.at(-1);
+    const latest = officialFirst(bisDay, banks[c]);
+    const fromBank = latest != null && latest === banks[c] && (!bisDay || latest.value !== bisDay.value || latest.period > bisDay.period);
+    put(c, "rate", withLatest(rateM?.get(bis) ?? [], latest), fromBank ? `BIS central bank policy rates · latest from the ${BANK_SOURCE[c]}` : "BIS central bank policy rates");
     if (c !== "USD") put(c, "cpi", cpi?.get(bis), "BIS consumer prices");
     if (c === "USD") continue;
     put(c, "unemployment", unemp?.get(oecd) ?? unempQ?.get(oecd), "OECD labour statistics");
@@ -297,6 +345,7 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
     { name: "StatCan", ok: Boolean(ca) },
     { name: "ABS", ok: Boolean(auUnemp) },
     { name: "FRED", ok: Boolean(usCpi || usNfp) },
+    { name: "Central banks", ok: Object.keys(banks).length > 0 },
     { name: "Economic calendar", ok: Boolean(feed) },
   ];
   const failed = { ...errors };
