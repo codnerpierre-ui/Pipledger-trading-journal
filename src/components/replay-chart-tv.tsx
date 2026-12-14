@@ -194,6 +194,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     breakEven?: (id: string) => void;
     /** Close part of an open position (percent of what is left). */
     partial?: (id: string, pct: number) => void;
+    /** Close every open position and cancel every pending order on this chart. */
+    closeAll?: () => void;
   };
   /** One-tap Sell / Buy on the chart (backtest), with a short note of what an order uses. */
   quickTrade?: { buy: () => void; sell: () => void; note?: string; disabled?: boolean };
@@ -299,6 +301,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const [menuOpen, setMenuOpen] = useState(false);
   const [tradeSel, setTradeSel] = useState<string | null>(null);
   const [closeMenu, setCloseMenu] = useState(false);
+  const [posMenu, setPosMenu] = useState(false); // the list of positions on the chart
   // The one-tap Sell / Buy bar can be tucked into a small chip (kept on this device).
   const [quickHidden, setQuickHidden] = useState(false);
   useEffect(() => {
@@ -952,8 +955,27 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const kind = el.getAttribute("data-hit");
     const id = el.getAttribute("data-id") ?? "";
     const which = el.getAttribute("data-which") ?? "";
-    if (kind === "level") { drag.current = { kind: "level", id, which: which as Level }; setSelected(null); return; }
-    if (kind === "trade") { setTradeSel((s) => (s === id ? null : id)); setSelected(null); return; }
+    if (kind === "level") {
+      // Several positions can share a stop or target line: move the selected one's if it is there.
+      const here = hitsAt(e.clientX, e.clientY, "level");
+      const mine = here.find((h) => h.id === tradeSel) ?? here[0] ?? { id, which };
+      drag.current = { kind: "level", id: mine.id, which: mine.which as Level };
+      setTradeSel(mine.id);
+      setSelected(null);
+      return;
+    }
+    if (kind === "trade") {
+      // Positions stacked on the same spot: each tap moves on to the next one.
+      // In the order they were opened (not drawing order, which puts the selected one on top).
+      const under = new Set(hitsAt(e.clientX, e.clientY, "trade").map((h) => h.id));
+      const ids = open.map((t) => t.id).filter((tid) => under.has(tid)).reverse();
+      setTradeSel((s) => {
+        if (!s || !ids.includes(s)) return ids[0] ?? id;
+        return ids.length > 1 ? ids[(ids.indexOf(s) + 1) % ids.length] : null;
+      });
+      setSelected(null);
+      return;
+    }
     if (kind === "handle") { drag.current = { kind: "handle", id, which: which as HandleId }; return; }
     const hit = drawings.find((d) => d.id === id);
     if (hit) {
@@ -961,6 +983,12 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       drag.current = { kind: "move", id: hit.id, pos0: posAt(X), p0: priceAt(Y), orig: hit };
     }
   };
+  /** Every trade or level under a point, top first (positions often overlap). */
+  const hitsAt = (cx: number, cy: number, kind: "trade" | "level") =>
+    (document.elementsFromPoint?.(cx, cy) ?? [])
+      .filter((el) => el.getAttribute("data-hit") === kind)
+      .map((el) => ({ id: el.getAttribute("data-id") ?? "", which: el.getAttribute("data-which") ?? "" }))
+      .filter((h) => h.id);
   const onMove = (e: ReactPointerEvent<SVGSVGElement>) => {
     const { X, Y } = local(e);
     const d = drag.current;
@@ -1572,6 +1600,9 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const rs = candles.slice(-60).map((k) => k.h - k.l).filter((v) => v > 0).sort((a, b) => a - b);
     return rs[Math.floor(rs.length / 2)] ?? inst.pip * 10;
   })();
+  // The selected position is drawn last, so its lines and handles are on top of the others.
+  const openSelLast = tradeSel ? [...open.filter((t) => t.id !== tradeSel), ...open.filter((t) => t.id === tradeSel)] : open;
+  const manageable = tradeActions ? open.filter((t) => tradeActions.editable(t.id)) : [];
   let tradeBar: ReactNode = null;
   const selTrade = tradeSel && tradeActions ? open.find((t) => t.id === tradeSel) : undefined;
   if (selTrade && tradeActions && w > 0) {
@@ -1587,8 +1618,14 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     };
     const hasSl = !t.noStop;
     const hasTp = t.tp != null;
+    // Put the bar on the side of the entry with more room (towards the farther level), so it
+    // doesn't sit on the stop or target line that is being dragged.
+    const roomUp = Math.min(ya, ...[hasSl ? y(t.sl) : null, hasTp ? y(t.tp!) : null].filter((v): v is number => v != null && v < ya).map((v) => ya - v));
+    const roomDown = Math.min(h - ya, ...[hasSl ? y(t.sl) : null, hasTp ? y(t.tp!) : null].filter((v): v is number => v != null && v > ya).map((v) => v - ya));
+    const below = ya + 22 < h - 80 && (roomDown >= roomUp || ya - 92 < 4);
+    const barTop = below ? ya + 22 : Math.max(4, ya - 92);
     tradeBar = (
-      <div className="pl-tvc-tradebar" style={{ left: Math.min(Math.max(4, (l + r) / 2 - 115), Math.max(4, w - 236)), top: ya + 22 < h - 80 ? ya + 22 : Math.max(4, ya - 92) }}>
+      <div className="pl-tvc-tradebar" style={{ left: Math.min(Math.max(4, (l + r) / 2 - 115), Math.max(4, w - 236)), top: barTop }}>
         <span className={`pl-tvc-tradebar-side is-${t.side}`}>{tr(t.pending ? (long ? "Buy" : "Sell") : long ? "Long" : "Short")}{t.lots != null ? ` ${t.lots.toFixed(2)}` : ""}</span>
         {tradeActions.keepStop
           ? (tradeActions.breakEven && !t.pending && <button type="button" className="is-on is-sl" disabled={t.sl === t.entry} onClick={() => tradeActions.breakEven!(t.id)} title={tr("Move the stop to the entry")}>BE</button>)
@@ -1794,7 +1831,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
 
       <div ref={ref} className="pl-chart pl-rc-chart pl-tvc-chart" style={fill ? undefined : { height }}>
         <div ref={hostRef} className="pl-tvc-host" />
-        <div className={`pl-bt-legend pl-tvc-legend ${look.slBg ? "has-bg" : ""}`}>
+        <div className={`pl-bt-legend pl-tvc-legend ${look.slBg ? "has-bg" : ""} ${posMenu ? "is-raised" : ""}`}>
           {look.slSymbol && <><b>{inst.id}</b><span>{TF_LABEL[tf]}</span></>}
           {look.slChange && <>
             <strong className={chg >= 0 ? "pl-up" : "pl-down"}>{fmt(live.c)}</strong>
@@ -1823,6 +1860,38 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
                 </button>
               </span>
             )}</>
+          )}
+          {manageable.length >= 2 && tradeActions && (
+            <>{!quickTrade && <i className="pl-tvc-quick-br" aria-hidden />}<span className="pl-tvc-posbtn">
+              <button type="button" className={posMenu ? "is-open" : ""} aria-expanded={posMenu} onClick={() => setPosMenu((m) => !m)}>
+                <svg viewBox="0 0 14 14" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><path d="M2 4h10M2 7h10M2 10h10" /></svg>
+                {tr("Positions")} <b>{manageable.length}</b>
+              </button>
+              {posMenu && (
+                <div className="pl-tvc-posmenu" role="menu" aria-label={tr("Positions")}>
+                  {manageable.map((t) => {
+                    const up = t.usd != null ? t.usd >= 0 : rMultiple(t, live.c) >= 0;
+                    const pnl = t.pending ? tr("pending") : t.usd != null ? `${t.usd >= 0 ? "+" : ""}${money2(t.usd)}` : t.risk > 0 ? `${up ? "+" : ""}${money2(rMultiple(t, live.c) * t.risk)}` : `${rMultiple(t, live.c).toFixed(2)}R`;
+                    return (
+                      <button key={t.id} type="button" role="menuitem" className={tradeSel === t.id ? "is-on" : ""} onClick={() => { setTradeSel(t.id); setPosMenu(false); }}>
+                        <span className={`pl-tvc-tradebar-side is-${t.side}`}>{tr(t.pending ? (t.side === "buy" ? "Buy" : "Sell") : t.side === "buy" ? "Long" : "Short")}{t.lots != null ? ` ${t.lots.toFixed(2)}` : t.part != null ? ` ${Math.round(t.part * 100)}%` : ""}</span>
+                        <em>@ {fmt(t.entry)}</em>
+                        <b className={t.pending ? "" : up ? "is-up" : "is-down"}>{pnl}</b>
+                      </button>
+                    );
+                  })}
+                  {tradeActions.closeAll && (
+                    <button type="button" className="pl-tvc-posmenu-all" onClick={() => {
+                      const n = manageable.length;
+                      if (!window.confirm(tr("Close all {n} positions and orders on this chart?").replace("{n}", String(n)))) return;
+                      tradeActions.closeAll!();
+                      setTradeSel(null);
+                      setPosMenu(false);
+                    }}>{tr("Close all")} ({manageable.length})</button>
+                  )}
+                </div>
+              )}
+            </span></>
           )}
           {look.slStudies && overlayLegend.map((o) => <span key={o.label} className="pl-rc-study-leg" style={{ color: o.color }}>{o.label} <i>{o.value == null ? "—" : fmt(o.value)}</i></span>)}
         </div>
@@ -1870,8 +1939,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
               const win = rMultiple(t, t.exit!) > 0;
               return <line key={t.id} x1={xa} y1={y(t.entry)} x2={xb} y2={y(t.exit!)} className={`pl-tvc-done ${win ? "is-win" : "is-loss"}`} pointerEvents="none" />;
             })}
-            {open.map((t) => renderTrade(t))}
-            {onLevel && tool === "cursor" && open.flatMap((t) => (["sl", "tp"] as const).map((which) => {
+            {openSelLast.map((t) => renderTrade(t))}
+            {onLevel && tool === "cursor" && openSelLast.flatMap((t) => (["sl", "tp"] as const).map((which) => {
               const v = which === "sl" ? (t.noStop ? null : t.sl) : t.tp;
               if (v == null) return null;
               const [bx1, bx2] = tradeBox(t);

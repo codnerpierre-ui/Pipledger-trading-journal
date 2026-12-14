@@ -2198,5 +2198,8 @@
  "Hide the Buy / Sell buttons": "Ocultar los botones Comprar / Vender",
  "No candles for this timeframe at this date.": "No hay velas para esta temporalidad en esta fecha.",
  "Unknown timeframe.": "Temporalidad desconocida.",
- "Too far back": "Demasiado atrás"
+ "Too far back": "Demasiado atrás",
+ "pending": "pendiente",
+ "Close all": "Cerrar todo",
+ "Close all {n} positions and orders on this chart?": "¿Cerrar las {n} posiciones y órdenes de este gráfico?"
 }

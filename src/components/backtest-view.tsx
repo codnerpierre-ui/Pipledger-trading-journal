@@ -581,6 +581,11 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
     ...s,
     trades: s.trades.flatMap((t) => (t.id === id ? splitTrade(t, pct, bar.c, bar.t, `${bar.t.toString(36)}${Math.random().toString(36).slice(2, 7)}`) : [t])),
   }));
+  // Every open position closed at the last price, every pending order cancelled.
+  const closeAll = () => bar && setState((s) => ({
+    ...s,
+    trades: s.trades.filter((t) => !t.pending).map((t) => (t.exit == null ? { ...t, exit: bar.c, closeT: bar.t, result: "manual" as const } : t)),
+  }));
   const breakEven = (id: string) => setState((s) => ({ ...s, trades: s.trades.map((t) => (t.id === id && t.exit == null ? { ...t, sl: t.entry } : t)) }));
   // Dragging a stop or target on the chart. It stays on the right side of the price so it can't fill instantly.
   const moveLevel = (id: string, which: "sl" | "tp", price: number) => {
@@ -604,6 +609,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
     keepStop: true,
     breakEven,
     partial: partialClose,
+    closeAll,
     close: (id: string) => (trades.find((t) => t.id === id)?.pending ? cancelOrder(id) : closeTrade(id)),
     setLevel: (id: string, which: "sl" | "tp", price: number | null) => {
       if (price != null) moveLevel(id, which, price);
@@ -771,7 +777,14 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
             )}
             {openTrades.length > 0 && bar && (
               <div className="pl-bt-open">
-                <div className="pl-bt-open-head">{tr("Open positions")} <b className={tone(floating)}>{money(floating, true)}</b></div>
+                <div className="pl-bt-open-head">
+                  {tr("Open positions")} <b className={tone(floating)}>{money(floating, true)}</b>
+                  {openTrades.length + pendingTrades.length >= 2 && (
+                    <button type="button" className="pl-btn pl-bt-closeall" onClick={() => {
+                      if (window.confirm(tr("Close all {n} positions and orders on this chart?").replace("{n}", String(openTrades.length + pendingTrades.length)))) closeAll();
+                    }}>{tr("Close all")}</button>
+                  )}
+                </div>
                 {openTrades.map((t) => {
                   const r = rMultiple(t, bar.c);
                   return (
