@@ -2195,5 +2195,8 @@
  "The position changed. Try again.": "La posición cambió. Inténtalo de nuevo.",
  "d": "d",
  "Show the Buy / Sell buttons": "Mostrar los botones Comprar / Vender",
- "Hide the Buy / Sell buttons": "Ocultar los botones Comprar / Vender"
+ "Hide the Buy / Sell buttons": "Ocultar los botones Comprar / Vender",
+ "No candles for this timeframe at this date.": "No hay velas para esta temporalidad en esta fecha.",
+ "Unknown timeframe.": "Temporalidad desconocida.",
+ "Too far back": "Demasiado atrás"
 }

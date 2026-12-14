@@ -3084,3 +3084,11 @@ html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
 @media (max-height: 560px) {
   .pl-tvc-tools > button, .pl-tvc-group > button { height: 32px; }
 }
+
+/* Replay: timeframe picker on the chart card (and in the full-screen bar) */
+.pl-bt-tfbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 8px; min-width: 0; }
+.pl-bt-fs-bar .pl-bt-tfbar { margin: 0; }
+.pl-bt-tfbar.is-busy .pl-tfp-chips { opacity: 0.6; pointer-events: none; }
+.pl-bt-tfbar-note { font-size: 12px; color: var(--pl-muted); }
+.pl-bt-tfbar-note.is-warn { color: #fbbf24; }
+.pl-tfp-chips button:disabled, .pl-tfp-pick:disabled { opacity: 0.35; cursor: not-allowed; }

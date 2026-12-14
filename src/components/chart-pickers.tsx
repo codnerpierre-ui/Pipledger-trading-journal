@@ -24,7 +24,12 @@ const FAV_KEY = "pl-tf-favs";
 const DEFAULT_FAVS: BtTimeframe[] = ["M5", "M15", "H1", "H4", "D1"];
 const ALL_TFS = TF_GROUPS.flatMap((g) => g.tfs);
 
-export function TimeframePicker({ value, onChange }: { value: BtTimeframe; onChange: (tf: BtTimeframe) => void }) {
+export function TimeframePicker({ value, onChange, unavailable }: {
+  value: BtTimeframe;
+  onChange: (tf: BtTimeframe) => void;
+  /** Why a timeframe can't be picked right now (e.g. no candles that far back), or null. */
+  unavailable?: (tf: BtTimeframe) => string | null;
+}) {
   const tr = useT();
   const [open, setOpen] = useState(false);
   const [favs, setFavsState] = useState<BtTimeframe[]>(DEFAULT_FAVS);
@@ -55,7 +60,7 @@ export function TimeframePicker({ value, onChange }: { value: BtTimeframe; onCha
     <div className="pl-tfp" ref={box}>
       <div className="pl-tfp-chips" role="tablist" aria-label={tr("Timeframe")}>
         {chips.map((t) => (
-          <button key={t} type="button" role="tab" aria-selected={t === value} className={t === value ? "is-on" : ""} onClick={() => onChange(t)}>{TF_LABEL[t]}</button>
+          <button key={t} type="button" role="tab" aria-selected={t === value} className={t === value ? "is-on" : ""} disabled={t !== value && !!unavailable?.(t)} title={(t !== value && unavailable?.(t)) || undefined} onClick={() => onChange(t)}>{TF_LABEL[t]}</button>
         ))}
         <button type="button" className={`pl-tfp-more ${open ? "is-open" : ""}`} aria-expanded={open} aria-label={tr("All timeframes")} title={tr("All timeframes")} onClick={() => setOpen((o) => !o)}>
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -75,8 +80,8 @@ export function TimeframePicker({ value, onChange }: { value: BtTimeframe; onCha
                   const fav = favs.includes(t);
                   return (
                     <div key={t} className={`pl-tfp-item ${t === value ? "is-on" : ""}`}>
-                      <button type="button" className="pl-tfp-pick" onClick={() => { onChange(t); setOpen(false); }}>
-                        <b>{TF_LABEL[t]}</b><small>{tr(TF_NAME[t])}</small>
+                      <button type="button" className="pl-tfp-pick" disabled={t !== value && !!unavailable?.(t)} title={(t !== value && unavailable?.(t)) || undefined} onClick={() => { onChange(t); setOpen(false); }}>
+                        <b>{TF_LABEL[t]}</b><small>{t !== value && unavailable?.(t) ? unavailable(t) : tr(TF_NAME[t])}</small>
                       </button>
                       <button type="button" className={`pl-tfp-star ${fav ? "is-fav" : ""}`} aria-pressed={fav} aria-label={tr(fav ? "Unpin from the bar" : "Pin to the bar")}
                         onClick={() => setFavs(fav ? favs.filter((x) => x !== t) : [...favs, t])}>★</button>

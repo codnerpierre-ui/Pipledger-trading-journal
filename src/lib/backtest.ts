@@ -102,8 +102,6 @@ export const BT_TIMEFRAMES = {
 } as const;
 export type BtTimeframe = keyof typeof BT_TIMEFRAMES;
 export const isTimeframe = (v: unknown): v is BtTimeframe => typeof v === "string" && v in BT_TIMEFRAMES;
-/** Timeframes the replay offers (the live chart has them all). */
-export const REPLAY_TFS: BtTimeframe[] = ["M1", "M5", "M15", "M30", "H1", "H4", "D1"];
 /** Daily and longer bars: shown by date, in UTC days. */
 export const isDayTf = (tf: BtTimeframe) => tf === "D1" || tf === "W1" || tf === "MN";
 /** Short labels, TradingView style: 1m, 45m, 2h, 1D, 1W, 1M. */
