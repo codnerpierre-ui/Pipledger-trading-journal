@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
 
 /**
  * Actions: { action: "order" | "close" | "cancel" | "modify" | "account" | "reset" | "rename" | "delete", … }
- * ("close" takes an optional pct to close part of a position.)
+ * ("close" takes an optional pct to close part of a position; "closeall" an optional symbol.)
  */
 export async function POST(req: Request) {
   await connection();
@@ -119,6 +119,23 @@ export async function POST(req: Request) {
           if (!(await closePart(r, now.price, pct))) return fail(409, "The position changed. Try again.");
         } else await closeAt(r, now.price);
       }
+      break;
+    }
+    case "closeall": {
+      // Every open position closed at the market and every pending order cancelled (one market, or all).
+      const symbol = typeof b.symbol === "string" ? b.symbol : null;
+      const rows = await db.paperPosition.findMany({ where: { accountId: acc.id, status: { in: ["open", "pending"] }, ...(symbol ? { symbol } : {}) } });
+      const pending = rows.filter((r) => r.status === "pending").map((r) => r.id);
+      if (pending.length) await db.paperPosition.updateMany({ where: { id: { in: pending }, status: "pending" }, data: { status: "cancelled", closedAt: new Date() } });
+      let open = rows.filter((r) => r.status === "open");
+      if (open.length && (await syncRows(open)) > 0) open = await db.paperPosition.findMany({ where: { id: { in: open.map((r) => r.id) }, status: "open" } });
+      const prices = new Map<string, number>();
+      for (const sym of new Set(open.map((r) => r.symbol))) {
+        const p = await lastPrice(sym);
+        if (!p) return fail(502, "Prices are unavailable right now. Try again in a minute.");
+        prices.set(sym, p.price);
+      }
+      for (const r of open) await closeAt(r, prices.get(r.symbol)!);
       break;
     }
     case "cancel": {

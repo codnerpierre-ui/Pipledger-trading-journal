@@ -2198,5 +2198,8 @@
  "Hide the Buy / Sell buttons": "Masquer les boutons Acheter / Vendre",
  "No candles for this timeframe at this date.": "Pas de bougies pour cette unité de temps à cette date.",
  "Unknown timeframe.": "Unité de temps inconnue.",
- "Too far back": "Trop ancien"
+ "Too far back": "Trop ancien",
+ "pending": "en attente",
+ "Close all": "Tout fermer",
+ "Close all {n} positions and orders on this chart?": "Fermer les {n} positions et ordres de ce graphique ?"
 }

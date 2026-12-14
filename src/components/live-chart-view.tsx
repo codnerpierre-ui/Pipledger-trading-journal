@@ -293,6 +293,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
       void paper.act({ action: p.status === "pending" ? "cancel" : "close", id: p.id }).then((e) => e && window.alert(tr(e)));
     },
     setLevel: (id: string, which: "sl" | "tp", price: number | null) => { if (id.startsWith("paper:")) void saveLevel(id.slice(6), which, price); },
+    closeAll: () => { void paper.act({ action: "closeall", symbol: inst.id }).then((e) => e && window.alert(tr(e))); },
     partial: (id: string, pct: number) => {
       if (!id.startsWith("paper:")) return;
       void paper.act({ action: "close", id: id.slice(6), pct }).then((e) => e && window.alert(tr(e)));
