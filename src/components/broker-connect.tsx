@@ -1,7 +1,7 @@
 "use client";
 
-// Linking a broker for chart prices: cTrader now (Fusion Markets, IC Markets, Pepperstone…),
-// MetaTrader later. The chart then shows the broker's own candles.
+// Linking a broker: cTrader now (Fusion Markets, IC Markets, Pepperstone…), MetaTrader later.
+// The chart shows the broker's own candles, and with trading allowed, orders go to the account.
 
 import { useEffect, useState } from "react";
 import { T, useT } from "./prefs";
@@ -16,6 +16,7 @@ export interface BrokerStatus {
   useForChart: boolean;
   label: string | null;
   markets: number;
+  canTrade: boolean;
 }
 
 /** The trader's broker link, kept fresh across the page (the dialog announces changes). */
@@ -89,7 +90,7 @@ export function BrokerDialog({ onClose }: { onClose: () => void }) {
                 </>
               ) : (
                 <div className="pl-bk-body">
-                  <label className="pl-pt-field"><span><T>{"Account for chart prices"}</T></span>
+                  <label className="pl-pt-field"><span><T>{"Account for prices and trading"}</T></span>
                     <select value={s.accountId ?? ""} disabled={busy} onChange={(e) => post({ action: "select", accountId: e.target.value })}>
                       {s.accounts.map((a) => <option key={a.id} value={String(a.id)}>{accLabel(a)} · {tr(a.live ? "Live account" : "Demo account")}</option>)}
                     </select>
@@ -98,8 +99,20 @@ export function BrokerDialog({ onClose }: { onClose: () => void }) {
                     <span><T>{"Use my broker's prices on the chart"}</T><small>{s.markets} <T>{"markets available"}</T></small></span>
                     <span className="pl-tvc-switch"><input type="checkbox" role="switch" checked={s.useForChart} disabled={busy} onChange={(e) => post({ action: "use", on: e.target.checked })} aria-label={tr("Use my broker's prices on the chart")} /><i /></span>
                   </label>
+                  <div className={`pl-bk-trade ${s.canTrade ? "is-on" : ""}`}>
+                    <span>
+                      <b><T>{s.canTrade ? "Trading allowed" : "View only"}</T></b>
+                      <small><T>{s.canTrade ? "PipLedger can send orders to this account. Each order asks you to confirm first." : "PipLedger reads your balance, positions and prices, but can't trade."}</T></small>
+                    </span>
+                    {!s.canTrade && (
+                      <a className="pl-btn pl-btn-primary" href={`/api/broker/ctrader/connect?scope=trading&next=${encodeURIComponent(next)}`}
+                        onClick={(e) => { if (!window.confirm(tr("Allow PipLedger to place and close trades on your cTrader account? You'll confirm it on cTrader, and every order still asks you first."))) e.preventDefault(); }}>
+                        <T>{"Allow trading"}</T>
+                      </a>
+                    )}
+                  </div>
                   <div className="pl-bk-act">
-                    <a className="pl-btn" href={`/api/broker/ctrader/connect?next=${encodeURIComponent(next)}`}><T>{"Reconnect"}</T></a>
+                    <a className="pl-btn" href={`/api/broker/ctrader/connect?${s.canTrade ? "scope=trading&" : ""}next=${encodeURIComponent(next)}`}><T>{"Reconnect"}</T></a>
                     <button type="button" className="pl-btn" disabled={busy} onClick={() => { if (window.confirm(tr("Disconnect cTrader? The chart goes back to the public price feed."))) void post({ action: "disconnect" }); }}><T>{"Disconnect"}</T></button>
                   </div>
                 </div>
@@ -115,7 +128,7 @@ export function BrokerDialog({ onClose }: { onClose: () => void }) {
             </section>
           ))}
           {err && <p className="pl-pt-msg is-bad"><T>{err}</T></p>}
-          <p className="pl-bk-foot"><T>{"Trading your broker account from PipLedger is coming. For now, the link is used for prices."}</T></p>
+          <p className="pl-bk-foot"><T>{"Your broker account appears in the Trade panel's account menu. PipLedger never moves money in or out of it."}</T></p>
         </div>
       </div>
     </Portal>

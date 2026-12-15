@@ -7,6 +7,8 @@ import { LIVE_TF, chartInstrument, historyFrom, mergeTick, pickTimeframe, sessio
 import { lotsForRisk, pnlUsd } from "@/lib/paper";
 import { PaperTradePanel, usePaper, type PaperPrefill } from "./paper-trade";
 import { BrokerDialog, useBroker } from "./broker-connect";
+import { useBrokerTrade } from "./broker-trade";
+import { instrument as instrumentInfo } from "@/lib/instruments";
 import { MarketButton, MarketSearch, TimeframePicker } from "./chart-pickers";
 import { ReplayChart, when } from "./replay-chart";
 import { ReplayChartTV } from "./replay-chart-tv";
@@ -51,9 +53,23 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const [save, setSave] = useState<"saved" | "saving" | "error">("saved");
   const [tradeOpen, setTradeOpen] = useState(false);
   const [prefill, setPrefill] = useState<PaperPrefill | null>(null);
-  const paper = usePaper(symbol, tradeOpen);
+  const practice = usePaper(symbol, tradeOpen);
   // Prices from the trader's own broker (cTrader) when linked, otherwise the public feed.
   const broker = useBroker();
+  // Which account trades: a practice account, or the linked broker account (kept on this device).
+  const [tradeSrc, setTradeSrc] = useState<"paper" | "broker">("paper");
+  useEffect(() => {
+    let v: string | null = null;
+    try { v = window.localStorage.getItem("pl-trade-src"); } catch {}
+    const id = setTimeout(() => setTradeSrc(v === "broker" ? "broker" : "paper"), 0);
+    return () => clearTimeout(id);
+  }, []);
+  const pickTradeSrc = (m: "paper" | "broker") => { setTradeSrc(m); try { window.localStorage.setItem("pl-trade-src", m); } catch {} };
+  const brokerOn = !!broker?.connected;
+  const brokerAcc = useBrokerTrade(symbol, brokerOn && (tradeOpen || tradeSrc === "broker"), tradeOpen, practice.data?.chartRate ?? null);
+  const tradeMode: "paper" | "broker" = brokerOn && tradeSrc === "broker" && brokerAcc.info ? "broker" : "paper";
+  const paper: ReturnType<typeof usePaper> = tradeMode === "broker" ? brokerAcc : practice;
+  const realLive = tradeMode === "broker" && !!brokerAcc.info?.account.live;
   const useBrokerFeed = !!broker?.connected && broker.useForChart;
   const [feed, setFeed] = useState<string | null>(null); // the broker's name while its prices show
   const [brokerOpen, setBrokerOpen] = useState(false);
@@ -243,7 +259,10 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
     return [...new Set(trades.map((t) => chartInstrument(t.pair)?.id).filter((p): p is string => !!p && !known.has(p)))].sort();
   }, [trades]);
   const mine = useMemo(() => trades.filter((t) => chartInstrument(t.pair)?.id === symbol), [trades, symbol]);
-  // Paper positions and orders on this market, drawn like the backtest's trades (stop and target can be dragged).
+  // A broker's lot can differ from PipLedger's contract (indices, oil…): risk on the chart follows the broker's.
+  const contractSize = instrumentInfo(symbol).contract;
+  const lotScale = tradeMode === "broker" && brokerAcc.info?.market.lotUnits && contractSize ? brokerAcc.info.market.lotUnits / contractSize : 1;
+  // Positions and orders on this market (practice or broker), drawn like the backtest's trades (stop and target can be dragged).
   const paperTrades = useMemo<BtTrade[]>(() => {
     const d = paper.data;
     if (!d) return [];
@@ -254,15 +273,15 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
       const slv = edit.sl ?? p.sl;
       const tpv = edit.tp ?? p.tp;
       const sl = slv ?? entry;
-      const risk = slv != null ? -(pnlUsd(p.symbol, p.side, p.lots, entry, slv, d.chartRate) ?? 0) : 0;
-      const usd = p.status === "open" && now != null ? pnlUsd(p.symbol, p.side, p.lots, entry, now, d.chartRate) ?? undefined : undefined;
+      const risk = slv != null ? -(pnlUsd(p.symbol, p.side, p.lots, entry, slv, d.chartRate) ?? 0) * lotScale : 0;
+      const usd = p.status !== "open" ? undefined : p.pnl ?? (now != null ? pnlUsd(p.symbol, p.side, p.lots, entry, now, d.chartRate) ?? undefined : undefined);
       return {
         id: `paper:${p.id}`, side: p.side, entry, sl, sl0: sl, tp: tpv, risk: Math.max(0, risk), openT: p.openedAt ?? p.createdAt,
         noStop: slv == null, lots: p.lots, usd,
         ...(p.status === "pending" ? { pending: p.type === "stop" ? "stop" as const : "limit" as const } : {}),
       };
     });
-  }, [paper.data, symbol, levelEdits, candles]);
+  }, [paper.data, symbol, levelEdits, candles, lotScale]);
   const chartTrades = useMemo(() => [...(showTrades ? mine.map((t) => toChartTrade(t, inst.pip)) : []), ...paperTrades], [showTrades, mine, inst.pip, paperTrades]);
 
   const ci = candles.length - 1;
@@ -290,12 +309,14 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
     close: (id: string) => {
       const p = paper.data?.positions.find((q) => `paper:${q.id}` === id);
       if (!p) return;
+      if (realLive && !window.confirm(`${tr(p.status === "pending" ? "Cancel this order on your broker account?" : "Close this position on your broker account?")}\n${p.symbol} ${p.lots.toFixed(2)} ${tr("lots")}`)) return;
       void paper.act({ action: p.status === "pending" ? "cancel" : "close", id: p.id }).then((e) => e && window.alert(tr(e)));
     },
     setLevel: (id: string, which: "sl" | "tp", price: number | null) => { if (id.startsWith("paper:")) void saveLevel(id.slice(6), which, price); },
     closeAll: () => { void paper.act({ action: "closeall", symbol: inst.id }).then((e) => e && window.alert(tr(e))); },
     partial: (id: string, pct: number) => {
       if (!id.startsWith("paper:")) return;
+      if (realLive && !window.confirm(`${tr("Close part of this position on your broker account?")} (${pct}%)`)) return;
       void paper.act({ action: "close", id: id.slice(6), pct }).then((e) => e && window.alert(tr(e)));
     },
   };
@@ -441,7 +462,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
         </div>
       )}
       {tradeOpen && mode === "pl" && (
-        <PaperTradePanel paper={paper} inst={inst} price={last?.c ?? null} marketOpen={!!last && !stale} waiting={waiting} prefill={prefill}
+        <PaperTradePanel paper={practice} broker={brokerOn ? brokerAcc : null} mode={tradeMode} onMode={pickTradeSrc} inst={inst} price={last?.c ?? null} marketOpen={!!last && !stale} waiting={waiting} prefill={prefill}
           onClose={() => setTradeOpen(false)} onShow={(s) => changeMarket(chartInstrument(s)?.id ?? symbol)} />
       )}
     </div>

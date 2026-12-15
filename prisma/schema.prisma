@@ -348,6 +348,7 @@ model BrokerConnection {
   accountId    String? // the account whose prices the chart uses
   symbols      Json     @default("{}") // PipLedger market id -> broker symbol id, for that account
   useForChart  Boolean  @default(true)
+  scope        String   @default("accounts") // "accounts" (view only) or "trading" (orders too)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
