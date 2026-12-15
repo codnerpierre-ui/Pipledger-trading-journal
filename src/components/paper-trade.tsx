@@ -1,7 +1,7 @@
 "use client";
 
-// Practice (demo) trading by PipLedger on the live chart: an order ticket, open positions and
-// orders, several simulated accounts, and where broker connections will go.
+// Trading on the live chart: an order ticket, open positions and orders, on PipLedger's practice
+// accounts (simulated) or on the trader's real broker account (cTrader) once linked.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BtInstrument } from "@/lib/backtest";
@@ -9,6 +9,8 @@ import { START_BALANCES, lotsForRisk, pnlUsd, tradable, type PaperPos, type Pape
 import { T, useT, useTimeZone } from "./prefs";
 import { Portal } from "./portal";
 import { BrokerDialog } from "./broker-connect";
+import { instrument } from "@/lib/instruments";
+import type { BrokerTrade } from "./broker-trade";
 
 export interface PaperAccountLite { id: string; name: string; startBalance: number; balance: number }
 export interface PaperState {
@@ -25,6 +27,13 @@ export interface PaperState {
 export interface PaperPrefill { side: PaperSide; type: PaperType; price: number | null; sl: number; tp: number; lots: number | null; key: number }
 
 const usd = (v: number, sign = false) => `${sign && v > 0 ? "+" : v < 0 ? "−" : ""}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Money in the broker account's currency. */
+const moneyIn = (cur: string) => (v: number, sign = false) => {
+  let s: string;
+  try { s = Math.abs(v).toLocaleString("en-US", { style: "currency", currency: cur, minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  catch { s = `${Math.abs(v).toFixed(2)} ${cur}`; }
+  return `${sign && v > 0 ? "+" : v < 0 ? "−" : ""}${s}`;
+};
 const tone = (v: number | null | undefined) => (v == null || v === 0 ? "" : v > 0 ? "pl-up" : "pl-down");
 
 /** Paper account state for the live chart, refreshed while the page is open. */
@@ -77,12 +86,19 @@ export function usePaper(symbol: string, fast: boolean) {
 
 /** Open P&L of a position at a price. */
 export const openPnl = (p: PaperPos, price: number | null, rate: number | null) =>
-  p.status === "open" && p.entry != null && price != null ? pnlUsd(p.symbol, p.side, p.lots, p.entry, price, rate) : null;
+  p.status !== "open" ? null
+    : p.pnl != null ? p.pnl // the broker's own figure, in its account currency
+    : p.entry != null && price != null ? pnlUsd(p.symbol, p.side, p.lots, p.entry, price, rate) : null;
 
 type Paper = ReturnType<typeof usePaper>;
 
-export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = false, prefill, onClose, onShow }: {
+export function PaperTradePanel({ paper, broker = null, mode = "paper", onMode, inst, price, marketOpen, waiting = false, prefill, onClose, onShow }: {
   paper: Paper;
+  /** The linked broker account, when there is one. */
+  broker?: BrokerTrade | null;
+  /** Which account the ticket trades on. */
+  mode?: "paper" | "broker";
+  onMode?: (m: "paper" | "broker") => void;
   inst: BtInstrument;
   price: number | null;
   marketOpen: boolean;
@@ -94,7 +110,11 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = fals
 }) {
   const tr = useT();
   const tz = useTimeZone();
-  const { data, err, busy, act } = paper;
+  const binfo = mode === "broker" ? broker?.info ?? null : null;
+  const isBroker = binfo != null;
+  const src = isBroker && broker ? broker : paper;
+  const { data, err, busy, act } = src;
+  const money = isBroker ? moneyIn(binfo.account.currency) : usd;
   const [view, setView] = useState<"ticket" | "open" | "history">("ticket");
   const [menu, setMenu] = useState(false);
   const [dialog, setDialog] = useState<null | "new" | "broker" | "rename">(null);
@@ -135,12 +155,19 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = fals
   const tp = tpOn ? Number(tpText) || null : null;
   const rate = data?.chartRate ?? null;
   const bal = data?.summary.balance ?? 0;
+  // A broker's lot can differ from PipLedger's contract (indices, oil…): risk figures follow the broker's.
+  const contract = instrument(inst.id).contract;
+  const lotScale = isBroker && binfo.market.lotUnits && contract ? binfo.market.lotUnits / contract : 1;
+  const stepLots = isBroker ? binfo.market.stepLots ?? 0.01 : 0.01;
+  const minLots = isBroker ? binfo.market.minLots ?? 0.01 : 0.01;
+  const onStep = (v: number) => Math.round(v / stepLots) * stepLots;
   const riskPct = Number(riskText);
   const lots = sizeMode === "lots"
     ? Number(lotsText)
-    : at != null && sl != null && riskPct > 0 ? lotsForRisk(inst.id, side, at, sl, (bal * riskPct) / 100, rate) ?? 0 : 0;
-  const riskUsd = at != null && sl != null && lots > 0 ? pnlUsd(inst.id, side, lots, at, sl, rate) : null;
-  const rewardUsd = at != null && tp != null && lots > 0 ? pnlUsd(inst.id, side, lots, at, tp, rate) : null;
+    : at != null && sl != null && riskPct > 0 ? onStep((lotsForRisk(inst.id, side, at, sl, (bal * riskPct) / 100, rate) ?? 0) / lotScale) : 0;
+  const scaled = (v: number | null) => (v == null ? null : Math.round(v * lotScale * 100) / 100);
+  const riskUsd = at != null && sl != null && lots > 0 ? scaled(pnlUsd(inst.id, side, lots, at, sl, rate)) : null;
+  const rewardUsd = at != null && tp != null && lots > 0 ? scaled(pnlUsd(inst.id, side, lots, at, tp, rate)) : null;
   const pipsTo = (v: number | null) => (v != null && at != null ? Math.abs(v - at) / inst.pip : null);
   const setPips = (which: "sl" | "tp", pipsV: number) => {
     if (at == null || !Number.isFinite(pipsV) || pipsV <= 0) return;
@@ -172,11 +199,18 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = fals
     }, 0);
   };
   const acc = data?.accounts.find((a) => a.id === data.account);
-  const canTrade = tradable(inst.id);
+  const canTrade = isBroker ? binfo.market.listed && binfo.canTrade : tradable(inst.id);
 
   const submit = async () => {
     if (!(lots > 0)) return flash(false, tr(sizeMode === "risk" && sl == null ? "Set a stop to size by risk." : "Enter a size."));
-    const e = await act({ action: "order", symbol: inst.id, side, type, lots, price: type === "market" ? undefined : at, sl, tp });
+    if (isBroker) {
+      if (lots < minLots - 1e-9) return flash(false, `${tr("The smallest size is")} ${minLots} ${tr("lots")}.`);
+      // Real money: say exactly what will be sent, and ask.
+      const what = `${kindLabel(side, type)} ${lots.toFixed(2)} ${tr("lots")} ${inst.id}${type === "market" ? ` ${tr("at market")}` : ` @ ${at != null ? fmt(at) : "—"}`}`;
+      const levels = `${tr("Stop")} ${sl != null ? fmt(sl) : "—"} · ${tr("Target")} ${tp != null ? fmt(tp) : "—"}`;
+      if (!window.confirm(`${tr(binfo.account.live ? "REAL MONEY order" : "Order on your broker's demo account")}\n${binfo.account.label}\n\n${what}\n${levels}\n\n${tr("Send this order?")}`)) return;
+    }
+    const e = await act({ action: "order", symbol: inst.id, side, type, lots, price: type === "market" ? undefined : at, sl, tp, ...(isBroker ? { ref: price, real: true } : {}) });
     if (e) flash(false, tr(e));
     else { flash(true, tr(type === "market" ? "Order filled." : "Order placed.")); setView("open"); }
   };
@@ -203,21 +237,34 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = fals
           <div className="pl-pt-title"><b><T>{"Trade"}</T></b><small>{inst.id}</small></div>
           <div className="pl-pt-acct">
             <button type="button" className="pl-pt-chip" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
-              <span className="pl-pt-demo"><T>{"Demo"}</T></span>
-              <span className="pl-pt-chip-name">{acc?.name ?? tr("Practice account")}</span>
+              <span className={`pl-pt-demo ${isBroker && binfo.account.live ? "is-live" : ""}`}><T>{isBroker ? (binfo.account.live ? "Live" : "Demo") : "Practice"}</T></span>
+              <span className="pl-pt-chip-name">{isBroker ? binfo.account.label : acc?.name ?? tr("Practice account")}</span>
               <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
             </button>
             {menu && (
               <div className="pl-pt-menu" role="menu">
-                <small><T>{"Accounts"}</T></small>
-                {data?.accounts.map((a) => (
-                  <button key={a.id} type="button" role="menuitemradio" aria-checked={a.id === data.account} className={a.id === data.account ? "is-on" : ""} onClick={() => { paper.switchAccount(a.id); setMenu(false); }}>
-                    <span className="pl-pt-demo"><T>{"Demo"}</T></span>
+                {broker && (
+                  <>
+                    <small><T>{"Broker account"}</T></small>
+                    {broker.info ? (
+                      <button type="button" role="menuitemradio" aria-checked={isBroker} className={isBroker ? "is-on" : ""} onClick={() => { onMode?.("broker"); setMenu(false); }}>
+                        <span className={`pl-pt-demo ${broker.info.account.live ? "is-live" : ""}`}><T>{broker.info.account.live ? "Live" : "Demo"}</T></span>
+                        <span className="pl-pt-menu-name">{broker.info.account.label}</span>
+                        <em>{moneyIn(broker.info.account.currency)(broker.info.account.balance)}</em>
+                      </button>
+                    ) : <p className="pl-pt-menu-note">{broker.err ? tr(broker.err) : tr("Loading…")}</p>}
+                  </>
+                )}
+                <small><T>{"Practice accounts"}</T></small>
+                {paper.data?.accounts.map((a) => (
+                  <button key={a.id} type="button" role="menuitemradio" aria-checked={!isBroker && a.id === paper.data?.account} className={!isBroker && a.id === paper.data?.account ? "is-on" : ""} onClick={() => { onMode?.("paper"); paper.switchAccount(a.id); setMenu(false); }}>
+                    <span className="pl-pt-demo"><T>{"Practice"}</T></span>
                     <span className="pl-pt-menu-name">{a.name}</span>
                     <em>{usd(a.balance)}</em>
                   </button>
                 ))}
                 <button type="button" role="menuitem" className="is-add" onClick={() => { setDialog("new"); setMenu(false); }}>＋ <T>{"New practice account"}</T></button>
+                {!isBroker && <>
                 <hr />
                 <button type="button" role="menuitem" onClick={() => { setDialog("rename"); setMenu(false); }}><T>{"Rename account"}</T></button>
                 <button type="button" role="menuitem" onClick={async () => {
@@ -232,10 +279,11 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = fals
                   const e = await act({ action: "delete" });
                   if (e) flash(false, tr(e));
                 }}><T>{"Delete account"}</T></button>
+                </>}
                 <hr />
                 <button type="button" role="menuitem" className="is-broker" onClick={() => { setDialog("broker"); setMenu(false); }}>
                   <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><path d="M8 12l4-4M7 9l-2 2a3 3 0 0 0 4 4l2-2M13 11l2-2a3 3 0 0 0-4-4L9 7" /></svg>
-                  <T>{"Connect a broker"}</T>
+                  <T>{broker ? "Broker connection" : "Connect a broker"}</T>
                 </button>
               </div>
             )}
@@ -247,13 +295,16 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = fals
           <section className="pl-pt-hero">
             <div className="pl-pt-hero-main">
               <span><T>{"Equity"}</T></span>
-              <b>{data ? usd(equity) : "—"}</b>
-              {acc && <em className={tone(net)}>{usd(net, true)} ({((net / acc.startBalance) * 100).toFixed(2)}%)</em>}
+              <b>{data ? money(equity) : "—"}</b>
+              {acc && !isBroker && <em className={tone(net)}>{usd(net, true)} ({((net / acc.startBalance) * 100).toFixed(2)}%)</em>}
+              {isBroker && <em className="pl-pt-live-note">{binfo.account.label}</em>}
             </div>
             <dl>
-              <div><dt><T>{"Balance"}</T></dt><dd>{data ? usd(bal) : "—"}</dd></div>
-              <div><dt><T>{"Open P&L"}</T></dt><dd className={tone(openNow)}>{data ? usd(openNow, true) : "—"}</dd></div>
-              <div><dt><T>{"Today (UTC)"}</T></dt><dd className={tone(today)}>{data ? usd(today, true) : "—"}</dd></div>
+              <div><dt><T>{"Balance"}</T></dt><dd>{data ? money(bal) : "—"}</dd></div>
+              <div><dt><T>{"Open P&L"}</T></dt><dd className={tone(openNow)}>{data ? money(openNow, true) : "—"}</dd></div>
+              {isBroker
+                ? <div><dt><T>{"Leverage"}</T></dt><dd>{binfo.account.leverage ? `1:${binfo.account.leverage}` : "—"}</dd></div>
+                : <div><dt><T>{"Today (UTC)"}</T></dt><dd className={tone(today)}>{data ? usd(today, true) : "—"}</dd></div>}
             </dl>
           </section>
           {err && !data && <p className="pl-pt-msg is-bad"><T>{err}</T></p>}
@@ -273,7 +324,14 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = fals
                 <div><b>{inst.id}</b><small className={marketOpen ? "is-open" : waiting ? "is-wait" : ""}><i aria-hidden /> <T>{marketOpen ? "Market open" : waiting ? "Market open · waiting for prices" : "Market closed"}</T></small></div>
                 <strong>{price != null ? fmt(price) : "—"}</strong>
               </div>
-              {!canTrade ? <p className="pl-pt-msg"><T>{"This market can't be traded on a practice account yet."}</T></p> : <>
+              {!canTrade ? (
+                isBroker && !binfo.canTrade ? (
+                  <div className="pl-pt-allow">
+                    <p><T>{"Your cTrader link is view only. To send orders from PipLedger, reconnect and allow trading."}</T></p>
+                    <a className="pl-btn pl-btn-primary" href={`/api/broker/ctrader/connect?scope=trading&next=${encodeURIComponent(typeof window !== "undefined" ? window.location.pathname + window.location.search : "/chart")}`}><T>{"Allow trading"}</T></a>
+                  </div>
+                ) : <p className="pl-pt-msg"><T>{isBroker ? "Your broker doesn't list this market." : "This market can't be traded on a practice account yet."}</T></p>
+              ) : <>
                 <div className="pl-pt-dir">
                   <button type="button" className={`is-buy ${side === "buy" ? "is-on" : ""}`} aria-pressed={side === "buy"} onClick={() => flip("buy")}>
                     <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden><path d="M10 15V5M5 10l5-5 5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -312,20 +370,20 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = fals
                 </div>
                 <div className="pl-pt-size">
                   <button type="button" aria-label={tr("Less")} onClick={() => sizeMode === "lots"
-                    ? setLotsText(Math.max(0.01, +((Number(lotsText) || 0) - 0.01).toFixed(2)).toFixed(2))
+                    ? setLotsText(Math.max(minLots, +((Number(lotsText) || 0) - stepLots).toFixed(2)).toFixed(2))
                     : setRiskText(Math.max(0.1, +((riskPct || 0) - 0.25).toFixed(2)).toString())}>−</button>
                   <label>
                     <input inputMode="decimal" value={sizeMode === "lots" ? lotsText : riskText} onChange={(e) => (sizeMode === "lots" ? setLotsText : setRiskText)(e.target.value)} aria-label={tr(sizeMode === "lots" ? "Size (lots)" : "Risk %")} />
                     <small>{sizeMode === "lots" ? tr("lots") : "%"}</small>
                   </label>
                   <button type="button" aria-label={tr("More")} onClick={() => sizeMode === "lots"
-                    ? setLotsText(Math.min(100, +((Number(lotsText) || 0) + 0.01).toFixed(2)).toFixed(2))
+                    ? setLotsText(Math.min(isBroker ? binfo.market.maxLots ?? 100 : 100, +((Number(lotsText) || 0) + stepLots).toFixed(2)).toFixed(2))
                     : setRiskText(Math.min(10, +((riskPct || 0) + 0.25).toFixed(2)).toString())}>+</button>
                 </div>
                 <p className="pl-pt-hint">
                   {sizeMode === "risk"
                     ? (sl == null ? <T>{"Set a stop to size by risk."}</T> : <>= <b>{lots > 0 ? lots.toFixed(2) : "—"}</b> {tr("lots")}</>)
-                    : <>{lots > 0 ? `${Math.round(lots * 100_000).toLocaleString("en-US")} ${tr("units")}` : ""}{riskUsd != null && bal > 0 ? ` · ${((-riskUsd / bal) * 100).toFixed(2)}% ${tr("of the account at risk")}` : ""}</>}
+                    : <>{lots > 0 ? `${Math.round(lots * (isBroker && binfo.market.lotUnits ? binfo.market.lotUnits : contract ?? 100_000)).toLocaleString("en-US")} ${tr("units")}` : ""}{riskUsd != null && bal > 0 ? ` · ${((-riskUsd / bal) * 100).toFixed(2)}% ${tr("of the account at risk")}` : ""}</>}
                 </p>
 
                 <div className="pl-pt-protect">
@@ -357,13 +415,13 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = fals
 
                 <div className="pl-pt-preview">
                   <div><span><T>{"Entry"}</T></span><b>{at != null ? fmt(at) : "—"}{type === "market" && <small> · <T>{"market"}</T></small>}</b></div>
-                  <div><span><T>{"Risk"}</T></span><b className="pl-down">{riskUsd != null ? usd(riskUsd) : "—"}</b></div>
-                  <div><span><T>{"Reward"}</T></span><b className="pl-up">{rewardUsd != null ? usd(rewardUsd, true) : "—"}</b></div>
+                  <div><span><T>{"Risk"}</T></span><b className="pl-down">{riskUsd != null ? `${isBroker && binfo.account.currency !== "USD" ? "≈ " : ""}${usd(riskUsd)}` : "—"}</b></div>
+                  <div><span><T>{"Reward"}</T></span><b className="pl-up">{rewardUsd != null ? `${isBroker && binfo.account.currency !== "USD" ? "≈ " : ""}${usd(rewardUsd, true)}` : "—"}</b></div>
                   <div><span>R:R</span><b>{riskUsd && rewardUsd ? `1 : ${(rewardUsd / -riskUsd).toFixed(2)}` : "—"}</b></div>
                 </div>
 
-                <button type="button" className={`pl-pt-go is-${side}`} disabled={busy || !(lots > 0) || (type === "market" && !marketOpen)} onClick={submit}>
-                  <b>{type === "market" ? tr(side === "buy" ? "Place buy order" : "Place sell order") : `${tr("Place")} ${kindLabel(side, type).toLowerCase()}`}</b>
+                <button type="button" className={`pl-pt-go is-${side} ${isBroker && binfo.account.live ? "is-real" : ""}`} disabled={busy || !(lots > 0) || (type === "market" && !marketOpen && !isBroker)} onClick={submit}>
+                  <b>{busy && isBroker ? tr("Sending to your broker…") : type === "market" ? tr(side === "buy" ? "Place buy order" : "Place sell order") : `${tr("Place")} ${kindLabel(side, type).toLowerCase()}`}</b>
                   <small>{lots > 0 ? lots.toFixed(2) : "—"} {tr("lots")} · {inst.id}{type !== "market" && at != null ? ` @ ${fmt(at)}` : ""}</small>
                 </button>
                 {type === "market" && !marketOpen && <p className="pl-pt-hint is-center"><T>{waiting ? "The market is open, but the price feed hasn't sent new prices yet. Try again in a few minutes, or place a limit or stop order." : "The market is closed. Place a limit or stop order instead."}</T></p>}
@@ -384,7 +442,7 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = fals
                       <button type="button" className="pl-pt-pos-sym" onClick={() => onShow(p.symbol)}>{p.symbol}</button>
                       <span className={`pl-pt-side is-${p.side}`}>{kindLabel(p.side, p.status === "pending" ? p.type : "market")}</span>
                       <span className="pl-pt-pos-lots">{p.lots.toFixed(2)}</span>
-                      <b className={tone(v)}>{p.status === "pending" ? <T>{"Waiting"}</T> : v != null ? usd(v, true) : "—"}</b>
+                      <b className={tone(v)}>{p.status === "pending" ? <T>{"Waiting"}</T> : v != null ? money(v, true) : "—"}</b>
                     </div>
                     <div className="pl-pt-pos-grid">
                       <span><small><T>{p.status === "pending" ? "Trigger" : "Entry"}</T></small>{(p.status === "pending" ? p.price : p.entry)?.toFixed(dg)}</span>
@@ -395,7 +453,10 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = fals
                     <div className="pl-pt-pos-act">
                       <small>{when(p.openedAt ?? p.createdAt)}</small>
                       {p.status === "open"
-                        ? <button type="button" className="pl-pt-close" disabled={busy} onClick={async () => { const e = await act({ action: "close", id: p.id }); flash(!e, e ? tr(e) : tr("Position closed.")); }}><T>{"Close position"}</T></button>
+                        ? <button type="button" className="pl-pt-close" disabled={busy} onClick={async () => {
+                          if (isBroker && !window.confirm(`${tr("Close this position on your broker account?")}\n${p.symbol} ${p.lots.toFixed(2)} ${tr("lots")}`)) return;
+                          const e = await act({ action: "close", id: p.id }); flash(!e, e ? tr(e) : tr("Position closed."));
+                        }}><T>{"Close position"}</T></button>
                         : <button type="button" className="pl-pt-close" disabled={busy} onClick={async () => { const e = await act({ action: "cancel", id: p.id }); flash(!e, e ? tr(e) : tr("Order cancelled.")); }}><T>{"Cancel order"}</T></button>}
                     </div>
                   </article>
@@ -407,7 +468,7 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = fals
 
           {view === "history" && (
             <div className="pl-pt-list">
-              {(data?.history.length ?? 0) === 0 && <p className="pl-pt-empty"><T>{"No closed trades yet."}</T></p>}
+              {(data?.history.length ?? 0) === 0 && <p className="pl-pt-empty"><T>{isBroker ? "Your broker account's history is in cTrader." : "No closed trades yet."}</T></p>}
               {data?.history.map((p) => (
                 <div key={p.id} className="pl-pt-hrow">
                   <span className={`pl-pt-side is-${p.side}`}>{tr(p.side === "buy" ? "Buy" : "Sell")}</span>
@@ -419,7 +480,9 @@ export function PaperTradePanel({ paper, inst, price, marketOpen, waiting = fals
             </div>
           )}
           {msg && <p className={`pl-pt-msg ${msg.ok ? "is-ok" : "is-bad"}`} role="status">{msg.text}</p>}
-          <p className="pl-pt-foot"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" /><path d="M8 7v4M8 5v.5" stroke="currentColor" strokeLinecap="round" /></svg> <T>{"Practice account: no real money. Fills use the chart price, without spread or commission."}</T></p>
+          {isBroker
+            ? <p className={`pl-pt-foot ${binfo.account.live ? "is-real" : ""}`}><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" /><path d="M8 4.5v4.5M8 11v.5" stroke="currentColor" strokeLinecap="round" /></svg> <T>{binfo.account.live ? "Real account: orders go to your broker with real money, at its prices, spread and commission." : "Your broker's demo account: orders go to cTrader, without real money."}</T></p>
+            : <p className="pl-pt-foot"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" /><path d="M8 7v4M8 5v.5" stroke="currentColor" strokeLinecap="round" /></svg> <T>{"Practice account: no real money. Fills use the chart price, without spread or commission."}</T></p>}
         </div>
 
         {dialog === "new" && <NewAccount onClose={() => setDialog(null)} onCreate={async (name, balance) => { const e = await act({ action: "account", name, balance }); if (e) flash(false, tr(e)); else setDialog(null); }} busy={busy} />}

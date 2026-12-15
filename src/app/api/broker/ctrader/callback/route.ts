@@ -10,7 +10,7 @@ const CT_COOKIE = "pl_ct_oauth";
 /** cTrader sends the browser back here with ?code&state: keep the tokens and the trader's accounts. */
 export async function GET(request: NextRequest) {
   const origin = appOrigin(request.url);
-  let saved: { state?: string; next?: string } = {};
+  let saved: { state?: string; next?: string; scope?: string } = {};
   try { saved = JSON.parse(request.cookies.get(CT_COOKIE)?.value ?? "{}"); } catch { /* expired */ }
   const next = safeNext(saved.next ?? "/chart");
   const back = (result: string) => {
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
     const t = await ctTokens({ grant_type: "authorization_code", code, redirect_uri: ctRedirectUri(origin), client_id: cfg.clientId, client_secret: cfg.clientSecret });
     const accounts = await ctAccounts(t.accessToken);
     if (!accounts.length) return back("no-accounts");
-    await saveConnection(user.id, t, accounts);
+    await saveConnection(user.id, t, accounts, saved.scope === "trading" ? "trading" : "accounts");
     return back("connected");
   } catch (e) {
     console.error("ctrader connect", e);

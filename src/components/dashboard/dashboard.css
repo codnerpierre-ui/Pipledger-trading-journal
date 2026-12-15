@@ -3109,3 +3109,17 @@ html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
 .pl-tvc-posmenu > .pl-tvc-posmenu-all:hover { filter: brightness(1.08); background: linear-gradient(135deg, #fb7185, #be123c); }
 .pl-bt-open-head .pl-bt-closeall { margin-left: auto; padding: 4px 10px; font-size: 12px; color: #fb7185; }
 .pl-tvc-legend.is-raised { z-index: 14; }
+
+/* Real broker account in the trade panel */
+.pl-pt-demo.is-live { color: #fff; background: #e11d48; }
+.pl-pt-menu-note { margin: 2px 10px 6px; font-size: 12px; color: var(--pl-muted); }
+.pl-pt-live-note { color: var(--pl-muted); font-style: normal; font-size: 12px; }
+.pl-pt-go.is-real { box-shadow: 0 0 0 2px rgba(225, 29, 72, 0.55), 0 12px 28px -12px rgba(225, 29, 72, 0.7); }
+.pl-pt-foot.is-real { color: #fda4af; }
+.pl-pt-allow { display: grid; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.07); }
+.pl-pt-allow p { margin: 0; font-size: 13px; }
+.pl-pt-allow .pl-btn { justify-self: start; }
+.pl-bk-trade { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(251, 191, 36, 0.35); background: rgba(251, 191, 36, 0.06); }
+.pl-bk-trade.is-on { border-color: rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.07); }
+.pl-bk-trade > span { display: grid; gap: 2px; }
+.pl-bk-trade small { color: var(--pl-muted); font-size: 12px; }
