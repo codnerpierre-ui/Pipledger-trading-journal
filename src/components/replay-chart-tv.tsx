@@ -13,7 +13,7 @@ import {
 } from "lightweight-charts";
 import { BT_TIMEFRAMES, TF_LABEL, isDayTf, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
 import { anchoredVwap, forecastOutcome, ghostCandles, volumeProfile } from "@/lib/forecast-tools";
-import { DRAW_COLORS, EXTENDABLE, FILLABLE, HAS_LEVELS, LINE_DASHES, LINE_WIDTHS, MAX_BRUSH_POINTS, TEXTY, barPos, barTime, cleanPosStyle, dashArray, fibExtPrice, fibLabel, fibPrice, hexA, isPosition, isStroke, levelsOf, posStyle, shownOn, styleOf, threePoint, twoPoint, cleanToolDefaults, withToolDefault, zonedInput, fromZonedInput, TF_GROUPS, FIB_LEVELS, FIB_EXT_LEVELS, type DrawStyle, type Drawing, type PosStyle, type Pt, type TfGroup, type ToolDefaults } from "@/lib/drawings";
+import { DRAW_COLORS, EXTENDABLE, FILLABLE, HAS_LEVELS, LINE_DASHES, LINE_WIDTHS, MAX_BRUSH_POINTS, TEXTY, barPos, barTime, cleanPosStyle, dashArray, defaultLevels, fibExtPrice, fibLabel, regression, FIB_TIME_SEQ, GANN_FAN, fibPrice, hexA, isPosition, isStroke, levelsOf, posStyle, shownOn, styleOf, threePoint, twoPoint, cleanToolDefaults, withToolDefault, zonedInput, fromZonedInput, TF_GROUPS, type DrawStyle, type Drawing, type PosStyle, type Pt, type TfGroup, type ToolDefaults } from "@/lib/drawings";
 import { pipValueUsd } from "@/lib/pips";
 import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, rsi, sma, stochastic, type ChartStyle, type Series, type Studies } from "@/lib/indicators";
 import { useSize } from "./dashboard/ui";
@@ -86,6 +86,29 @@ const TV_ICONS: Record<string, ReactNode> = {
   avwap: tvi(<><path d="M5 9v8M9 7v10M13 11v7M17 9v9M21 13v8" strokeOpacity="0.45" /><path d="M4 18c5-1 8-6 20-7" /><path d="M4 22l2-3 2 3z" fill="currentColor" /></>),
   vprofile: tvi(<><path d="M6 5v18" /><path d="M6 7h7M6 10h11M6 13h16M6 16h10M6 19h6" strokeWidth="2.2" strokeOpacity="0.75" /><path d="M6 13h16" stroke="#f23645" /></>),
   avprofile: tvi(<><path d="M6 7h6M6 10h10M6 13h14M6 16h9M6 19h5" strokeWidth="2.2" strokeOpacity="0.75" /><path d="M24 4v20" strokeDasharray="2 2" /><path d="M4 24l2-3 2 3z" fill="currentColor" /></>),
+  trendangle: tvi(<><path d="M5 21L22 8" /><path d="M5 21h17" strokeDasharray="2 2" /><path d="M12 21a7 7 0 0 0-1.4-4.2" /></>),
+  disjoint: tvi(<><path d="M4 18L13 8M15 20l9-10" /><path d="M13 8l2 12" strokeDasharray="2 2" /></>),
+  flatchannel: tvi(<><path d="M4 20L24 8M4 22h20" /></>),
+  regression: tvi(<><path d="M4 18L24 9" /><path d="M4 13L24 4M4 23L24 14" strokeDasharray="2.5 2" /></>),
+  pitchfork: tvi(<><path d="M4 22L14 14M14 14L25 5M10 8l15-3M18 23l7-18" /><circle cx="4" cy="22" r="1.6" /></>),
+  schiff: tvi(<><path d="M4 17L25 6M10 8l15-2M16 22l9-14" /><path d="M4 23v-6" strokeDasharray="2 2" /></>),
+  fibchannel: tvi(<><path d="M3 19L19 7M6 23L23 10M3 15L16 4" /><path d="M5 21l16-12" strokeDasharray="2 2" /></>),
+  fibtime: tvi(<><path d="M4 4v20M7 4v20M10 4v20M14 4v20M20 4v20" /></>),
+  fibtrendtime: tvi(<><path d="M12 4v20M16 4v20M22 4v20" /><path d="M3 20l4-8 4 5" strokeDasharray="2 2" /></>),
+  fibfan: tvi(<><path d="M4 23L24 5M4 23l20-8M4 23l20-3M4 23h20" /></>),
+  fibspeedfan: tvi(<><path d="M4 23L24 5M4 23l20-12M4 23L16 5" /><rect x="4" y="5" width="20" height="18" strokeDasharray="2 2" /></>),
+  fibcircles: tvi(<><circle cx="14" cy="14" r="4" /><circle cx="14" cy="14" r="7" /><circle cx="14" cy="14" r="10" /></>),
+  fibarcs: tvi(<><path d="M4 22L14 12" /><path d="M8 8a8 8 0 0 1 12 12M5 11a12 12 0 0 1 12-6" /></>),
+  fibwedge: tvi(<><path d="M5 22L23 10M5 22L18 5" /><path d="M14 16a10 10 0 0 0-1-6M19 13a15 15 0 0 0-2-8" /></>),
+  fibspiral: tvi(<><path d="M14 14a2 2 0 1 1 2-2 4 4 0 0 1-4 4 6 6 0 0 1-6-6 8 8 0 0 1 8-8 11 11 0 0 1 11 11" /></>),
+  gannbox: tvi(<><rect x="4" y="5" width="20" height="18" /><path d="M4 5l20 18M4 23L24 5M14 5v18M4 14h20" strokeDasharray="2 2" /></>),
+  gannsquare: tvi(<><rect x="5" y="5" width="18" height="18" /><path d="M5 23L23 5M5 23l18-6M5 23L11 5" /></>),
+  gannfan: tvi(<><path d="M4 24L24 4M4 24l20-10M4 24l20-4M4 24L14 4M4 24L9 4" /></>),
+  cyclelines: tvi(<><path d="M5 4v20M11 4v20M17 4v20M23 4v20" /></>),
+  timecycles: tvi(<><path d="M3 20a5 5 0 0 1 10 0a5 5 0 0 1 10 0" /><path d="M3 20h22" strokeDasharray="2 2" /></>),
+  sineline: tvi(<><path d="M3 14c3-8 5-8 7 0s4 8 7 0 4-8 8 0" /></>),
+  projection: tvi(<><path d="M4 20l6-10 5 6" strokeDasharray="2 2" /><rect x="15" y="5" width="9" height="11" /><path d="M15 5h9" strokeWidth="2" /></>),
+  magnifier: tvi(<><circle cx="12" cy="12" r="7" /><path d="M17 17l7 7M9 12h6M12 9v6" /></>),
   menu: tvi(<path d="M5 8h18M5 14h18M5 20h18" />),
   reset: tvi(<><path d="M6 14a8 8 0 1 0 2.4-5.7" /><path d="M6 5v4h4" /></>),
   tree: tvi(<><path d="M5 7h3M5 14h3M5 21h3M11 7h12M11 14h12M11 21h12" /></>),
@@ -100,15 +123,31 @@ export const TOOL_LABEL: Record<Tool, string> = {
   pricelabel: "Price label", arrowup: "Arrow mark up", arrowdown: "Arrow mark down", daterange: "Date range", datepricerange: "Date and price range",
   forecast: "Position forecast", barspattern: "Bars pattern", ghost: "Ghost feed", sector: "Sector",
   avwap: "Anchored VWAP", vprofile: "Fixed range volume profile", avprofile: "Anchored volume profile",
+  trendangle: "Trend angle", disjoint: "Disjoint channel", flatchannel: "Flat top/bottom", regression: "Regression trend",
+  pitchfork: "Pitchfork", schiff: "Schiff pitchfork",
+  fibchannel: "Fib channel", fibtime: "Fib time zone", fibtrendtime: "Trend-based Fib time", fibfan: "Fib speed resistance fan",
+  fibspeedfan: "Speed resistance fan", fibcircles: "Fib circles", fibarcs: "Fib speed resistance arcs", fibwedge: "Fib wedge", fibspiral: "Fib spiral",
+  gannbox: "Gann box", gannsquare: "Gann square", gannfan: "Gann fan",
+  cyclelines: "Cyclic lines", timecycles: "Time cycles", sineline: "Sine line", projection: "Projection", magnifier: "Zoom in on an area",
 };
 const PREDICT_SECTIONS: { label: string; tools: Tool[] }[] = [
   { label: "Forecasting", tools: ["long", "short", "forecast", "barspattern", "ghost", "sector"] },
   { label: "Volume-based", tools: ["avwap", "vprofile", "avprofile"] },
-  { label: "Measurers", tools: ["measure", "daterange", "datepricerange"] },
+  { label: "Measurers", tools: ["measure", "daterange", "datepricerange", "projection", "magnifier"] },
+  { label: "Cycles", tools: ["cyclelines", "timecycles", "sineline"] },
+];
+const LINE_SECTIONS: { label: string; tools: Tool[] }[] = [
+  { label: "Lines", tools: ["trend", "ray", "info", "trendangle", "extended", "arrow", "hline", "hray", "vline", "cross"] },
+  { label: "Channels", tools: ["channel", "regression", "flatchannel", "disjoint"] },
+  { label: "Pitchforks", tools: ["pitchfork", "schiff"] },
+];
+const FIB_SECTIONS: { label: string; tools: Tool[] }[] = [
+  { label: "Fibonacci", tools: ["fib", "fibext", "fibchannel", "fibtime", "fibtrendtime", "fibfan", "fibcircles", "fibarcs", "fibwedge", "fibspiral"] },
+  { label: "Gann", tools: ["gannbox", "gannsquare", "gannfan", "fibspeedfan"] },
 ];
 const GROUPS: { id: string; label: string; tools: Tool[]; sections?: { label: string; tools: Tool[] }[] }[] = [
-  { id: "lines", label: "Trend line tools", tools: ["trend", "ray", "info", "extended", "arrow", "hline", "hray", "vline", "cross", "channel"] },
-  { id: "fib", label: "Fibonacci tools", tools: ["fib", "fibext"] },
+  { id: "lines", label: "Trend line tools", tools: LINE_SECTIONS.flatMap((s) => s.tools), sections: LINE_SECTIONS },
+  { id: "fib", label: "Fibonacci and Gann tools", tools: FIB_SECTIONS.flatMap((s) => s.tools), sections: FIB_SECTIONS },
   { id: "shapes", label: "Geometric shapes", tools: ["brush", "rect", "ellipse", "triangle"] },
   { id: "predict", label: "Forecasting and measurement", tools: PREDICT_SECTIONS.flatMap((s) => s.tools), sections: PREDICT_SECTIONS },
   { id: "text", label: "Annotation tools", tools: ["text", "pricelabel", "arrowup", "arrowdown"] },
@@ -910,6 +949,14 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   };
 
   const finish = (d: Drawing) => {
+    if (d.type === "magnifier" && d.b) {
+      // Not a drawing: zoom the chart to the bars between the two points.
+      const p0 = barPos(times, d.a.t, step), p1 = barPos(times, d.b.t, step);
+      if (Math.abs(p1 - p0) >= 3) chartRef.current?.timeScale().setVisibleLogicalRange({ from: Math.min(p0, p1), to: Math.max(p0, p1) } as never);
+      setDraft(null);
+      setTool("cursor");
+      return;
+    }
     setDrawings((ds) => [...ds, withToolDefault(d, toolDefs)]);
     setDraft(null);
     if (stay) return; // keep drawing with the same tool
@@ -1566,6 +1613,266 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         </>
       );
     }
+    /* ── Angles, channels, pitchforks ── */
+    else if (d.type === "trendangle" && d.b) {
+      const [p1, q1, p2, q2] = ext(xa, ya, xb, yb);
+      const ang = Math.atan2(ya - yb, xb - xa);
+      const deg = (ang * 180) / Math.PI;
+      const r = 34;
+      const ex2 = xa + r * Math.cos(ang), ey2 = ya - r * Math.sin(ang);
+      body = (
+        <>
+          {hitLine(p1, q1, p2, q2)}<line x1={p1} y1={q1} x2={p2} y2={q2} {...common} />
+          <line x1={xa} y1={ya} x2={xa + r + 14} y2={ya} stroke={d.color} strokeWidth={1} strokeDasharray="3 3" opacity={0.8} />
+          <path d={`M${xa + r},${ya} A${r},${r} 0 0 ${ang > 0 ? 0 : 1} ${ex2},${ey2}`} fill="none" stroke={d.color} strokeWidth={1} />
+          {showLabels && <text x={xa + r + 6} y={ya + (ang > 0 ? -6 : 14)} className="pl-rc-fibtext" fill={txtC} fontSize={st.fs ?? 12}>{deg.toFixed(1)}°</text>}
+        </>
+      );
+    }
+    else if ((d.type === "disjoint" || d.type === "flatchannel") && d.b && d.c) {
+      const xc = xOf(d.c), yc = y(d.c.p);
+      // Disjoint: the second line starts at c and mirrors the first line's slope. Flat: a level line at c's price.
+      const q1: [number, number] = d.type === "flatchannel" ? [xa, yc] : [xc, yc];
+      const q2: [number, number] = d.type === "flatchannel" ? [xb, yc] : [xc + (xb - xa), yc - (yb - ya)];
+      body = (
+        <>
+          <polygon points={`${xa},${ya} ${xb},${yb} ${q2[0]},${q2[1]} ${q1[0]},${q1[1]}`} fill={fillC} fillOpacity={fo(0.1)} stroke="none" className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
+          {hitLine(xa, ya, xb, yb)}{hitLine(q1[0], q1[1], q2[0], q2[1])}
+          <line x1={xa} y1={ya} x2={xb} y2={yb} {...common} />
+          <line x1={q1[0]} y1={q1[1]} x2={q2[0]} y2={q2[1]} {...common} />
+        </>
+      );
+    }
+    else if (d.type === "regression" && d.b) {
+      // Least squares through the closes between the two points (only bars the chart has shown), ±2 standard deviations.
+      let i0 = Math.round(barPos(times, d.a.t, step)), i1 = Math.round(barPos(times, d.b.t, step));
+      if (i0 > i1) [i0, i1] = [i1, i0];
+      i0 = Math.max(0, i0); i1 = Math.min(ci, i1);
+      const fit = i1 - i0 >= 2 ? regression(candles.slice(i0, i1 + 1).map((k) => k.c)) : null;
+      if (fit) {
+        const n = i1 - i0;
+        const X0 = x(i0), X1 = x(i1);
+        const v0 = fit.start, v1 = fit.start + fit.slope * n;
+        const up = 2 * fit.dev;
+        body = (
+          <>
+            <polygon points={`${X0},${y(v0 + up)} ${X1},${y(v1 + up)} ${X1},${y(v1 - up)} ${X0},${y(v0 - up)}`} fill={fillC} fillOpacity={fo(0.08)} stroke="none" className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
+            <line x1={X0} y1={y(v0)} x2={X1} y2={y(v1)} {...common} />
+            <line x1={X0} y1={y(v0 + up)} x2={X1} y2={y(v1 + up)} stroke={d.color} strokeWidth={1} strokeDasharray="5 4" />
+            <line x1={X0} y1={y(v0 - up)} x2={X1} y2={y(v1 - up)} stroke={d.color} strokeWidth={1} strokeDasharray="5 4" />
+          </>
+        );
+      } else body = <>{hitLine(xa, ya, xb, yb)}<line x1={xa} y1={ya} x2={xb} y2={yb} {...common} strokeDasharray="3 4" /></>;
+    }
+    else if ((d.type === "pitchfork" || d.type === "schiff") && d.b && d.c) {
+      const xc = xOf(d.c), yc = y(d.c.p);
+      const mx = (xb + xc) / 2, my = (yb + yc) / 2;
+      // Schiff: the handle starts halfway between a and b in price.
+      const ox = xa, oy = d.type === "schiff" ? (ya + yb) / 2 : ya;
+      const dx = mx - ox, dy = my - oy;
+      const [ex, ey] = rayEnd(ox, oy, mx, my);
+      const [bx2, by2] = rayEnd(xb, yb, xb + dx, yb + dy);
+      const [cx2, cy2] = rayEnd(xc, yc, xc + dx, yc + dy);
+      body = (
+        <>
+          <polygon points={`${xb},${yb} ${bx2},${by2} ${cx2},${cy2} ${xc},${yc}`} fill={fillC} fillOpacity={fo(0.08)} stroke="none" className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
+          {hitLine(ox, oy, ex, ey)}
+          <line x1={ox} y1={oy} x2={ex} y2={ey} {...common} />
+          <line x1={xb} y1={yb} x2={bx2} y2={by2} {...common} />
+          <line x1={xc} y1={yc} x2={cx2} y2={cy2} {...common} />
+          <line x1={xb} y1={yb} x2={xc} y2={yc} stroke={d.color} strokeWidth={1} strokeDasharray="3 3" />
+          {d.type === "schiff" && <line x1={xa} y1={ya} x2={ox} y2={oy} stroke={d.color} strokeWidth={1} strokeDasharray="2 3" />}
+        </>
+      );
+    }
+    /* ── Fibonacci ── */
+    else if (d.type === "fibchannel" && d.b && d.c) {
+      const slope = (yb - ya) / ((xb - xa) || 1);
+      const off = y(d.c.p) - (ya + slope * (xOf(d.c) - xa));
+      const lvs = levelsOf(d);
+      const r = st.extR ? w : xb;
+      const yr = ya + slope * (r - xa);
+      body = (
+        <>
+          {lvs.slice(0, -1).map((lv, i) => (
+            <polygon key={`f${lv}`} points={`${xa},${ya + off * lv} ${r},${yr + off * lv} ${r},${yr + off * lvs[i + 1]} ${xa},${ya + off * lvs[i + 1]}`} fill={fillC} fillOpacity={fo(0.08) * (i % 2 ? 0.5 : 1)} stroke="none" className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
+          ))}
+          {lvs.map((lv) => (
+            <g key={lv}>
+              <line x1={xa} y1={ya + off * lv} x2={r} y2={yr + off * lv} stroke={d.color} strokeWidth={d.width ?? 1} strokeDasharray={dashArray(d.dash, d.width ?? 1)} />
+              {showLabels && <text x={xa - 4} y={ya + off * lv + 4} textAnchor="end" className="pl-rc-fibtext" fill={txtC} fontSize={st.fs}>{lv}</text>}
+            </g>
+          ))}
+        </>
+      );
+    }
+    else if ((d.type === "fibtime" || d.type === "fibtrendtime" || d.type === "cyclelines") && d.b) {
+      // Vertical lines in time: Fibonacci numbers of the a→b span (time zones), levels of it from c (trend-based), or every span (cycles).
+      const na = barPos(times, d.a.t, step), nb = barPos(times, d.b.t, step);
+      const span = nb - na;
+      const from = d.type === "fibtrendtime" && d.c ? barPos(times, d.c.t, step) : na;
+      const ks = d.type === "fibtime" ? FIB_TIME_SEQ : d.type === "fibtrendtime" ? levelsOf(d) : Array.from({ length: 80 }, (_, k) => k);
+      if (d.type === "fibtrendtime" && !d.c) body = <>{hitLine(xa, ya, xb, yb)}<line x1={xa} y1={ya} x2={xb} y2={yb} {...common} strokeDasharray="3 4" /></>;
+      else if (Math.abs(span) >= 0.5) {
+        body = (
+          <>
+            {d.type === "fibtrendtime" && <polyline points={`${xa},${ya} ${xb},${yb} ${xOf(d.c!)},${y(d.c!.p)}`} fill="none" stroke={d.color} strokeDasharray="3 4" strokeWidth={1} />}
+            {ks.map((k) => {
+              const X = x(from + span * k);
+              if (X < -2 || X > w + 2) return null;
+              return (
+                <g key={k}>
+                  {hitLine(X, 0, X, h)}
+                  <line x1={X} x2={X} y1={0} y2={h} {...common} />
+                  {showLabels && d.type !== "cyclelines" && <text x={X + 4} y={14} className="pl-rc-fibtext" fill={txtC} fontSize={st.fs}>{k}</text>}
+                </g>
+              );
+            })}
+          </>
+        );
+      }
+    }
+    else if ((d.type === "fibfan" || d.type === "fibspeedfan" || d.type === "gannfan") && d.b) {
+      // Rays from a: through b's time at levels of the a→b move (Fibonacci), thirds (speed fan), or Gann angles.
+      const dx = xb - xa, dy = yb - ya;
+      const rays: [number, number, string][] = d.type === "gannfan"
+        ? GANN_FAN.map(([r, name]) => [xa + dx, ya + dy * r, name] as [number, number, string])
+        : d.type === "fibspeedfan"
+          ? [...[1 / 3, 2 / 3, 1].map((k) => [xb, ya + dy * k, k === 1 ? "1" : k < 0.5 ? "1/3" : "2/3"] as [number, number, string]), ...[1 / 3, 2 / 3].map((k) => [xa + dx * k, yb, k < 0.5 ? "1/3" : "2/3"] as [number, number, string])]
+          : levelsOf(d).map((lv) => [xb, yb - dy * lv, String(lv)] as [number, number, string]);
+      body = (
+        <>
+          {d.type === "fibspeedfan" && <rect x={Math.min(xa, xb)} y={Math.min(ya, yb)} width={Math.abs(dx)} height={Math.abs(dy)} fill="none" stroke={d.color} strokeWidth={0.8} strokeDasharray="2 3" opacity={0.7} />}
+          {rays.map(([tx, ty, name], i) => {
+            const [ex, ey] = rayEnd(xa, ya, tx, ty);
+            return (
+              <g key={i}>
+                {hitLine(xa, ya, ex, ey)}
+                <line x1={xa} y1={ya} x2={ex} y2={ey} stroke={d.color} strokeWidth={(d.width ?? 1) * (name === "1x1" || name === "0.618" ? 1.4 : 1)} strokeDasharray={dashArray(d.dash, d.width ?? 1)} />
+                {showLabels && <text x={tx + 4} y={ty - 3} className="pl-rc-fibtext" fill={txtC} fontSize={st.fs}>{name}</text>}
+              </g>
+            );
+          })}
+        </>
+      );
+    }
+    else if ((d.type === "fibcircles" || d.type === "fibarcs") && d.b) {
+      const R = Math.hypot(xb - xa, yb - ya);
+      const th = Math.atan2(yb - ya, xb - xa);
+      const lvs = levelsOf(d);
+      body = (
+        <>
+          {hitLine(xa, ya, xb, yb)}
+          <line x1={xa} y1={ya} x2={xb} y2={yb} stroke={d.color} strokeWidth={1} strokeDasharray="3 4" />
+          {lvs.map((lv) => {
+            const r = R * lv;
+            if (r < 1) return null;
+            if (d.type === "fibcircles") return <g key={lv}><circle cx={xa} cy={ya} r={r} fill="none" stroke={d.color} strokeWidth={d.width ?? 1} />{showLabels && <text x={xa + r + 3} y={ya - 3} className="pl-rc-fibtext" fill={txtC} fontSize={st.fs}>{lv}</text>}</g>;
+            // Speed resistance arcs: half circles around b, on the far side from a.
+            const s0 = th - Math.PI / 2, s1 = th + Math.PI / 2;
+            const p0 = [xb + r * Math.cos(s0), yb + r * Math.sin(s0)], p1 = [xb + r * Math.cos(s1), yb + r * Math.sin(s1)];
+            return <g key={lv}><path d={`M${p0[0]},${p0[1]} A${r},${r} 0 0 1 ${p1[0]},${p1[1]}`} fill="none" stroke={d.color} strokeWidth={d.width ?? 1} />{showLabels && <text x={xb + r * Math.cos(th) + 3} y={yb + r * Math.sin(th) - 3} className="pl-rc-fibtext" fill={txtC} fontSize={st.fs}>{lv}</text>}</g>;
+          })}
+        </>
+      );
+    }
+    else if (d.type === "fibwedge" && d.b && d.c) {
+      const xc = xOf(d.c), yc = y(d.c.p);
+      const R = Math.hypot(xb - xa, yb - ya);
+      const t1 = Math.atan2(yb - ya, xb - xa), t2 = Math.atan2(yc - ya, xc - xa);
+      const sweep = (((t2 - t1) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) < Math.PI ? 1 : 0;
+      body = (
+        <>
+          {hitLine(xa, ya, xb, yb)}{hitLine(xa, ya, xa + R * Math.cos(t2), ya + R * Math.sin(t2))}
+          <line x1={xa} y1={ya} x2={xb} y2={yb} {...common} />
+          <line x1={xa} y1={ya} x2={xa + R * Math.cos(t2)} y2={ya + R * Math.sin(t2)} {...common} />
+          {levelsOf(d).map((lv) => {
+            const r = R * lv;
+            if (r < 1) return null;
+            return <g key={lv}><path d={`M${xa + r * Math.cos(t1)},${ya + r * Math.sin(t1)} A${r},${r} 0 0 ${sweep} ${xa + r * Math.cos(t2)},${ya + r * Math.sin(t2)}`} fill="none" stroke={d.color} strokeWidth={d.width ?? 1} />{showLabels && <text x={xa + r * Math.cos(t1) + 3} y={ya + r * Math.sin(t1) - 3} className="pl-rc-fibtext" fill={txtC} fontSize={st.fs}>{lv}</text>}</g>;
+          })}
+        </>
+      );
+    }
+    else if (d.type === "fibspiral" && d.b) {
+      // A golden spiral from b winding in toward a: the radius shrinks by φ every quarter turn.
+      const R = Math.hypot(xb - xa, yb - ya);
+      const t0 = Math.atan2(yb - ya, xb - xa);
+      const phi = (1 + Math.sqrt(5)) / 2;
+      const pts: string[] = [];
+      for (let i = 0; i <= 240; i++) {
+        const th = (i / 240) * 6 * Math.PI;
+        const r = R * Math.pow(phi, (-2 * th) / Math.PI);
+        if (r < 0.5) break;
+        pts.push(`${xa + r * Math.cos(t0 + th)},${ya + r * Math.sin(t0 + th)}`);
+      }
+      body = <>{hitLine(xa, ya, xb, yb)}<line x1={xa} y1={ya} x2={xb} y2={yb} stroke={d.color} strokeWidth={1} strokeDasharray="3 4" /><polyline points={pts.join(" ")} {...common} /></>;
+    }
+    /* ── Gann ── */
+    else if ((d.type === "gannbox" || d.type === "gannsquare") && d.b) {
+      const l = Math.min(xa, xb), r = Math.max(xa, xb), tp = Math.min(ya, yb), bt = Math.max(ya, yb);
+      const ww = r - l, hh = bt - tp;
+      const lv = d.type === "gannbox" ? [0.25, 0.382, 0.5, 0.618, 0.75] : [1 / 3, 2 / 3];
+      body = (
+        <>
+          <rect x={l} y={tp} width={ww} height={hh} {...common} fill={fillC} fillOpacity={fo(0.06)} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
+          {lv.map((k) => (
+            <g key={k} opacity={0.75}>
+              <line x1={l + ww * k} x2={l + ww * k} y1={tp} y2={bt} stroke={d.color} strokeWidth={0.8} strokeDasharray="3 3" />
+              <line x1={l} x2={r} y1={tp + hh * k} y2={tp + hh * k} stroke={d.color} strokeWidth={0.8} strokeDasharray="3 3" />
+              {showLabels && d.type === "gannbox" && <text x={l + ww * k} y={bt + 12} textAnchor="middle" className="pl-rc-fibtext" fill={txtC} fontSize={st.fs ?? 10}>{+k.toFixed(3)}</text>}
+            </g>
+          ))}
+          <line x1={l} y1={tp} x2={r} y2={bt} stroke={d.color} strokeWidth={1} />
+          <line x1={l} y1={bt} x2={r} y2={tp} stroke={d.color} strokeWidth={1} />
+          {d.type === "gannsquare" && [1 / 3, 2 / 3].flatMap((k) => [
+            <line key={`a${k}`} x1={xa} y1={ya} x2={xb} y2={ya + (yb - ya) * k} stroke={d.color} strokeWidth={0.8} />,
+            <line key={`b${k}`} x1={xa} y1={ya} x2={xa + (xb - xa) * k} y2={yb} stroke={d.color} strokeWidth={0.8} />,
+          ])}
+        </>
+      );
+    }
+    /* ── Cycles ── */
+    else if (d.type === "timecycles" && d.b) {
+      const D = xb - xa;
+      const ry = Math.max(8, Math.abs(yb - ya));
+      const arcs: ReactNode[] = [];
+      if (Math.abs(D) >= 3) {
+        for (let k = 0, X = xa; k < 60 && (D > 0 ? X < w : X > 0); k++, X += D) {
+          arcs.push(<path key={k} d={`M${X},${ya} A${Math.abs(D) / 2},${ry} 0 0 ${D > 0 ? 1 : 0} ${X + D},${ya}`} fill="none" {...common} />);
+        }
+      }
+      body = <>{hitLine(xa, ya, xb, ya)}{arcs}</>;
+    }
+    else if (d.type === "sineline" && d.b) {
+      const half = xb - xa;
+      if (Math.abs(half) >= 2) {
+        const mid = (ya + yb) / 2, amp = (yb - ya) / 2;
+        const pts: string[] = [];
+        for (let X = 0; X <= w; X += 3) pts.push(`${X},${mid - amp * Math.cos((Math.PI * (X - xa)) / half)}`);
+        body = <>{hitLine(xa, ya, xb, yb)}<polyline points={pts.join(" ")} {...common} /></>;
+      }
+    }
+    /* ── Measuring ── */
+    else if (d.type === "projection" && d.b && d.c) {
+      const xc = xOf(d.c), yc = y(d.c.p);
+      const move = d.b.p - d.a.p;
+      const target = d.c.p + move;
+      const yt = y(target);
+      const x2 = xc + Math.max(30, Math.abs(xb - xa));
+      const up = move >= 0;
+      body = (
+        <>
+          <polyline points={`${xa},${ya} ${xb},${yb} ${xc},${yc}`} fill="none" stroke={d.color} strokeWidth={1} strokeDasharray="3 4" />
+          <rect x={xc} y={Math.min(yc, yt)} width={x2 - xc} height={Math.abs(yt - yc)} fill={fillC} fillOpacity={fo(0.12)} stroke={up ? "#089981" : "#f23645"} strokeWidth={1} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
+          <line x1={xc} y1={yt} x2={x2} y2={yt} stroke={up ? "#089981" : "#f23645"} strokeWidth={1.6} />
+          {showLabels && tag((xc + x2) / 2, yt + (up ? -16 : 16), [`${fmt(target)} · ${up ? "+" : "−"}${pips(move)} pips (${((move / d.c.p) * 100).toFixed(2)}%)`], up ? "rgba(8,153,129,0.9)" : "rgba(242,54,69,0.9)")}
+        </>
+      );
+    }
+    else if (d.type === "magnifier" && d.b) body = <rect x={Math.min(xa, xb)} y={0} width={Math.abs(xb - xa)} height={h} fill="#38bdf8" fillOpacity={0.08} stroke="#38bdf8" strokeDasharray="4 3" />;
+    // A three-point tool waiting for its third point: show the first leg.
+    if (body == null && d.b && threePoint(d.type)) body = <>{hitLine(xa, ya, xb, yb)}<line x1={xa} y1={ya} x2={xb} y2={yb} {...common} strokeDasharray="3 4" /></>;
     const handles = handlesOf(d);
     return (
       <g key={d.id + (ghost ? "-draft" : "")} className={`pl-rc-drawing ${ghost ? "is-ghost" : ""}`}>
@@ -2511,7 +2818,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
           const tab = drawSet!.tab;
           const tabs: DrawTab[] = ["style", ...(TEXTY.has(d.type) ? ["text" as const] : []), "coords", "vis"];
           const ds = d.ds ?? {};
-          const lvDefault = d.type === "fibext" ? FIB_EXT_LEVELS : FIB_LEVELS;
+          const lvDefault = defaultLevels(d.type);
           const levels = ds.levels ?? lvDefault.map((v) => ({ v, on: true }));
           const setLevels = (lv: { v: number; on: boolean }[]) => updDs({ levels: lv });
           const lineOnly = !["text", "pricelabel", "arrowup", "arrowdown"].includes(d.type);

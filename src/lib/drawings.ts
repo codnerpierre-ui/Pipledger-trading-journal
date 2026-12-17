@@ -7,7 +7,14 @@ export type DrawingType =
   | "extended" | "hray" | "cross" | "info" | "arrow" | "channel" | "fibext" | "ellipse" | "triangle" | "brush"
   | "pricelabel" | "arrowup" | "arrowdown" | "daterange" | "datepricerange"
   // Forecasting and volume-based tools
-  | "forecast" | "barspattern" | "ghost" | "sector" | "avwap" | "vprofile" | "avprofile";
+  | "forecast" | "barspattern" | "ghost" | "sector" | "avwap" | "vprofile" | "avprofile"
+  // Angles, channels and pitchforks
+  | "trendangle" | "disjoint" | "flatchannel" | "regression" | "pitchfork" | "schiff"
+  // Fibonacci and Gann
+  | "fibchannel" | "fibtime" | "fibtrendtime" | "fibfan" | "fibspeedfan" | "fibcircles" | "fibarcs" | "fibwedge" | "fibspiral"
+  | "gannbox" | "gannsquare" | "gannfan"
+  // Cycles and measuring
+  | "cyclelines" | "timecycles" | "sineline" | "projection" | "magnifier";
 export interface Pt { t: number; p: number }
 export interface Drawing {
   id: string;
@@ -60,10 +67,37 @@ export interface DrawStyle {
 }
 
 /** Which settings make sense for a tool. */
-export const FILLABLE = new Set<DrawingType>(["rect", "ellipse", "triangle", "channel", "fib", "fibext", "sector"]);
-export const TEXTY = new Set<DrawingType>(["text", "fib", "fibext"]);
-export const EXTENDABLE = new Set<DrawingType>(["trend", "info"]);
-export const HAS_LEVELS = new Set<DrawingType>(["fib", "fibext"]);
+export const FILLABLE = new Set<DrawingType>(["rect", "ellipse", "triangle", "channel", "fib", "fibext", "sector", "disjoint", "flatchannel", "regression", "pitchfork", "schiff", "fibchannel", "gannbox", "projection"]);
+export const TEXTY = new Set<DrawingType>(["text", "fib", "fibext", "fibchannel", "fibfan", "fibtrendtime", "fibcircles", "fibarcs", "fibwedge", "gannfan", "trendangle", "projection"]);
+export const EXTENDABLE = new Set<DrawingType>(["trend", "info", "trendangle"]);
+export const HAS_LEVELS = new Set<DrawingType>(["fib", "fibext", "fibchannel", "fibfan", "fibtrendtime", "fibcircles", "fibarcs", "fibwedge"]);
+
+/** Each Fibonacci tool's usual levels. */
+const TOOL_LEVELS: Partial<Record<DrawingType, number[]>> = {
+  fibchannel: [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618],
+  fibfan: [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1],
+  fibtrendtime: [0, 0.382, 0.5, 0.618, 1, 1.382, 1.618, 2, 2.618],
+  fibcircles: [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618],
+  fibarcs: [0.382, 0.5, 0.618, 1],
+  fibwedge: [0.236, 0.382, 0.5, 0.618, 0.786, 1],
+};
+export const defaultLevels = (t: DrawingType): number[] => TOOL_LEVELS[t] ?? (t === "fibext" ? FIB_EXT_LEVELS : FIB_LEVELS);
+/** Fibonacci numbers for time zones. */
+export const FIB_TIME_SEQ = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144];
+/** Gann fan angles: price per time against the 1x1 line, and their names. */
+export const GANN_FAN: [number, string][] = [[8, "8x1"], [4, "4x1"], [3, "3x1"], [2, "2x1"], [1, "1x1"], [1 / 2, "1x2"], [1 / 3, "1x3"], [1 / 4, "1x4"], [1 / 8, "1x8"]];
+
+/** Least-squares line through closes, with the standard deviation of what's left: for the regression channel. */
+export function regression(values: number[]): { slope: number; start: number; dev: number } | null {
+  const n = values.length;
+  if (n < 2) return null;
+  let sx = 0, sy = 0, sxy = 0, sxx = 0;
+  values.forEach((v, i) => { sx += i; sy += v; sxy += i * v; sxx += i * i; });
+  const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx || 1);
+  const start = (sy - slope * sx) / n;
+  const dev = Math.sqrt(values.reduce((a, v, i) => a + (v - (start + slope * i)) ** 2, 0) / n);
+  return { slope, start, dev };
+}
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 /** Keep only valid style fields. */
@@ -97,7 +131,7 @@ export function fibLabel(ds: DrawStyle | undefined, lv: number, price: string, l
 
 /** The Fibonacci levels to draw: the drawing's own, or the tool's usual ones. */
 export const levelsOf = (d: Drawing): number[] =>
-  d.ds?.levels ? d.ds.levels.filter((l) => l.on).map((l) => l.v).sort((a, b) => a - b) : d.type === "fibext" ? FIB_EXT_LEVELS : FIB_LEVELS;
+  d.ds?.levels ? d.ds.levels.filter((l) => l.on).map((l) => l.v).sort((a, b) => a - b) : defaultLevels(d.type);
 
 /** How a long/short position looks (its settings dialog). Anything left out uses POS_DEFAULT. */
 export interface PosStyle {
@@ -165,6 +199,9 @@ export const DRAWING_TYPES: DrawingType[] = [
   "extended", "hray", "cross", "info", "arrow", "channel", "fibext", "ellipse", "triangle", "brush",
   "pricelabel", "arrowup", "arrowdown", "daterange", "datepricerange",
   "forecast", "barspattern", "ghost", "sector", "avwap", "vprofile", "avprofile",
+  "trendangle", "disjoint", "flatchannel", "regression", "pitchfork", "schiff",
+  "fibchannel", "fibtime", "fibtrendtime", "fibfan", "fibspeedfan", "fibcircles", "fibarcs", "fibwedge", "fibspiral",
+  "gannbox", "gannsquare", "gannfan", "cyclelines", "timecycles", "sineline", "projection", "magnifier",
 ];
 /** The tools the classic chart knows how to draw. */
 export const CLASSIC_TYPES = new Set<DrawingType>(["trend", "ray", "hline", "vline", "rect", "fib", "long", "short", "measure", "text"]);
@@ -176,7 +213,7 @@ export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 export const MAX_DRAWINGS = 300;
 
 const ONE_POINT = new Set<DrawingType>(["hline", "vline", "text", "hray", "cross", "pricelabel", "arrowup", "arrowdown", "avwap", "avprofile"]);
-const THREE_POINT = new Set<DrawingType>(["channel", "fibext", "triangle", "barspattern", "sector"]);
+const THREE_POINT = new Set<DrawingType>(["channel", "fibext", "triangle", "barspattern", "sector", "disjoint", "flatchannel", "pitchfork", "schiff", "fibchannel", "fibtrendtime", "fibwedge", "projection"]);
 /** Freehand tools: a stroke of points (the brush, and the ghost feed's sketched path). */
 export const isStroke = (t: DrawingType) => t === "brush" || t === "ghost";
 /** Lines, rays, boxes and Fibonacci need two points; horizontal and vertical lines one. */
