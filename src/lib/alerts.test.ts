@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { verify } from "node:crypto";
-import { alertTitle, cleanAlert, cleanWatchlist, crossing, dayChange, directionFor } from "./alerts";
+import { alertTitle, changeOver, cleanAlert, cleanWatchlist, crossing, dayChange, directionFor } from "./alerts";
 import { isPushEndpoint, newVapid, vapidAuth, vapidPublicKeyObject } from "./webpush";
 
 const k = (t: number, l: number, h: number) => ({ t, o: l, h, l, c: h });
@@ -39,3 +39,13 @@ describe("alerts", () => {
     expect(isPushEndpoint("http://fcm.googleapis.com/x")).toBe(false);
   });
 });
+
+describe("change over a span", () => {
+  it("measures from the close that far back", () => {
+    const cs = [0, 300, 600, 900, 3900].map((t, i) => ({ t, o: 1, h: 1, l: 1, c: 1 + i / 100 }));
+    expect(changeOver(cs, 1.05, 3900, 300)!).toBeCloseTo((1.05 - 1.03) / 1.03, 6);
+    expect(changeOver(cs, 1.05, 3900, 3600)!).toBeCloseTo((1.05 - 1.01) / 1.01, 6);
+    expect(changeOver(cs, 1.05, 3900, 4 * 3600)).toBe(null);
+  });
+});
+
