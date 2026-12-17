@@ -64,3 +64,15 @@ describe("live chart", () => {
     expect(mergeTick(wk, { t: 900_000, o: 1.6, h: 2.5, l: 1.4, c: 2.2 }, 0)).toEqual([{ t: 0, o: 1, h: 2.5, l: 0.5, c: 2.2 }]);
   });
 });
+
+describe("keepLive", () => {
+  it("keeps the forming bar and its live close through a refresh", async () => {
+    const { keepLive } = await import("./live-chart");
+    const k = (t: number, o: number, h: number, l: number, c: number) => ({ t, o, h, l, c });
+    const fetched = [k(0, 1, 2, 0.5, 1.5), k(60, 1.5, 1.8, 1.4, 1.6)];
+    expect(keepLive(fetched, [k(60, 1.5, 1.9, 1.4, 1.85), k(120, 1.85, 1.9, 1.8, 1.82)])).toEqual([fetched[0], k(60, 1.5, 1.8, 1.4, 1.6), k(120, 1.85, 1.9, 1.8, 1.82)]);
+    expect(keepLive(fetched, [k(60, 1.5, 1.9, 1.3, 1.85)])).toEqual([fetched[0], k(60, 1.5, 1.9, 1.3, 1.85)]);
+    expect(keepLive(fetched, [k(0, 1, 2, 0.5, 1.2)])).toBe(fetched);
+    expect(keepLive(fetched, [])).toBe(fetched);
+  });
+});

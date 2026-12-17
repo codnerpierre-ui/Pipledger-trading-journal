@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BT_INSTRUMENTS, BT_TIMEFRAMES, TF_LABEL, orderKind, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
 import type { Drawing } from "@/lib/drawings";
-import { LIVE_TF, chartInstrument, historyFrom, mergeTick, pickTimeframe, sessionOpen, toChartTrade, type JournalTradeLite } from "@/lib/live-chart";
+import { LIVE_TF, chartInstrument, historyFrom, keepLive, mergeTick, pickTimeframe, sessionOpen, toChartTrade, type JournalTradeLite } from "@/lib/live-chart";
 import { lotsForRisk, pnlUsd } from "@/lib/paper";
 import { PaperTradePanel, usePaper, type PaperPrefill } from "./paper-trade";
 import { BrokerDialog, useBroker } from "./broker-connect";
@@ -141,7 +141,9 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
         }
         if (!alive) return;
         setFeed(j.source ?? null);
-        if (Array.isArray(j.candles) && j.candles.length) setCandles(j.candles);
+        // Keep the bar the live ticks are building if this refresh is a little behind it.
+        const got = Array.isArray(j.candles) ? j.candles : [];
+        if (got.length) setCandles((prev) => keepLive(got, prev));
         setErr(null);
         setUpdated(Date.now());
       } catch (e) {
@@ -158,6 +160,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   // polling below only fills in when the stream is quiet.
   const lastTick = useRef(0);
   const [streamTry, setStreamTry] = useState(0);
+  const [ticking, setTicking] = useState(false);
   useEffect(() => {
     if (mode !== "pl" || !feed || typeof EventSource === "undefined") return;
     const step = tf === "W1" || tf === "MN" || tf === "D1" ? 0 : BT_TIMEFRAMES[tf].seconds;
@@ -168,14 +171,15 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
         const m = JSON.parse(ev.data) as { b: number | null; a: number | null; t: number };
         const p = m.b ?? null; // charts show the bid, like MT5 and cTrader
         if (p == null) return;
+        if (!lastTick.current || Date.now() - lastTick.current > 15_000) setTicking(true);
         lastTick.current = Date.now();
         setCandles((cs) => mergeTick(cs, { t: m.t, o: p, h: p, l: p, c: p }, step));
       } catch { /* skip a bad message */ }
     };
-    const giveUp = () => { es.close(); };
+    const giveUp = () => { es.close(); setTicking(false); };
     es.addEventListener("end", giveUp); // the broker doesn't list this market: polling only
-    es.addEventListener("fail", () => { es.close(); retry = setTimeout(() => setStreamTry((n) => n + 1), 10_000); });
-    return () => { es.close(); clearTimeout(retry); };
+    es.addEventListener("fail", () => { es.close(); setTicking(false); retry = setTimeout(() => setStreamTry((n) => n + 1), 10_000); });
+    return () => { es.close(); clearTimeout(retry); setTicking(false); lastTick.current = 0; };
   }, [symbol, tf, mode, feed, streamTry]);
 
   // Between full refreshes, the latest 1-minute candle moves the last bar (every 5 seconds).
@@ -383,7 +387,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
           : !last ? <T>{"Loading…"}</T>
           : waiting ? <><i aria-hidden /> {tr("Market open · waiting for prices from")} {feed ?? "Yahoo"}</>
           : stale ? <>{tr("Market closed")} · {tr("last candle")} {when(last.t, tf, false, tz)}</>
-          : <><i aria-hidden /> <T>{"Live"}</T>{updated ? ` · ${new Date(updated).toLocaleTimeString("en-GB", { timeZone: tz })}` : ""}</>}
+          : <><i aria-hidden /> <T>{ticking ? "Live ticks" : "Live"}</T>{updated ? ` · ${new Date(updated).toLocaleTimeString("en-GB", { timeZone: tz })}` : ""}</>}
       </span>
       {save === "error" && <span className="pl-live-status is-error"><T>{"Drawings not saved"}</T></span>}
       <button type="button" className={`pl-live-feed ${feed ? "is-broker" : ""}`} onClick={() => setBrokerOpen(true)} title={tr("Price feed")}>
