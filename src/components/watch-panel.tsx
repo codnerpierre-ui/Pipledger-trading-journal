@@ -38,7 +38,8 @@ const ICON = {
  * the data window, the economic calendar, a screener and an options screener, each a tap
  * away on the rail.
  */
-export function WatchPanel({ initial, current, livePrice, extras, onPick, tab, onTab, drawings, setDrawings, candles, dataIndex, inst, tf, timeZone, currencies }: {
+export function WatchPanel({ initial, current, livePrice, extras, onPick, tab, onTab, drawings, setDrawings, candles, dataIndex, inst, tf, timeZone, currencies, tabs = TABS }: {
+  tabs?: WatchTab[]; // the backtest only offers what fits a replay (no live markets)
   drawings: Drawing[];
   setDrawings: Dispatch<SetStateAction<Drawing[]>>;
   candles: Candle[];
@@ -47,7 +48,7 @@ export function WatchPanel({ initial, current, livePrice, extras, onPick, tab, o
   tf: BtTimeframe;
   timeZone: string;
   currencies: string[];
-  initial: Watchlists;
+  initial?: Watchlists;
   current: string;
   livePrice: number | null;
   extras: string[];
@@ -60,13 +61,13 @@ export function WatchPanel({ initial, current, livePrice, extras, onPick, tab, o
   const onWidth = useCallback((px: number) => setListWidth(px), []);
   const width = tab === "watch" ? listWidth : tab === "screener" || tab === "options" ? 330 : 276;
   return (
-    <aside className={`pl-wp ${tab ? "is-open" : ""}`} style={{ "--wp-w": `${width}px` } as CSSProperties} aria-label={tr("Side panel")}>
+    <aside className={`pl-wp ${tab ? "is-open" : ""} ${tabs.length <= 3 ? "has-few" : ""}`} style={{ "--wp-w": `${width}px` } as CSSProperties} aria-label={tr("Side panel")}>
       {tab && (
         <div className="pl-wp-panel">
           <div className="pl-wp-mtabs" role="tablist" aria-label={tr("Side panel")}>
-            {TABS.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "is-on" : ""} title={tr(TAB_LABEL[t])} aria-label={tr(TAB_LABEL[t])} onClick={() => onTab(t)}>{ICON[t]}</button>)}
+            {tabs.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "is-on" : ""} title={tr(TAB_LABEL[t])} aria-label={tr(TAB_LABEL[t])} onClick={() => onTab(t)}>{ICON[t]}</button>)}
           </div>
-          {tab === "watch" ? (
+          {tab === "watch" && initial ? (
             <WatchlistTab initial={initial} current={current} livePrice={livePrice} extras={extras} onPick={onPick} onClose={() => onTab(null)} onWidth={onWidth} />
           ) : tab === "alerts" ? (
             <AlertsTab current={current} livePrice={livePrice} onPick={onPick} onClose={() => onTab(null)} />
@@ -86,8 +87,8 @@ export function WatchPanel({ initial, current, livePrice, extras, onPick, tab, o
         </div>
       )}
       <nav className="pl-wp-rail" aria-label={tr("Side panel")}>
-        {TABS.map((t, i) => [
-          i === 2 || i === 4 ? <i key={`s${t}`} className="pl-wp-railsep" aria-hidden /> : null,
+        {tabs.map((t, i) => [
+          i > 0 && (t === "tree" || t === "calendar") ? <i key={`s${t}`} className="pl-wp-railsep" aria-hidden /> : null,
           <button key={t} type="button" className={tab === t ? "is-on" : ""} aria-pressed={tab === t} title={tr(TAB_LABEL[t])} aria-label={tr(TAB_LABEL[t])} onClick={() => onTab(tab === t ? null : t)}>{ICON[t]}</button>,
         ])}
       </nav>
@@ -180,14 +181,14 @@ function AlertsTab({ current, livePrice, onPick, onClose }: { current: string; l
 }
 
 /** Which side panel tab was open last time (none on phones by default). */
-export function savedWatchTab(): WatchTab | null {
+export function savedWatchTab(key = TAB_KEY, allowed: WatchTab[] = TABS, wide: WatchTab | null = "watch"): WatchTab | null {
   try {
-    const v = localStorage.getItem(TAB_KEY);
-    if (TABS.includes(v as WatchTab)) return v as WatchTab;
+    const v = localStorage.getItem(key);
+    if (allowed.includes(v as WatchTab)) return v as WatchTab;
     if (v === "none") return null;
   } catch { /* private mode */ }
-  return typeof window !== "undefined" && window.innerWidth >= 1100 ? "watch" : null;
+  return typeof window !== "undefined" && window.innerWidth >= 1100 ? wide : null;
 }
-export function saveWatchTab(t: WatchTab | null) {
-  try { localStorage.setItem(TAB_KEY, t ?? "none"); } catch { /* private mode */ }
+export function saveWatchTab(t: WatchTab | null, key = TAB_KEY) {
+  try { localStorage.setItem(key, t ?? "none"); } catch { /* private mode */ }
 }
