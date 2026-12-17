@@ -16,6 +16,9 @@ import {
   toQuarter,
   withLatest,
   applyReleases,
+  applyDecision,
+  rateDecisions,
+  type DecisionMemo,
   keptRows,
   mergeKept,
   type KeptPoint,
@@ -378,6 +381,31 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   const seen = new Set((feed?.events ?? []).map((e) => e.id));
   const releases = [...past.filter((e) => !seen.has(e.id)), ...(feed?.events ?? [])];
   const fresh = [...new Set(applyReleases(data, releases))];
+  // Rate decisions the day they're announced (the banks' own series only change when the new rate takes effect).
+  try {
+    const memoRow = await db.appSetting.findUnique({ where: { key: DECISIONS_KEY } });
+    const memos = (memoRow ? JSON.parse(memoRow.value) : {}) as Record<string, DecisionMemo>;
+    let changed = false;
+    const now = Date.now();
+    for (const d of rateDecisions(releases, now)) {
+      const ind = data[d.ccy].rate;
+      if (!ind) continue;
+      const known = memos[d.ccy]?.id === d.id ? memos[d.ccy] : undefined;
+      if (!known && now - Date.parse(`${d.day}T23:59:59Z`) > 4 * 86_400_000) continue; // too late to tell what the rate was before
+      const r = applyDecision(ind, d, known);
+      if (r.memo && JSON.stringify(r.memo) !== JSON.stringify(memos[d.ccy])) { memos[d.ccy] = r.memo; changed = true; }
+      if (r.applied) {
+        ind.source += ` · decision of ${d.day} (takes effect in the following days)`;
+        fresh.push(`${d.ccy} rate`);
+      }
+    }
+    if (changed) {
+      const value = JSON.stringify(memos);
+      await db.appSetting.upsert({ where: { key: DECISIONS_KEY }, create: { key: DECISIONS_KEY, value }, update: { value } });
+    }
+  } catch (e) {
+    errors["Rate decisions"] = e instanceof Error ? e.message : "failed";
+  }
   // Newer figures from earlier updates, for any source that is down or behind today.
   const kept = mergeKept(data, (await keptP) ?? []);
   if (kept.length) fresh.push(...kept.map((k) => `${k} (kept)`));
@@ -398,6 +426,7 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   return { data, sources, errors: failed, fresh };
 }
 
+const DECISIONS_KEY = "macro-rate-decisions";
 let lastKeep = 0;
 /**
  * For the cron: refresh the Macro page figures about once an hour and keep the latest of each
