@@ -2468,5 +2468,8 @@
  "Text alignment": "Alignement du texte",
  "Text position": "Position du texte",
  "Inside": "Dedans",
- "distance": "distance"
+ "distance": "distance",
+ "Add price alert": "Ajouter une alerte de prix",
+ "Alert set at": "Alerte placée à",
+ "The alert could not be saved.": "L'alerte n'a pas pu être enregistrée."
 }

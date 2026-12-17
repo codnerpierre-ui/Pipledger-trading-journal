@@ -213,9 +213,13 @@ function NumField({ value, onCommit, step, min, label }: { value: number | null;
 }
 
 const POS_KEY = "pl-pos-style";
+/** Drawings that mark one price, so an alert can sit on them. */
+const ALERTABLE = new Set<string>(["hline", "hray", "pricelabel", "cross"]);
 
-export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions, quickTrade, pickBar, overlay, onHover }: {
+export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions, quickTrade, pickBar, overlay, onHover, onAlert }: {
   onHover?: (index: number | null) => void; // the bar under the crosshair (data window)
+  /** Live chart: set a price alert at a level drawn on the chart. Resolves to the message to show. */
+  onAlert?: (price: number) => Promise<string>;
   candles: Candle[];
   ci: number;
   trades: BtTrade[];
@@ -1050,7 +1054,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       drag.current = { kind: "draft", x0: X, y0: Y };
       return;
     }
-    const el = (e.target as Element).closest("[data-hit]");
+    const el = pickHit(e.currentTarget, e.clientX, e.clientY, X, Y) ?? (e.target as Element).closest("[data-hit]");
     if (!el) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     setDragging(true);
@@ -1084,6 +1088,42 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       setSelected(hit.id);
       if (!hit.locked) drag.current = { kind: "move", id: hit.id, pos0: posAt(X), p0: priceAt(Y), orig: hit };
     }
+  };
+  /**
+   * What a tap means when shapes overlap: a handle, then a stop/target line, then an open trade, then lines and
+   * the edges of shapes, then position tools, and only last the inside of a filled box (a supply/demand zone must not swallow the
+   * positions and lines drawn on it). Locked drawings come last of all.
+   */
+  const pickHit = (svg: SVGSVGElement, cx: number, cy: number, X: number, Y: number): Element | null => {
+    const seen = new Set<Element>();
+    const hits = (document.elementsFromPoint?.(cx, cy) ?? [])
+      .map((el) => el.closest?.("[data-hit]"))
+      .filter((el): el is Element => !!el && svg.contains(el) && !seen.has(el) && !!seen.add(el));
+    if (hits.length < 2) return hits[0] ?? null;
+    const tol = compact ? 9 : 6;
+    const rank = (el: Element): [number, number] => {
+      const kind = el.getAttribute("data-hit");
+      if (kind === "handle") return [0, 0];
+      if (kind === "level") return [1, 0];
+      if (kind === "trade") return [2, 0];
+      const d = drawings.find((q) => q.id === el.getAttribute("data-id"));
+      if (!d) return [9, 0];
+      if (d.locked) return [8, 0];
+      if (isPosition(d.type)) return [5, 0];
+      if (d.b && (FILLABLE.has(d.type) || BOX_TOOLS.has(d.type))) {
+        const xs = [xOf(d.a), xOf(d.b), ...(d.c ? [xOf(d.c)] : [])], ys = [y(d.a.p), y(d.b.p), ...(d.c ? [y(d.c.p)] : [])];
+        const l = Math.min(...xs), r = Math.max(...xs), t = Math.min(...ys), b = Math.max(...ys);
+        if (X > l + tol && X < r - tol && Y > t + tol && Y < b - tol) return [6, (r - l) * (b - t)]; // inside: smallest zone first
+      }
+      return [4, 0];
+    };
+    let best = hits[0];
+    let br = rank(best);
+    for (const el of hits.slice(1)) {
+      const r = rank(el);
+      if (r[0] < br[0] || (r[0] === br[0] && r[1] < br[1])) { best = el; br = r; }
+    }
+    return best;
   };
   /** Every trade or level under a point, top first (positions often overlap). */
   const hitsAt = (cx: number, cy: number, kind: "trade" | "level") =>
@@ -2305,6 +2345,14 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             <button type="button" onClick={() => { reorder(sel.id, true); setPop(null); }}>{tr("Bring to front")}</button>
             <button type="button" onClick={() => { reorder(sel.id, false); setPop(null); }}>{tr("Send to back")}</button>
             <button type="button" onClick={() => { setDrawings((ds) => ds.map((d) => (d.id === sel.id ? { ...d, hidden: true } : d))); setSelected(null); setPop(null); }}>{tr("Hide")}</button>
+            {onAlert && ALERTABLE.has(sel.type) && <>
+              <i className="pl-tvc-popsep" />
+              <button type="button" onClick={() => {
+                setPop(null);
+                const price = sel.a.p;
+                onAlert(price).then((m) => setShotMsg(m), () => setShotMsg(tr("The alert could not be saved."))).finally(() => setTimeout(() => setShotMsg(null), 3000));
+              }}>🔔 {tr("Add price alert")} · {fmt(sel.a.p)}</button>
+            </>}
             {!isPosition(sel.type) && <>
               <i className="pl-tvc-popsep" />
               <button type="button" onClick={() => openDrawSet(sel, "coords")}>{tr("Coordinates…")}</button>
