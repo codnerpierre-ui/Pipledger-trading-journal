@@ -22,7 +22,16 @@ async function rebuiltEvents(): Promise<{ events: CalEvent[]; notes: string[] }>
   const areas = MACRO_CCYS.map((c) => AREAS[c].bis).join("+");
   try {
     const csv = await (await get(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${areas}/all?startPeriod=${SINCE}&format=csv`, "text/csv")).text();
-    events.push(...rateChangeEvents(parseSdmxCsv(csv)));
+    const byArea = parseSdmxCsv(csv);
+    // The BIS euro-area series moves from the refinancing rate to the deposit rate in Sep 2024,
+    // which would look like a 0.75-point cut: use the ECB's own deposit facility rate instead.
+    try {
+      const ecb = parseSdmxCsv(await (await get(`https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.DFR.LEV?startPeriod=${SINCE}&format=csvdata`, "text/csv")).text());
+      const dfr = ecb.get("U2") ?? [...ecb.values()][0];
+      if (dfr?.length) byArea.set(AREAS.EUR.bis, dfr);
+      else byArea.delete(AREAS.EUR.bis);
+    } catch (e) { byArea.delete(AREAS.EUR.bis); notes.push(`ECB: ${e instanceof Error ? e.message : "failed"}`); }
+    events.push(...rateChangeEvents(byArea));
   } catch (e) { notes.push(`BIS: ${e instanceof Error ? e.message : "failed"}`); }
   const key = process.env.FRED_API_KEY;
   if (key) {
