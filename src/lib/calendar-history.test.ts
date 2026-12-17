@@ -7,7 +7,7 @@ describe("historical calendar", () => {
     const ev = rateChangeEvents(new Map([["XM", [{ period: "2024-06-11", value: 4 }, { period: "2024-06-12", value: 3.75 }, { period: "2024-06-13", value: 3.75 }]], ["US", [{ period: "2024-09-18", value: 5.375 }, { period: "2024-09-19", value: 4.875 }]]]));
     expect(ev.map((e) => [e.currency, e.time.slice(0, 10), e.previous, e.actual, e.title])).toEqual([
       ["USD", "2024-09-19", "5.38%", "4.88%", "Federal Reserve rate cut (in effect)"],
-      ["EUR", "2024-06-12", "4.00%", "3.75%", "ECB rate cut (in effect)"],
+      ["EUR", "2024-06-12", "4.00%", "3.75%", "ECB deposit rate cut (in effect)"],
     ]);
   });
   const raw = { observations: [
