@@ -128,3 +128,24 @@ describe("Fibonacci labels", () => {
     expect(cleanDrawStyle({ lblH: "up" })).toBe(undefined);
   });
 });
+
+describe("more tools", () => {
+  it("knows the new tools' points and levels", async () => {
+    const { threePoint, twoPoint, defaultLevels, levelsOf, cleanDrawings } = await import("./drawings");
+    expect(threePoint("pitchfork")).toBe(true);
+    expect(twoPoint("gannfan")).toBe(true);
+    expect(threePoint("gannfan")).toBe(false);
+    expect(defaultLevels("fibarcs")).toEqual([0.382, 0.5, 0.618, 1]);
+    expect(levelsOf({ id: "x", type: "fibfan", a: { t: 1, p: 1 }, color: "#fff" })).toEqual([0, 0.236, 0.382, 0.5, 0.618, 0.786, 1]);
+    const d = cleanDrawings([{ id: "p", type: "pitchfork", a: { t: 1, p: 1 }, b: { t: 2, p: 2 }, c: { t: 3, p: 1.5 }, color: "#38bdf8" }])!;
+    expect(d[0].c).toEqual({ t: 3, p: 1.5 });
+  });
+  it("fits a regression line", async () => {
+    const { regression } = await import("./drawings");
+    const r = regression([1, 2, 3, 4])!;
+    expect(r.slope).toBeCloseTo(1, 9);
+    expect(r.start).toBeCloseTo(1, 9);
+    expect(r.dev).toBeCloseTo(0, 9);
+    expect(regression([1])).toBe(null);
+  });
+});
