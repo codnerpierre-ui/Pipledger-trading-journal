@@ -3385,3 +3385,16 @@ html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
   .pl-wp { width: min(var(--wp-w, 300px), 94%); }
   .pl-wp .pl-wp-panel { width: 100%; }
 }
+
+/* Backtest: the same side panel beside the replay chart */
+.pl-bt-chart-wrap > .pl-live-split { min-width: 0; }
+.pl-bt-chart-wrap.pl-bt-fs-chart > .pl-live-split { flex: 1; min-height: 0; min-width: 0; }
+.pl-live-split.is-full > .pl-bt-fs-chart { flex: 1; min-height: 0; min-width: 0; display: flex; }
+/* Phones, backtest (few tabs): the rail stays beside the chart and the panel slides over it */
+@media (max-width: 680px) {
+  .pl-wp.has-few, .pl-wp.has-few:not(.is-open) { position: static; display: flex; width: auto; margin-left: 4px; }
+  .pl-wp.has-few .pl-wp-rail { display: flex; width: 36px; }
+  .pl-wp.has-few .pl-wp-rail button { width: 30px; height: 30px; }
+  .pl-wp.has-few .pl-wp-panel { position: absolute; z-index: 20; top: 0; bottom: 0; right: 42px; width: min(280px, calc(100% - 50px)); }
+  .pl-wp.has-few .pl-wp-mtabs { display: none; }
+}

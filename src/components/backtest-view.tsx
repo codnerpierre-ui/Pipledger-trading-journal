@@ -13,6 +13,11 @@ import { ReplayChartTV } from "./replay-chart-tv";
 import { ChartBoundary } from "./chart-boundary";
 import { BrokerDialog, useBroker, useBrokerState } from "./broker-connect";
 import type { Drawing } from "@/lib/drawings";
+import { WatchPanel, savedWatchTab, saveWatchTab, type WatchTab } from "./watch-panel";
+
+// The replay's side panel: tools that don't look at today's markets.
+const BT_TABS: WatchTab[] = ["tree", "data"];
+const BT_TAB_KEY = "pl-bt-panel";
 import "./dashboard/dashboard.css";
 
 interface Session {
@@ -277,6 +282,11 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<"1×" | "2×" | "4×" | "8×">("2×");
   const [drawings, setDrawings] = useState<Drawing[]>(session.drawings ?? []);
+  // Object tree / data window panel beside the replay chart (the data window never shows bars past the replay).
+  const [panel, setPanelState] = useState<WatchTab | null>(null);
+  const [hoverBar, setHoverBar] = useState<number | null>(null);
+  useEffect(() => { const id = setTimeout(() => setPanelState(savedWatchTab(BT_TAB_KEY, BT_TABS, null)), 0); return () => clearTimeout(id); }, []);
+  const setPanel = (t: WatchTab | null) => { setPanelState(t); saveWatchTab(t, BT_TAB_KEY); };
   const [save, setSave] = useState<SaveState>("saved");
   const [full, setFull] = useState(false);
   // Replay buttons float over the chart and can be dragged anywhere on it (position kept on this device).
@@ -325,6 +335,8 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   const loadingMore = useRef(false);
   const { ci, trades } = state;
   const bar = ci >= 0 ? candles[ci] : undefined;
+  // Only the bars the replay has reached, for the data window.
+  const pastCandles = useMemo(() => candles.slice(0, Math.max(0, ci + 1)), [candles, ci]);
 
   // First load: some history before the start for context, and a stretch after it
   // (once we know whether the trader has linked a broker, so the replay uses its prices).
@@ -714,6 +726,8 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
             )}
             {loadErr ? <Empty>{loadErr}</Empty> : !bar ? <div className="pl-shimmer" style={{ height: 460, borderRadius: 14 }} /> : (
               <div ref={cardRef} className={`pl-bt-chart-wrap ${full ? "pl-bt-fs-chart" : ""}`}>
+                <div className={`pl-live-split ${panel ? "has-panel" : ""} ${full ? "is-full" : ""}`}>
+                <div className={full ? "pl-bt-fs-chart" : "pl-live-chartcol"}>
                 <ChartBoundary fallback={
                   <ReplayChart candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel}
                     onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} />
@@ -721,8 +735,13 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                   <ReplayChartTV candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel}
                     onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} riskAmount={riskAmount} accountSize={stats.balance}
                     overlay={floatCtl ? (ctlHidden ? showCtl : controls) : undefined}
+                    onHover={panel === "data" ? setHoverBar : undefined}
                     tradeActions={tradeActions} pickBar={{ active: picking, onPick: (t) => { if (rewindTo(t)) setPicking(false); } }} quickTrade={{ buy: () => place("buy"), sell: () => place("sell"), disabled: !bar || (!(slPips > 0) && !drawnPosition("buy") && !drawnPosition("sell")), note: `${riskPct}% · SL ${slPips}${useTp && tpPips > 0 ? ` · TP ${tpPips}` : ""}` }} />
                 </ChartBoundary>
+                </div>
+                <WatchPanel tabs={BT_TABS} tab={panel} onTab={setPanel} current={inst.id} livePrice={null} extras={[]} onPick={() => {}}
+                  drawings={drawings} setDrawings={setDrawings} candles={pastCandles} dataIndex={Math.min(hoverBar ?? ci, ci)} inst={inst} tf={tf} timeZone="UTC" currencies={[]} />
+                </div>
               </div>
             )}
             {!floatCtl && controls}
