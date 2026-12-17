@@ -2409,5 +2409,6 @@
  "Figures show once the replay reaches them. Rate changes are dated the day they took effect.": "Les chiffres s'affichent quand le replay les atteint. Les changements de taux sont datés du jour de leur entrée en vigueur.",
  "No events found around this date for these filters.": "Aucun événement autour de cette date pour ces filtres.",
  "The historical calendar is unavailable right now.": "Le calendrier historique est indisponible pour le moment.",
- "Pick a window of up to 31 days.": "Choisissez une période de 31 jours maximum."
+ "Pick a window of up to 31 days.": "Choisissez une période de 31 jours maximum.",
+ "Live ticks": "Ticks en direct"
 }

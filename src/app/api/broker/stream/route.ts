@@ -3,8 +3,8 @@ import { getUser } from "@/lib/auth";
 import { chartInstrument } from "@/lib/live-chart";
 import { brokerSpotStream } from "@/lib/broker-run";
 
-export const maxDuration = 60;
-const RUN_MS = 50_000; // then the browser reconnects (EventSource does it on its own)
+export const maxDuration = 300;
+const RUN_MS = 285_000; // then the browser reconnects (EventSource does it on its own)
 
 /**
  * The broker's live prices for the chart, as Server-Sent Events: ?symbol=EURUSD.

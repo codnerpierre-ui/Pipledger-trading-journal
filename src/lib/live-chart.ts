@@ -127,3 +127,16 @@ export function toChartTrade(t: JournalTradeLite, pip: number): BtTrade {
 /** TradingView ticker for a chart market (the feed its free widget can show). */
 export const tvSymbol = (id: string) => BT_BY_ID.get(id)?.tv ?? `OANDA:${id}`;
 export const TV_INTERVAL: Record<BtTimeframe, string> = { M1: "1", M3: "3", M5: "5", M15: "15", M30: "30", M45: "45", H1: "60", H2: "120", H3: "180", H4: "240", D1: "D", W1: "W", MN: "M" };
+
+/**
+ * A full refresh of the candles, keeping what the live ticks already built: a forming bar the
+ * refresh doesn't have yet (the feed lags a little) stays, and the same bar keeps its live close.
+ */
+export function keepLive<C extends { t: number; o: number; h: number; l: number; c: number }>(fetched: C[], prev: C[]): C[] {
+  const lf = fetched[fetched.length - 1];
+  const lp = prev[prev.length - 1];
+  if (!lf || !lp) return fetched.length ? fetched : prev;
+  if (lp.t > lf.t) return [...fetched, ...prev.filter((k) => k.t > lf.t)];
+  if (lp.t === lf.t) return [...fetched.slice(0, -1), { ...lf, h: Math.max(lf.h, lp.h), l: Math.min(lf.l, lp.l), c: lp.c }];
+  return fetched;
+}
