@@ -24,6 +24,7 @@ export const PT = {
   RECONCILE_REQ: 2124, RECONCILE_RES: 2125,
   EXECUTION_EVENT: 2126, ORDER_ERROR_EVENT: 2132,
   UNREALIZED_PNL_REQ: 2187, UNREALIZED_PNL_RES: 2188,
+  SUBSCRIBE_SPOTS_REQ: 2127, SUBSCRIBE_SPOTS_RES: 2128, SPOT_EVENT: 2131,
   HEARTBEAT: 51,
 } as const;
 
@@ -144,7 +145,7 @@ const orderKeyOf = (p: Record<string, unknown> | undefined): string | undefined 
  * One short Open API session on the live or demo server: the application is authorised, then
  * `run` makes its requests. Closed when `run` ends or after `timeoutMs`.
  */
-export async function ctSession<T>(live: boolean, run: (send: Send) => Promise<T>, timeoutMs = 20_000): Promise<T> {
+export async function ctSession<T>(live: boolean, run: (send: Send) => Promise<T>, timeoutMs = 20_000, onEvent?: (payloadType: number, payload: Record<string, unknown>) => void): Promise<T> {
   const cfg = ctraderConfig();
   if (!cfg) throw new Error("cTrader is not configured.");
   const WS = (globalThis as { WebSocket?: typeof WebSocket }).WebSocket;
@@ -164,7 +165,7 @@ export async function ctSession<T>(live: boolean, run: (send: Send) => Promise<T
       if (ok) for (const [k, w] of waiting) if (w.orderKey === ok) { key = k; break; }
     }
     const w = key ? waiting.get(key) : undefined;
-    if (!w || !key) return;
+    if (!w || !key) { if (m.payloadType && onEvent) onEvent(m.payloadType, m.payload ?? {}); return; }
     const p = m.payload ?? {};
     if (m.payloadType === PT.ERROR_RES || m.payloadType === PT.ORDER_ERROR_EVENT) {
       waiting.delete(key);
@@ -476,3 +477,35 @@ export const ctExecute = (acc: { id: number; live: boolean }, accessToken: strin
       }
     }
   }, 45_000);
+
+/** A spot price event: bid and ask in 1/100000 (either can be missing when only the other moved). */
+export function parseSpot(payload: Record<string, unknown>, symbolId: number): { bid: number | null; ask: number | null; time: number | null } | null {
+  if (Number(payload.symbolId) !== symbolId) return null;
+  const px = (v: unknown) => (typeof v === "number" && v > 0 ? v / 100_000 : typeof v === "string" && Number(v) > 0 ? Number(v) / 100_000 : null);
+  const ts = Number(payload.timestamp);
+  const out = { bid: px(payload.bid), ask: px(payload.ask), time: Number.isFinite(ts) && ts > 0 ? Math.floor(ts / 1000) : null };
+  return out.bid == null && out.ask == null ? null : out;
+}
+
+/**
+ * Stream a symbol's prices (bid and ask, as they change) for `forMs`, then close.
+ * Heartbeats keep the connection open; `signal` stops it early.
+ */
+export async function ctStreamSpots(acc: { id: number; live: boolean }, accessToken: string, symbolId: number, onTick: (t: { bid: number | null; ask: number | null; time: number | null }) => void, forMs: number, signal?: AbortSignal): Promise<void> {
+  await ctSession(acc.live, async (send) => {
+    await send(PT.ACCOUNT_AUTH_REQ, { ctidTraderAccountId: acc.id, accessToken }, PT.ACCOUNT_AUTH_RES);
+    await send(PT.SUBSCRIBE_SPOTS_REQ, { ctidTraderAccountId: acc.id, symbolId: [symbolId] }, PT.SUBSCRIBE_SPOTS_RES);
+    await new Promise<void>((done) => {
+      const end = setTimeout(done, forMs);
+      const beat = setInterval(() => { void send(PT.HEARTBEAT, {}, -1).catch(() => {}); }, 10_000);
+      const stop = () => { clearTimeout(end); clearInterval(beat); done(); };
+      signal?.addEventListener("abort", stop, { once: true });
+      setTimeout(() => clearInterval(beat), forMs + 50);
+    });
+  }, forMs + 15_000, (pt, p) => {
+    if (pt !== PT.SPOT_EVENT) return;
+    const t = parseSpot(p, symbolId);
+    if (t) onTick(t);
+  });
+}
+
