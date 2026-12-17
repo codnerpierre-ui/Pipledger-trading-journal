@@ -154,6 +154,30 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
     return () => { alive = false; clearTimeout(timer); };
   }, [symbol, tf, reach, spec.refreshMs, useBrokerFeed]);
 
+  // The broker's prices tick by tick (like its own platform), streamed from the server; the
+  // polling below only fills in when the stream is quiet.
+  const lastTick = useRef(0);
+  const [streamTry, setStreamTry] = useState(0);
+  useEffect(() => {
+    if (mode !== "pl" || !feed || typeof EventSource === "undefined") return;
+    const step = tf === "W1" || tf === "MN" || tf === "D1" ? 0 : BT_TIMEFRAMES[tf].seconds;
+    const es = new EventSource(`/api/broker/stream?symbol=${symbol}`);
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    es.onmessage = (ev) => {
+      try {
+        const m = JSON.parse(ev.data) as { b: number | null; a: number | null; t: number };
+        const p = m.b ?? null; // charts show the bid, like MT5 and cTrader
+        if (p == null) return;
+        lastTick.current = Date.now();
+        setCandles((cs) => mergeTick(cs, { t: m.t, o: p, h: p, l: p, c: p }, step));
+      } catch { /* skip a bad message */ }
+    };
+    const giveUp = () => { es.close(); };
+    es.addEventListener("end", giveUp); // the broker doesn't list this market: polling only
+    es.addEventListener("fail", () => { es.close(); retry = setTimeout(() => setStreamTry((n) => n + 1), 10_000); });
+    return () => { es.close(); clearTimeout(retry); };
+  }, [symbol, tf, mode, feed, streamTry]);
+
   // Between full refreshes, the latest 1-minute candle moves the last bar (every 5 seconds).
   useEffect(() => {
     if (mode !== "pl") return;
@@ -161,6 +185,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
     const step = BT_TIMEFRAMES[tf].seconds;
     const id = setInterval(async () => {
       if (document.hidden) return;
+      if (feed && Date.now() - lastTick.current < 15_000) return; // the stream is live
       try {
         const r = await fetch(feed ? `/api/broker/candles?symbol=${symbol}&tf=M1&recent=1` : `/api/chart/candles?symbol=${symbol}&tf=M1&recent=1`, feed ? { cache: "no-store" } : undefined);
         if (!r.ok) return;
@@ -168,7 +193,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
         const m = Array.isArray(j.candles) ? (j.candles as Candle[]) : [];
         if (alive && m.length) setCandles((cs) => mergeTick(cs, m[m.length - 1], tf === "W1" || tf === "MN" ? 0 : step));
       } catch { /* the next full refresh catches up */ }
-    }, feed ? 8000 : 5000);
+    }, feed ? 8000 : 4000);
     return () => { alive = false; clearInterval(id); };
   }, [symbol, tf, mode, feed]);
 

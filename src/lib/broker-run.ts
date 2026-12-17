@@ -3,7 +3,7 @@
 import { db } from "./db";
 import { BT_TIMEFRAMES, aggregate, type BtTimeframe, type Candle } from "./backtest";
 import { chartInstrument } from "./live-chart";
-import { CT_BASE, CT_PERIOD, ctAccountState, ctCandles, ctExecute, ctSymbolMap, ctTokens, ctraderConfig, type CtAccount, type CtAction, type CtScope, type CtTokens } from "./ctrader";
+import { CT_BASE, CT_PERIOD, ctAccountState, ctCandles, ctExecute, ctStreamSpots, ctSymbolMap, ctTokens, ctraderConfig, type CtAccount, type CtAction, type CtScope, type CtTokens } from "./ctrader";
 import { levelsOk, type PaperPos } from "./paper";
 import { open, seal } from "./secret-box";
 
@@ -115,6 +115,20 @@ export async function brokerCandles(userId: string, symbol: string, tf: BtTimefr
   let candles = await ctCandles(l.acc, l.token, symbolId, base, fromSec, toSec, inst.digits, BT_TIMEFRAMES[base].seconds);
   if (base !== tf) candles = aggregate(candles, BT_TIMEFRAMES[tf].seconds);
   return { candles, source: labelOf(l.acc) ?? "cTrader" };
+}
+
+/**
+ * Live prices from the trader's broker for the chart's market (bid and ask as they change),
+ * for `forMs`. False when the chart doesn't use the broker's prices or it doesn't list the market.
+ */
+export async function brokerSpotStream(userId: string, symbol: string, onTick: (t: { bid: number | null; ask: number | null; time: number | null }) => void, forMs: number, signal?: AbortSignal): Promise<boolean> {
+  const l = await live(userId);
+  if (!l || !l.c.useForChart) return false;
+  const inst = chartInstrument(symbol);
+  const symbolId = inst ? (l.c.symbols as Record<string, number>)[inst.id] : undefined;
+  if (!inst || symbolId == null) return false;
+  await ctStreamSpots(l.acc, l.token, symbolId, onTick, forMs, signal);
+  return true;
 }
 
 /* ── The broker account in the trade panel ─────────────────────────────── */

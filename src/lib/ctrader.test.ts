@@ -80,3 +80,13 @@ describe("account state and orders", () => {
     expect(ctAuthorizeUrl("id", "https://x/cb", "s", "trading")).toContain("scope=trading");
   });
 });
+
+describe("spot prices", () => {
+  it("reads bid and ask for the symbol asked", async () => {
+    const { parseSpot } = await import("./ctrader");
+    expect(parseSpot({ symbolId: 1, bid: 107345, ask: 107352, timestamp: 1797520000123 }, 1)).toEqual({ bid: 1.07345, ask: 1.07352, time: 1797520000 });
+    expect(parseSpot({ symbolId: 1, ask: 107352 }, 1)).toEqual({ bid: null, ask: 1.07352, time: null });
+    expect(parseSpot({ symbolId: 2, bid: 107345 }, 1)).toBe(null);
+    expect(parseSpot({ symbolId: 1 }, 1)).toBe(null);
+  });
+});
