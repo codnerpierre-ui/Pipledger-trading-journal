@@ -16,6 +16,9 @@ import {
   toQuarter,
   withLatest,
   applyReleases,
+  keptRows,
+  mergeKept,
+  type KeptPoint,
   officialFirst,
   parseDatedColumn,
   parseEcbRate,
@@ -29,6 +32,7 @@ import {
   type Point,
 } from "./macro";
 import { loadCalendar, storedReleases } from "./calendar-feed";
+import { db } from "./db";
 
 const HEADERS = { "User-Agent": "PipLedger/1.0 (+https://pipledger.app)", Accept: "text/csv, application/vnd.sdmx.data+csv, */*" };
 
@@ -256,6 +260,7 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   const calendar = safe("Economic calendar", loadCalendar());
   const official = officialRates();
   const stored = safe("Stored releases", storedReleases());
+  const keptP = safe("Kept figures", db.macroPoint.findMany() as Promise<KeptPoint[]>);
   const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usPpi, usUnemp, usGdp, usRate, euUnemp, euHicp, euGdp, ukUnemp, ukGdp, ca, auUnemp, auGdp, jpUnemp, jpGdp, chUnemp, chGdp, nzUnemp, auCpi] = await Promise.all([
     safe("BIS policy rates", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/M.${bisAreas}/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
     safe("BIS policy rates (daily)", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${bisAreas}/all?lastNObservations=1&format=csv`).then(parseSdmxCsv)),
@@ -373,6 +378,9 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   const seen = new Set((feed?.events ?? []).map((e) => e.id));
   const releases = [...past.filter((e) => !seen.has(e.id)), ...(feed?.events ?? [])];
   const fresh = [...new Set(applyReleases(data, releases))];
+  // Newer figures from earlier updates, for any source that is down or behind today.
+  const kept = mergeKept(data, (await keptP) ?? []);
+  if (kept.length) fresh.push(...kept.map((k) => `${k} (kept)`));
 
   const sources = [
     { name: "BIS", ok: Boolean(rateM || cpi) },
@@ -389,3 +397,28 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   for (const k of Object.keys(errors)) delete errors[k];
   return { data, sources, errors: failed, fresh };
 }
+
+let lastKeep = 0;
+/**
+ * For the cron: refresh the Macro page figures about once an hour and keep the latest of each
+ * series, so the page moves forward on its own (calendar releases, national offices) and
+ * never falls back to older numbers when a source is down.
+ */
+export async function keepMacro(): Promise<{ ran: boolean; series?: number; kept?: number; failed?: string[] }> {
+  if (Date.now() - lastKeep < 55 * 60_000) return { ran: false };
+  const latest = await db.macroPoint.findFirst({ orderBy: { updatedAt: "desc" }, select: { updatedAt: true } });
+  if (latest && Date.now() - latest.updatedAt.getTime() < 55 * 60_000) { lastKeep = Date.now(); return { ran: false }; }
+  lastKeep = Date.now();
+  const { data, errors } = await macroData();
+  const rows = keptRows(data);
+  if (!rows.length) return { ran: true, series: 0, kept: 0, failed: Object.keys(errors) };
+  await db.$transaction(rows.map((r) => db.macroPoint.upsert({
+    where: { ccy_key_period: { ccy: r.ccy, key: r.key, period: r.period } },
+    create: r,
+    update: { value: r.value, source: r.source },
+  })));
+  // Only the newest few per series are needed.
+  await db.macroPoint.deleteMany({ where: { updatedAt: { lt: new Date(Date.now() - 400 * 86_400_000) } } });
+  return { ran: true, series: new Set(rows.map((r) => `${r.ccy}|${r.key}`)).size, kept: rows.length, failed: Object.keys(errors) };
+}
+

@@ -354,3 +354,15 @@ model BrokerConnection {
 
   @@unique([userId, provider])
 }
+
+// The latest few figures of each Macro page series, kept between updates (newest periods only).
+model MacroPoint {
+  ccy       String
+  key       String
+  period    String
+  value     Float
+  source    String
+  updatedAt DateTime @updatedAt
+
+  @@id([ccy, key, period])
+}
