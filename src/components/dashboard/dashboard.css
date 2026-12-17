@@ -3398,3 +3398,6 @@ html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
   .pl-wp.has-few .pl-wp-panel { position: absolute; z-index: 20; top: 0; bottom: 0; right: 42px; width: min(280px, calc(100% - 50px)); }
   .pl-wp.has-few .pl-wp-mtabs { display: none; }
 }
+.pl-wp-rfoot { display: grid; gap: 4px; }
+.pl-wp-rfoot .pl-rc-study { font-size: 12.5px; color: var(--pl-strong); }
+.pl-wp-rfoot small { font-size: 11px; color: var(--pl-faint); line-height: 1.35; }

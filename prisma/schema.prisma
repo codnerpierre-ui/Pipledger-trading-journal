@@ -367,3 +367,19 @@ model MacroPoint {
 
   @@id([ccy, key, period])
 }
+
+// PipLedger's own record of every weekly economic calendar (kept by the cron), for backtests.
+// Actual figures stay in CalendarActual, joined by id.
+model CalendarEvent {
+  id        String   @id // CalEvent.id
+  title     String
+  currency  String
+  time      DateTime
+  allDay    Boolean  @default(false)
+  impact    String
+  forecast  String?
+  previous  String?
+  createdAt DateTime @default(now())
+
+  @@index([time])
+}
