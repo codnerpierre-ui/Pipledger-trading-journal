@@ -19,6 +19,7 @@ import { eventCurrencies, pairSides, type ChartEvent } from "@/lib/pair-macro";
 import { T, useLang, useT, useTheme, useTimeZone } from "./prefs";
 import { TradingViewWidget } from "./tradingview-widget";
 import { WatchPanel, savedWatchTab, saveWatchTab, type WatchTab } from "./watch-panel";
+import type { Watchlists } from "@/lib/watchlists";
 
 const sec = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 const money = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -26,8 +27,8 @@ const tone = (v: number | null) => (v == null ? "" : v > 0 ? "pl-up" : v < 0 ? "
 
 type Focus = { key: string; t0: number; t1: number };
 
-export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initialDrawings, premium = false, watchlist = [] }: {
-  watchlist?: string[];
+export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initialDrawings, premium = false, watchlists }: {
+  watchlists: Watchlists;
   trades: JournalTradeLite[];
   initialSymbol: string;
   initialTf: BtTimeframe;
@@ -430,7 +431,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
               />
             </ChartBoundary>
           </div>
-          <WatchPanel initial={watchlist} current={symbol} livePrice={last && !stale ? last.c : null} extras={extraPairs} onPick={changeMarket} tab={wpTab} onTab={setWpTab}
+          <WatchPanel initial={watchlists} current={symbol} livePrice={last && !stale ? last.c : null} extras={extraPairs} onPick={changeMarket} tab={wpTab} onTab={setWpTab}
             drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings} candles={candles} dataIndex={hoverBar ?? ci} inst={inst} tf={tf} timeZone={tz} currencies={sides ? [sides[0], sides[1]] : evCcys} />
           </div>
         )}

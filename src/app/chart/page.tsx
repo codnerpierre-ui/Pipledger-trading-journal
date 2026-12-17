@@ -1,4 +1,5 @@
 import { DEFAULT_WATCHLIST, cleanWatchlist } from "@/lib/alerts";
+import { loadWatchlists } from "@/lib/watchlists";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { T } from "@/components/prefs";
@@ -49,6 +50,6 @@ async function ChartLoader({ searchParams }: { searchParams: Promise<Record<stri
     : "H1";
 
   const saved = await db.chartDrawing.findUnique({ where: { userId_symbol: { userId: user.id, symbol: inst.id } }, select: { drawings: true } });
-  const watch = cleanWatchlist(user.watchlist ?? []) ?? [];
-  return <LiveChartView trades={trades} initialSymbol={inst.id} initialTf={tf} focusId={focus?.id ?? null} initialDrawings={cleanDrawings(saved?.drawings ?? []) ?? []} premium={isPremium(user)} watchlist={watch.length ? watch : DEFAULT_WATCHLIST} />;
+  const watchlists = loadWatchlists(user.watchlists, cleanWatchlist(user.watchlist ?? []) ?? [], DEFAULT_WATCHLIST);
+  return <LiveChartView trades={trades} initialSymbol={inst.id} initialTf={tf} focusId={focus?.id ?? null} initialDrawings={cleanDrawings(saved?.drawings ?? []) ?? []} premium={isPremium(user)} watchlists={watchlists} />;
 }

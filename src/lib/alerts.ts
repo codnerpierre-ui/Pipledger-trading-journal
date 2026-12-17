@@ -8,7 +8,15 @@ export const DEFAULT_WATCHLIST = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "NAS10
 
 export const ALERT_SELECT = { id: true, symbol: true, price: true, direction: true, note: true, createdAt: true, triggeredAt: true, triggeredPrice: true, seenAt: true } as const;
 
-export interface WatchQuote { price: number; change: number | null; high: number; low: number; spark: number[]; time: number }
+export interface WatchQuote {
+  price: number;
+  change: number | null; // over 24 hours, as a fraction
+  high: number;
+  low: number;
+  spark: number[];
+  time: number;
+  chg?: { m5: number | null; h1: number | null; h4: number | null; d1: number | null }; // fractions over each span
+}
 
 export type AlertDirection = "above" | "below";
 
@@ -54,6 +62,13 @@ export function alertTitle(a: { symbol: string; direction: string; price: number
 }
 
 /** Close about 24 hours ago, for the change column. */
+/** Change (a fraction) from the close `span` seconds before the latest candle. */
+export function changeOver(candles: Candle[], price: number, lastT: number, span: number): number | null {
+  let ref: Candle | null = null;
+  for (const k of candles) { if (k.t <= lastT - span) ref = k; else break; }
+  return ref && ref.c ? (price - ref.c) / ref.c : null;
+}
+
 export function dayChange(candles: Candle[], price: number, nowSec: number): number | null {
   const ref = candles.find((k) => k.t >= nowSec - 86400);
   return ref ? (price - ref.o) / ref.o : null;
