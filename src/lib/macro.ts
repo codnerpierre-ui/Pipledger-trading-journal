@@ -315,6 +315,41 @@ export function officialFirst(bisDaily: Point | undefined, official: Point | und
   return official.period >= bisDaily.period ? official : bisDaily;
 }
 
+/**
+ * Rate decisions announced by banks with no open data feed (New Zealand, Japan), for the days
+ * before the BIS set catches up. The BIS figure takes over as soon as it has a newer day, and
+ * the stored calendar releases cover later decisions; this only bridges a decision the
+ * calendar store missed.
+ */
+export const ANNOUNCED_RATES: Partial<Record<MacroCcy, Point>> = {
+  NZD: { period: "2026-12-09", value: 3 }, // RBNZ Monetary Policy Statement, 9 Dec 2026: OCR raised to 3.00%
+};
+
+/** The period a release reports: the quarter that ended before it, or the month before it. */
+export function releasePeriod(lastPeriod: string, releaseMonth: string): string | null {
+  const m = /^(\d{4})-(\d{2})$/.exec(releaseMonth);
+  if (!m) return null;
+  const idx = Number(m[1]) * 12 + Number(m[2]) - 1;
+  if (/^\d{4}-Q[1-4]$/.test(lastPeriod)) {
+    const r = idx - 3; // GDP, CPI and jobs figures come out within three months of the quarter
+    return `${Math.floor(r / 12)}-Q${Math.floor((r % 12) / 3) + 1}`;
+  }
+  if (/^\d{4}-\d{2}$/.test(lastPeriod)) {
+    const r = idx - 1;
+    return `${Math.floor(r / 12)}-${String((r % 12) + 1).padStart(2, "0")}`;
+  }
+  return null;
+}
+
+/** The period before this one: "2026-01" → "2025-12", "2026-Q1" → "2025-Q4". */
+export function prevPeriod(period: string): string | null {
+  const q = /^(\d{4})-Q([1-4])$/.exec(period);
+  if (q) return Number(q[2]) === 1 ? `${Number(q[1]) - 1}-Q4` : `${q[1]}-Q${Number(q[2]) - 1}`;
+  const m = /^(\d{4})-(\d{2})$/.exec(period);
+  if (!m) return null;
+  return Number(m[2]) === 1 ? `${Number(m[1]) - 1}-12` : `${m[1]}-${String(Number(m[2]) - 1).padStart(2, "0")}`;
+}
+
 /* ── Fresher numbers from the economic calendar ─────────────────────── */
 
 /** Calendar events that bring a macro series up to date. */
@@ -377,12 +412,21 @@ export function applyReleases(data: MacroData, events: ReleaseEvent[], now = Dat
       if (last.period > month) continue;
       ind.points = [...ind.points.filter((p) => p.period < month), { period: month, value: actual }];
     } else {
-      if (Math.abs(previous - last.value) > 0.051) continue;
       const next = nextPeriod(last.period);
       const ref = next ? monthIndex(next) : null;
       const rel = monthIndex(month);
-      if (!next || ref == null || rel == null || rel - ref < 1 || rel - ref > 5) continue;
-      ind.points = [...ind.points, { period: next, value: actual }];
+      if (!next || ref == null || rel == null || rel - ref < 1) continue;
+      if (rel - ref <= 5) {
+        if (Math.abs(previous - last.value) > 0.051) continue;
+        ind.points = [...ind.points, { period: next, value: actual }];
+      } else if (rule.key === "gdp") {
+        // GDP q/q: the official series is months behind (its source is down or slow); the release
+        // still gives the latest quarter and the one before it, so the newest numbers are right.
+        const target = releasePeriod(last.period, month);
+        const before = target ? prevPeriod(target) : null;
+        if (!target || !before || target <= last.period) continue;
+        ind.points = [...ind.points, ...(before > last.period ? [{ period: before, value: previous }] : []), { period: target, value: actual }];
+      } else continue; // other measures can differ from the calendar's (registered vs ILO jobless rate)
     }
     if (!ind.source.includes("economic calendar")) ind.source = `${ind.source} · latest from the economic calendar`;
     changed.push(`${ccy} ${rule.key}`);

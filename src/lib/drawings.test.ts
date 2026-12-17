@@ -116,3 +116,15 @@ describe("drawing look and settings", () => {
     expect(fromZonedInput("nope", "UTC")).toBe(null);
   });
 });
+
+describe("Fibonacci labels", () => {
+  it("puts the level and price left or right, above, on or under the line", async () => {
+    const { fibLabel, cleanDrawStyle } = await import("./drawings");
+    expect(fibLabel(undefined, 0.618, "1.1000", 10, 200, 50)).toEqual({ text: "0.618 (1.1000)", x: 14, y: 47, anchor: "start" });
+    expect(fibLabel({ lblH: "right", lblV: "bottom" }, 0.5, "1.2", 10, 200, 50)).toEqual({ text: "0.5 (1.2)", x: 196, y: 62, anchor: "end" });
+    expect(fibLabel({ noPrices: true }, 1, "1.2", 0, 100, 0).text).toBe("1");
+    expect(fibLabel({ noValues: true }, 1, "1.2", 0, 100, 0).text).toBe("1.2");
+    expect(cleanDrawStyle({ lblH: "right", lblV: "middle", noPrices: true, x: 1 })).toEqual({ lblH: "right", lblV: "middle", noPrices: true });
+    expect(cleanDrawStyle({ lblH: "up" })).toBe(undefined);
+  });
+});

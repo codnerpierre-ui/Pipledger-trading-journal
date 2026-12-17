@@ -1,4 +1,5 @@
 import {
+  ANNOUNCED_RATES,
   AREAS,
   parseEurostat,
   parseOns,
@@ -213,12 +214,39 @@ async function officialRates(): Promise<Partial<Record<MacroCcy, Point>>> {
   if (eur) out.EUR = eur;
   if (aud) out.AUD = aud;
   if (gbp) out.GBP = gbp;
+  // Banks with no open feed: their last announced decision, until the BIS set has it.
+  for (const [c, p] of Object.entries(ANNOUNCED_RATES) as [MacroCcy, Point][]) out[c] ??= p;
   return out;
 }
 
 const BANK_SOURCE: Partial<Record<MacroCcy, string>> = {
   CAD: "Bank of Canada", CHF: "Swiss National Bank", EUR: "European Central Bank (deposit facility rate)", AUD: "Reserve Bank of Australia", GBP: "Bank of England",
+  NZD: "Reserve Bank of New Zealand (announced decision)",
 };
+
+/**
+ * Australia's complete monthly CPI (ABS, since November 2025): annual change, all groups,
+ * weighted average of the eight capitals. The BIS set only has quarterly figures.
+ */
+async function absMonthlyCpi(since: string): Promise<Point[]> {
+  const tries: [string, boolean][] = [
+    ["ABS,CPI,2.0.0/3.10001.10.50.M", false],
+    ["ABS,CPI/3.10001.10.50.M", false],
+    ["ABS,CPI,2.0.0/1.10001.10.50.M", true], // index: annual change worked out here
+  ];
+  const fails: string[] = [];
+  for (const [key, index] of tries) {
+    try {
+      const pts = (await abs(key, index ? `${Number(since.slice(0, 4)) - 1}${since.slice(4)}` : since)).filter((p) => /^\d{4}-\d{2}$/.test(p.period));
+      const out = index ? yoy(pts) : pts;
+      if (out.length) return out;
+      fails.push(`${key} no monthly rows`);
+    } catch (e) {
+      fails.push(`${key} ${e instanceof Error ? e.message : "failed"}`);
+    }
+  }
+  throw new Error(fails.join(" / "));
+}
 
 /** Everything the Macro page shows, for all eight currencies. */
 export async function macroData(opts: { months?: number; history?: boolean } = {}): Promise<{ data: MacroData; sources: { name: string; ok: boolean }[]; errors: Record<string, string>; fresh: string[] }> {
@@ -228,7 +256,7 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   const calendar = safe("Economic calendar", loadCalendar());
   const official = officialRates();
   const stored = safe("Stored releases", storedReleases());
-  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usPpi, usUnemp, usGdp, usRate, euUnemp, euHicp, euGdp, ukUnemp, ukGdp, ca, auUnemp, auGdp, jpUnemp, jpGdp, chUnemp, chGdp, nzUnemp] = await Promise.all([
+  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usPpi, usUnemp, usGdp, usRate, euUnemp, euHicp, euGdp, ukUnemp, ukGdp, ca, auUnemp, auGdp, jpUnemp, jpGdp, chUnemp, chGdp, nzUnemp, auCpi] = await Promise.all([
     safe("BIS policy rates", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/M.${bisAreas}/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
     safe("BIS policy rates (daily)", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${bisAreas}/all?lastNObservations=1&format=csv`).then(parseSdmxCsv)),
     safe("BIS CPI", text(`https://stats.bis.org/api/v1/data/WS_LONG_CPI/M.${bisAreas}.771/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
@@ -272,6 +300,7 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
     safe("FRED Switzerland unemployment", fred("LRHUTTTTCHQ156S", `${Number(start.slice(0, 4)) - 1}-01-01`)),
     safe("FRED Switzerland GDP", fred("CLVMNACSCAB1GQCH", `${Number(start.slice(0, 4)) - 1}-01-01`)),
     safe("FRED New Zealand unemployment", fred("LRHUTTTTNZQ156S", `${Number(start.slice(0, 4)) - 1}-01-01`)),
+    safe("ABS monthly CPI", absMonthlyCpi(start)),
   ]);
 
   const data = Object.fromEntries(MACRO_CCYS.map((c) => [c, {}])) as MacroData;
@@ -302,6 +331,8 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   const caYoy = caCpi?.length ? yoy(caCpi.map((p) => ({ period: p.period.slice(0, 7), value: p.value }))) : [];
   if (caYoy.length && caYoy.at(-1)!.period >= (data.CAD.cpi?.points.at(-1)?.period ?? "")) put("CAD", "cpi", tail(caYoy, 25), "Statistics Canada");
   put("AUD", "unemployment", auUnemp ?? undefined, "Australian Bureau of Statistics");
+  // Monthly CPI from the ABS beats the BIS set's quarterly figure repeated across months.
+  if (auCpi?.length && auCpi.at(-1)!.period >= (data.AUD.cpi?.points.at(-1)?.period ?? "")) put("AUD", "cpi", tail(auCpi, 25), "Australian Bureau of Statistics (monthly CPI)");
   // Whichever is more recent: the OECD set or the national / FRED series.
   const prefer = (c: MacroCcy, key: IndicatorKey, pts: Point[] | null | undefined, source: string) => {
     const best = newer(data[c][key]?.points, pts ?? undefined);

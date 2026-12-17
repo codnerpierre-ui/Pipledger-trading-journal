@@ -13,7 +13,7 @@ import {
 } from "lightweight-charts";
 import { BT_TIMEFRAMES, TF_LABEL, isDayTf, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
 import { anchoredVwap, forecastOutcome, ghostCandles, volumeProfile } from "@/lib/forecast-tools";
-import { DRAW_COLORS, EXTENDABLE, FILLABLE, HAS_LEVELS, LINE_DASHES, LINE_WIDTHS, MAX_BRUSH_POINTS, TEXTY, barPos, barTime, cleanPosStyle, dashArray, fibExtPrice, fibPrice, hexA, isPosition, isStroke, levelsOf, posStyle, shownOn, styleOf, threePoint, twoPoint, cleanToolDefaults, withToolDefault, zonedInput, fromZonedInput, TF_GROUPS, FIB_LEVELS, FIB_EXT_LEVELS, type DrawStyle, type Drawing, type PosStyle, type Pt, type TfGroup, type ToolDefaults } from "@/lib/drawings";
+import { DRAW_COLORS, EXTENDABLE, FILLABLE, HAS_LEVELS, LINE_DASHES, LINE_WIDTHS, MAX_BRUSH_POINTS, TEXTY, barPos, barTime, cleanPosStyle, dashArray, fibExtPrice, fibLabel, fibPrice, hexA, isPosition, isStroke, levelsOf, posStyle, shownOn, styleOf, threePoint, twoPoint, cleanToolDefaults, withToolDefault, zonedInput, fromZonedInput, TF_GROUPS, FIB_LEVELS, FIB_EXT_LEVELS, type DrawStyle, type Drawing, type PosStyle, type Pt, type TfGroup, type ToolDefaults } from "@/lib/drawings";
 import { pipValueUsd } from "@/lib/pips";
 import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, rsi, sma, stochastic, type ChartStyle, type Series, type Studies } from "@/lib/indicators";
 import { useSize } from "./dashboard/ui";
@@ -1248,7 +1248,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
               <g key={lv}>
                 {i + 1 < lvs.length && <rect x={xc} width={r - xc} y={Math.min(yy, y2)} height={Math.abs(y2 - yy)} fill={fillC} fillOpacity={fo(0.1) * (i % 2 ? 0.5 : 1)} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />}
                 <line x1={xc} x2={r} y1={yy} y2={yy} stroke={d.color} strokeWidth={d.width ?? 1} strokeDasharray={dashArray(d.dash, d.width ?? 1)} />
-                {showLabels && <text x={xc + 4} y={yy - 3} className="pl-rc-fibtext" fill={txtC} fontSize={st.fs}>{lv} ({fmt(fibExtPrice(d.a, d.b!, c, lv))})</text>}
+                {showLabels && (() => { const lb = fibLabel(d.ds, lv, fmt(fibExtPrice(d.a, d.b!, c, lv)), xc, r, yy); return <text x={lb.x} y={lb.y} textAnchor={lb.anchor} className="pl-rc-fibtext" fill={txtC} fontSize={st.fs}>{lb.text}</text>; })()}
               </g>
             );
           })}
@@ -1553,7 +1553,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             return (
               <g key={lv}>
                 <line x1={l} x2={r} y1={yy} y2={yy} stroke={d.color} strokeWidth={(d.width ?? 1) * (lv === 0.5 || lv === 0.618 ? 1.5 : 1)} strokeDasharray={dashArray(d.dash, d.width ?? 1)} />
-                {showLabels && <text x={l + 4} y={yy - 3} className="pl-rc-fibtext" fill={txtC} fontSize={st.fs}>{lv} ({fmt(fibPrice(d.a, d.b!, lv))})</text>}
+                {showLabels && (() => { const lb = fibLabel(d.ds, lv, fmt(fibPrice(d.a, d.b!, lv)), l, r, yy); return <text x={lb.x} y={lb.y} textAnchor={lb.anchor} className="pl-rc-fibtext" fill={txtC} fontSize={st.fs}>{lb.text}</text>; })()}
               </g>
             );
           })}
@@ -1891,6 +1891,16 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         </>}
         {pop === "text" && <>
           {colorGrid(sel.ds?.txt ?? sel.color, (c) => restyleDs({ txt: c }), "Text colour")}
+          {HAS_LEVELS.has(sel.type) && (
+            <div className="pl-tvc-set-row">
+              <span>{tr("Labels")}</span>
+              <div className="pl-seg" role="group" aria-label={tr("Label position")}>
+                {(["left", "right"] as const).map((v) => (
+                  <button key={v} type="button" className={(sel.ds?.lblH ?? "left") === v ? "is-on" : ""} aria-pressed={(sel.ds?.lblH ?? "left") === v} onClick={() => restyleDs({ lblH: v === "left" ? undefined : v, labels: undefined })}>{tr(v === "left" ? "Left" : "Right")}</button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="pl-tvc-set-row">
             <select aria-label={tr("Font size")} value={sel.ds?.fs ?? (sel.type === "text" ? 13 : 11)} onChange={(e) => restyleDs({ fs: Number(e.target.value) })}>
               {[9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28].map((n) => <option key={n} value={n}>{n}</option>)}
@@ -1982,12 +1992,15 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
                   {(g.sections ?? [{ label: g.label, tools: g.tools }]).map((sec) => (
                     <div key={sec.label} className="pl-tvc-flyout-sec" role="group" aria-label={tr(sec.label)}>
                       <b>{tr(sec.label)}</b>
-                      {sec.tools.map((tl) => (
+                      {sec.tools.flatMap((tl) => [
                         <button key={tl} type="button" role="menuitem" className={tool === tl ? "is-on" : ""}
                           onClick={() => { setTool(tl); setGroupTool((m) => ({ ...m, [g.id]: tl })); setDraft(null); setSelected(null); setFlyout(null); }}>
                           {TV_ICONS[tl]}<span>{tr(TOOL_LABEL[tl])}</span>
-                        </button>
-                      ))}
+                        </button>,
+                        <button key={`${tl}-star`} type="button" className={`pl-tvc-flystar ${favTools.includes(tl) ? "is-on" : ""}`} aria-pressed={favTools.includes(tl)}
+                          title={tr(favTools.includes(tl) ? "Remove from favourites" : "Add to favourites")} aria-label={`${tr(favTools.includes(tl) ? "Remove from favourites" : "Add to favourites")}: ${tr(TOOL_LABEL[tl])}`}
+                          onClick={() => toggleFav(tl)}>{favTools.includes(tl) ? "★" : "☆"}</button>,
+                      ])}
                     </div>
                   ))}
                 </div>
@@ -2544,6 +2557,25 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
                   {d.type === "fibext" && <label className="pl-rc-study"><input type="checkbox" checked={!!ds.extR} onChange={(e) => updDs({ extR: e.target.checked || undefined })} /><span>{tr("Extend right")}</span></label>}
                   {HAS_LEVELS.has(d.type) && <>
                     <label className="pl-rc-study"><input type="checkbox" checked={ds.labels !== false} onChange={(e) => updDs({ labels: e.target.checked ? undefined : false })} /><span>{tr("Show level labels")}</span></label>
+                    {ds.labels !== false && <>
+                      <div className="pl-tvc-set-row">
+                        <span>{tr("Labels")}</span>
+                        <div className="pl-seg" role="group" aria-label={tr("Label position")}>
+                          {(["left", "right"] as const).map((v) => (
+                            <button key={v} type="button" className={(ds.lblH ?? "left") === v ? "is-on" : ""} aria-pressed={(ds.lblH ?? "left") === v} onClick={() => updDs({ lblH: v === "left" ? undefined : v })}>{tr(v === "left" ? "Left" : "Right")}</button>
+                          ))}
+                        </div>
+                        <div className="pl-seg" role="group" aria-label={tr("Label height")}>
+                          {(["top", "middle", "bottom"] as const).map((v) => (
+                            <button key={v} type="button" className={(ds.lblV ?? "top") === v ? "is-on" : ""} aria-pressed={(ds.lblV ?? "top") === v} onClick={() => updDs({ lblV: v === "top" ? undefined : v })}>{tr(v === "top" ? "Above" : v === "middle" ? "On line" : "Below")}</button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="pl-tvc-set-row">
+                        <label className="pl-rc-study"><input type="checkbox" checked={!ds.noValues} onChange={(e) => updDs({ noValues: e.target.checked ? undefined : true })} /><span>{tr("Levels")}</span></label>
+                        <label className="pl-rc-study"><input type="checkbox" checked={!ds.noPrices} onChange={(e) => updDs({ noPrices: e.target.checked ? undefined : true })} /><span>{tr("Prices")}</span></label>
+                      </div>
+                    </>}
                     <b className="pl-tvc-sub">{tr("Levels")}</b>
                     <div className="pl-tvc-levels">
                       {levels.map((l, i) => (

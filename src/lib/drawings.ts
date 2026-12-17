@@ -53,6 +53,10 @@ export interface DrawStyle {
   extR?: boolean; // extend the line to the right
   labels?: boolean; // show the level / stats labels (default on)
   levels?: { v: number; on: boolean }[]; // Fibonacci levels
+  lblH?: "left" | "right"; // where the level labels sit along the line (default left)
+  lblV?: "top" | "middle" | "bottom"; // above, on or under the line (default top)
+  noPrices?: boolean; // hide the price in the level labels
+  noValues?: boolean; // hide the level (0.618…) in the labels
 }
 
 /** Which settings make sense for a tool. */
@@ -70,7 +74,9 @@ export function cleanDrawStyle(raw: unknown): DrawStyle | undefined {
   for (const k of ["fill", "txt"] as const) if (typeof r[k] === "string" && HEX.test(r[k] as string)) out[k] = r[k] as string;
   if (typeof r.fillOp === "number" && Number.isFinite(r.fillOp)) out.fillOp = Math.round(clamp(r.fillOp, 0, 1) * 100) / 100;
   if (typeof r.fs === "number" && Number.isFinite(r.fs)) out.fs = Math.round(clamp(r.fs, 9, 28));
-  for (const k of ["noFill", "bold", "italic", "extL", "extR", "labels"] as const) if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
+  if (r.lblH === "left" || r.lblH === "right") out.lblH = r.lblH;
+  if (r.lblV === "top" || r.lblV === "middle" || r.lblV === "bottom") out.lblV = r.lblV;
+  for (const k of ["noFill", "bold", "italic", "extL", "extR", "labels", "noPrices", "noValues"] as const) if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
   if (Array.isArray(r.levels) && r.levels.length <= 24) {
     const lv = r.levels.flatMap((x) => {
       const o = x as Record<string, unknown> | null;
@@ -79,6 +85,14 @@ export function cleanDrawStyle(raw: unknown): DrawStyle | undefined {
     if (lv.length) out.levels = lv;
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+/** A Fibonacci level's label text and where it goes along a line from l to r at height y. */
+export function fibLabel(ds: DrawStyle | undefined, lv: number, price: string, l: number, r: number, y: number): { text: string; x: number; y: number; anchor: "start" | "end" } {
+  const parts = [ds?.noValues ? "" : String(lv), ds?.noPrices ? "" : ds?.noValues ? price : `(${price})`].filter(Boolean);
+  const right = ds?.lblH === "right";
+  const dy = ds?.lblV === "middle" ? 4 : ds?.lblV === "bottom" ? 12 : -3;
+  return { text: parts.join(" "), x: right ? r - 4 : l + 4, y: y + dy, anchor: right ? "end" : "start" };
 }
 
 /** The Fibonacci levels to draw: the drawing's own, or the tool's usual ones. */
