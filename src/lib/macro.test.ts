@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANNOUNCED_RATES, applyReleases, prevPeriod, releasePeriod, isoDay, officialFirst, parseDatedColumn, parseEcbRate, parseSnbPolicy, parseValet, diff, isStale, newer, nextPeriod, parseSdmxJson, toQuarter, mom, parseCsv, parseEurostat, parseFredCsv, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
+import { ANNOUNCED_RATES, applyReleases, keptRows, mergeKept, prevPeriod, releasePeriod, isoDay, officialFirst, parseDatedColumn, parseEcbRate, parseSnbPolicy, parseValet, diff, isStale, newer, nextPeriod, parseSdmxJson, toQuarter, mom, parseCsv, parseEurostat, parseFredCsv, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
 
 describe("macro parsers", () => {
   it("parses quoted CSV fields", () => {
@@ -270,6 +270,37 @@ describe("stale series and announced decisions", () => {
   });
   it("keeps New Zealand's announced rate", () => {
     expect(ANNOUNCED_RATES.NZD).toEqual({ period: "2026-12-09", value: 3 });
+  });
+});
+
+describe("figures kept between updates", () => {
+  const empty = () => ({ USD: {}, EUR: {}, GBP: {}, JPY: {}, AUD: {}, NZD: {}, CAD: {}, CHF: {} }) as MacroData;
+  it("brings back newer figures when a source is down or behind, official ones win", () => {
+    const d = empty();
+    d.NZD.gdp = { key: "gdp", source: "OECD", points: [{ period: "2025-Q4", value: 0.25 }] };
+    d.AUD.cpi = { key: "cpi", source: "ABS", points: [{ period: "2026-10", value: 4.9 }] };
+    const changed = mergeKept(d, [
+      { ccy: "NZD", key: "gdp", period: "2026-Q2", value: 0.2, source: "OECD · latest from the economic calendar" },
+      { ccy: "NZD", key: "gdp", period: "2026-Q3", value: 0.3, source: "OECD · latest from the economic calendar" },
+      { ccy: "NZD", key: "gdp", period: "2025-Q4", value: 9, source: "old" }, // official has this period
+      { ccy: "AUD", key: "cpi", period: "2026-09", value: 4.3, source: "ABS" }, // older
+      { ccy: "NZD", key: "rate", period: "2026-12", value: 3, source: "x" }, // rates aren't kept
+      { ccy: "CHF", key: "unemployment", period: "2026-Q3", value: 2.9, source: "FRED" }, // source down today
+    ]);
+    expect(changed).toEqual(["NZD gdp", "CHF unemployment"]);
+    expect(d.NZD.gdp!.points.map((p) => p.value)).toEqual([0.25, 0.2, 0.3]);
+    expect(d.NZD.gdp!.source).toContain("kept from the last update");
+    expect(d.AUD.cpi!.points.length).toBe(1);
+    expect(d.NZD.rate).toBe(undefined);
+    expect(d.CHF.unemployment!.points).toEqual([{ period: "2026-Q3", value: 2.9 }]);
+  });
+  it("keeps the last few figures of each series except rates", () => {
+    const d = empty();
+    d.CAD.cpi = { key: "cpi", source: "StatCan · kept from the last update", points: [1, 2, 3, 4].map((v, i) => ({ period: `2026-0${i + 1}`, value: v })) };
+    d.CAD.rate = { key: "rate", source: "BIS", points: [{ period: "2026-12", value: 2.75 }] };
+    const rows = keptRows(d);
+    expect(rows.map((r) => r.period)).toEqual(["2026-02", "2026-03", "2026-04"]);
+    expect(rows[0].source).toBe("StatCan");
   });
 });
 

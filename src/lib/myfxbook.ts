@@ -1,8 +1,9 @@
 /**
  * Myfxbook Community Outlook client. Needs a Myfxbook account: MYFXBOOK_EMAIL and
- * MYFXBOOK_PASSWORD. The free API allows 100 outlook requests a day, so results are
- * cached in memory for 20 minutes.
+ * MYFXBOOK_PASSWORD. The free API allows 100 outlook requests a day, so the cron keeps a
+ * snapshot in the database every 30 minutes and pages read that.
  */
+import { db } from "./db";
 import { parseOutlook, type SentimentRow } from "./sentiment";
 
 const API = "https://www.myfxbook.com/api";
@@ -40,13 +41,58 @@ async function login(): Promise<string> {
   }
 }
 
+const SNAP_KEY = "myfxbook-outlook";
+type Snap = { rows: SentimentRow[]; fetchedAt: string };
+
+async function readSnap(): Promise<Snap | null> {
+  try {
+    const v = (await db.appSetting.findUnique({ where: { key: SNAP_KEY } }))?.value;
+    const j = v ? (JSON.parse(v) as Snap) : null;
+    return j && Array.isArray(j.rows) && j.rows.length && typeof j.fetchedAt === "string" ? j : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The retail positioning to show: the snapshot the cron keeps (refreshed every 30 minutes,
+ * well inside Myfxbook's 100 requests a day), a live call if it is missing or old, and the
+ * last snapshot (with its time) if Myfxbook is unreachable.
+ */
 export async function communityOutlook(): Promise<{ rows: SentimentRow[]; fetchedAt: string }> {
   if (cache && cache.expires > Date.now()) return cache;
+  const snap = await readSnap();
+  if (snap && Date.now() - Date.parse(snap.fetchedAt) < 40 * 60_000) {
+    cache = { ...snap, expires: Date.now() + 5 * 60_000 };
+    return snap;
+  }
+  try {
+    return await liveOutlook();
+  } catch (e) {
+    if (snap) return snap;
+    throw e;
+  }
+}
+
+/** For the cron: a fresh snapshot every 30 minutes when Myfxbook is set up. */
+export async function refreshOutlook(): Promise<{ configured: boolean; ran?: boolean; rows?: number; at?: string }> {
+  if (!myfxbookConfigured()) return { configured: false };
+  const snap = await readSnap();
+  if (snap && Date.now() - Date.parse(snap.fetchedAt) < 28 * 60_000) return { configured: true, ran: false, at: snap.fetchedAt };
+  const r = await liveOutlook();
+  return { configured: true, ran: true, rows: r.rows.length, at: r.fetchedAt };
+}
+
+async function liveOutlook(): Promise<{ rows: SentimentRow[]; fetchedAt: string }> {
   for (let attempt = 0; attempt < 2; attempt++) {
     if (!session) session = await login();
     try {
       const rows = parseOutlook(await call("get-community-outlook.json", { session }));
       cache = { rows, fetchedAt: new Date().toISOString(), expires: Date.now() + 20 * 60 * 1000 };
+      if (rows.length) {
+        const value = JSON.stringify({ rows, fetchedAt: cache.fetchedAt });
+        await db.appSetting.upsert({ where: { key: SNAP_KEY }, create: { key: SNAP_KEY, value }, update: { value } }).catch(() => {});
+      }
       return cache;
     } catch (e) {
       // Sessions are tied to the caller's IP; log in again once if it was rejected.

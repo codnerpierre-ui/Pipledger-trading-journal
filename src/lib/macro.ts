@@ -498,3 +498,53 @@ export function mergeSeries(history: Point[] | undefined, latest: Point[] | unde
     .sort((a, b) => a.t - b.t)
     .map(({ period, value }) => ({ period, value }));
 }
+
+/* ── Figures kept between updates ───────────────────────────────────── */
+
+export interface KeptPoint { ccy: string; key: string; period: string; value: number; source: string }
+const KEPT = " · kept from the last update";
+
+/**
+ * Bring back newer figures saved by an earlier update when a source is down or behind today
+ * (the OECD API failing, a calendar release that has dropped out of the feed). Official
+ * figures win for any period they have. Policy rates are left to the BIS set and the
+ * decisions stored from the calendar, which carry the date of each change.
+ */
+export function mergeKept(data: MacroData, kept: KeptPoint[]): string[] {
+  const changed: string[] = [];
+  const groups = new Map<string, KeptPoint[]>();
+  for (const k of kept) {
+    if (k.key === "rate" || !(MACRO_CCYS as readonly string[]).includes(k.ccy) || !(k.key in INDICATORS) || !Number.isFinite(k.value)) continue;
+    const id = `${k.ccy}|${k.key}`;
+    groups.set(id, [...(groups.get(id) ?? []), k]);
+  }
+  for (const [id, pts] of groups) {
+    const [ccy, key] = id.split("|") as [MacroCcy, IndicatorKey];
+    const ind = data[ccy][key];
+    const last = ind?.points.at(-1)?.period ?? "";
+    const newer = pts.filter((p) => p.period > last).sort((a, b) => a.period.localeCompare(b.period));
+    if (!newer.length) continue;
+    const add = newer.map((p) => ({ period: p.period, value: p.value }));
+    if (ind) {
+      ind.points = [...ind.points, ...add];
+      if (!ind.source.includes(KEPT)) ind.source += KEPT;
+    } else {
+      const src = newer.at(-1)!.source.replace(KEPT, "");
+      data[ccy][key] = { key, points: add, source: src + KEPT };
+    }
+    changed.push(`${ccy} ${key}`);
+  }
+  return changed;
+}
+
+/** The figures to keep after an update: the last few of every series except policy rates. */
+export function keptRows(data: MacroData, n = 3): KeptPoint[] {
+  const out: KeptPoint[] = [];
+  for (const ccy of MACRO_CCYS) {
+    for (const ind of Object.values(data[ccy])) {
+      if (!ind || ind.key === "rate") continue;
+      for (const p of ind.points.slice(-n)) if (Number.isFinite(p.value)) out.push({ ccy, key: ind.key, period: p.period, value: p.value, source: ind.source.replace(KEPT, "") });
+    }
+  }
+  return out;
+}
