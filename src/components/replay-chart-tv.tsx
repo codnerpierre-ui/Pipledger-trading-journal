@@ -162,6 +162,14 @@ const PALETTE = [
 ];
 const DEFS_KEY = "pl-draw-defaults";
 const FAV_KEY = "pl-fav-tools";
+const FAVBAR_KEY = "pl-fav-bar";
+/** Where the floating favourites bar sits (share of the chart's width and height), and whether it shows. */
+type FavBar = { fx?: number; fy?: number; hidden?: boolean; vert?: boolean };
+const cleanFavBar = (v: unknown): FavBar => {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const frac = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : undefined);
+  return { fx: frac(o.fx), fy: frac(o.fy), hidden: o.hidden === true || undefined, vert: o.vert === true || undefined };
+};
 const TF_GROUP_LABEL: Record<TfGroup, string> = { m: "Minutes (1m–30m)", h: "Hours (1h–12h)", d: "Days", w: "Weeks and months" };
 type EditPop = "line" | "fill" | "text" | "width" | "dash" | "more";
 type DrawTab = "style" | "text" | "coords" | "vis";
@@ -353,6 +361,18 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const clean = cleanToolDefaults(next);
     try { localStorage.setItem(DEFS_KEY, JSON.stringify(clean)); } catch {}
     return clean;
+  });
+  const [favBar, setFavBarState] = useState<FavBar>({});
+  useEffect(() => {
+    let v: FavBar = {};
+    try { v = cleanFavBar(JSON.parse(localStorage.getItem(FAVBAR_KEY) ?? "{}")); } catch {}
+    const id = setTimeout(() => setFavBarState(v), 0);
+    return () => clearTimeout(id);
+  }, []);
+  const setFavBar = (patch: FavBar) => setFavBarState((b) => {
+    const next = cleanFavBar({ ...b, ...patch });
+    try { localStorage.setItem(FAVBAR_KEY, JSON.stringify(next)); } catch {}
+    return next;
   });
   const toggleFav = (t: Tool) => setFavToolsState((f) => {
     const next = f.includes(t) ? f.filter((x) => x !== t) : [...f, t];
@@ -2209,6 +2229,38 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   };
+  // Keep the favourites bar inside the chart when it turns into a column, gets more tools or the chart shrinks.
+  const favRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = favRef.current;
+    const box = el?.parentElement;
+    if (!el || !box || favBar.fx == null || favBar.fy == null) return;
+    const pw = box.clientWidth, ph = box.clientHeight;
+    if (pw <= 0 || ph <= 0) return;
+    const maxX = Math.max(0, pw - el.offsetWidth) / pw, maxY = Math.max(0, ph - el.offsetHeight) / ph;
+    if (favBar.fx > maxX + 0.002 || favBar.fy > maxY + 0.002) {
+      const id = setTimeout(() => setFavBar({ fx: Math.min(favBar.fx!, maxX), fy: Math.min(favBar.fy!, maxY) }), 0);
+      return () => clearTimeout(id);
+    }
+  });
+  // The favourites bar's grip: drag it anywhere over the chart; it remembers the spot (as a share of the chart).
+  const startFavDrag = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const bar = e.currentTarget.closest(".pl-tvc-favbar") as HTMLElement | null;
+    const box = bar?.parentElement?.getBoundingClientRect();
+    const r = bar?.getBoundingClientRect();
+    if (!bar || !box || !r || box.width <= 0 || box.height <= 0) return;
+    e.preventDefault();
+    const ox = e.clientX - r.left;
+    const oy = e.clientY - r.top;
+    const move = (ev: PointerEvent) => {
+      const nx = Math.max(0, Math.min(box.width - r.width, ev.clientX - box.left - ox));
+      const ny = Math.max(0, Math.min(box.height - r.height, ev.clientY - box.top - oy));
+      setFavBar({ fx: nx / box.width, fy: ny / box.height });
+    };
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
   const colorGrid = (value: string | undefined, pick: (c: string) => void, label: string) => (
     <div className="pl-tvc-palette" role="group" aria-label={tr(label)}>
       {PALETTE.map((c) => (
@@ -2468,16 +2520,14 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             </Portal>
           );
         })()}
-        {favTools.length > 0 && <span className="pl-rc-sep" />}
-        {favTools.length > 0 && favTools.slice(0, 6).map((t) => {
-          const g = GROUPS.find((x) => x.tools.includes(t));
-          return (
-            <button key={`fav-${t}`} type="button" className={`pl-tvc-favtool ${tool === t ? "is-on" : ""}`} aria-pressed={tool === t} title={`★ ${tr(TOOL_LABEL[t])}`} aria-label={`★ ${tr(TOOL_LABEL[t])}`}
-              onClick={() => { setTool(t); if (g) setGroupTool((m) => ({ ...m, [g.id]: t })); setDraft(null); setSelected(null); setFlyout(null); }}>
-              {TV_ICONS[t]}
-            </button>
-          );
-        })}
+        {favTools.length > 0 && <>
+          <span className="pl-rc-sep" />
+          <button type="button" className={`pl-tvc-favtoggle ${!favBar.hidden ? "is-toggle" : ""}`} aria-pressed={!favBar.hidden}
+            title={tr(favBar.hidden ? "Show favourites bar" : "Hide favourites bar")} aria-label={tr(favBar.hidden ? "Show favourites bar" : "Hide favourites bar")}
+            onClick={() => setFavBar({ hidden: !favBar.hidden || undefined })}>
+            <svg viewBox="0 0 28 28" width="24" height="24" aria-hidden fill={favBar.hidden ? "none" : "currentColor"} stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d="M14 4.5l2.9 6 6.6.8-4.9 4.5 1.3 6.5L14 19l-5.9 3.3 1.3-6.5-4.9-4.5 6.6-.8z" /></svg>
+          </button>
+        </>}
         <span className="pl-rc-sep" />
         <button type="button" className={magnet ? "is-toggle" : ""} aria-pressed={magnet} title={tr("Magnet: snap to open, high, low, close")} aria-label={tr("Magnet: snap to open, high, low, close")} onClick={() => setMagnet((v) => !v)}>{TV_ICONS.magnet}</button>
         <button type="button" className={stay ? "is-toggle" : ""} aria-pressed={stay} title={tr("Stay in drawing mode")} aria-label={tr("Stay in drawing mode")} onClick={() => setStay((v) => !v)}>{TV_ICONS.stay}</button>
@@ -2675,6 +2725,30 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             </div>
           );
         })()}
+        {favTools.length > 0 && !favBar.hidden && (
+          <div ref={favRef} className={`pl-tvc-favbar ${favBar.vert ? "is-vert" : ""} ${favBar.fx != null ? "is-moved" : ""}`} role="toolbar" aria-label={tr("Favourite tools")}
+            style={favBar.fx != null && favBar.fy != null ? { left: `${favBar.fx * 100}%`, top: `${favBar.fy * 100}%` } : undefined}>
+            <button type="button" className="pl-tvc-grip" title={tr("Drag to move")} aria-label={tr("Drag to move")} onPointerDown={startFavDrag} onDoubleClick={() => setFavBar({ fx: undefined, fy: undefined })}>
+              <svg viewBox="0 0 10 18" width="8" height="16" aria-hidden fill="currentColor"><circle cx="3" cy="4" r="1.3" /><circle cx="7" cy="4" r="1.3" /><circle cx="3" cy="9" r="1.3" /><circle cx="7" cy="9" r="1.3" /><circle cx="3" cy="14" r="1.3" /><circle cx="7" cy="14" r="1.3" /></svg>
+            </button>
+            {favTools.map((t) => {
+              const g = GROUPS.find((x) => x.tools.includes(t));
+              return (
+                <button key={`fb-${t}`} type="button" className={tool === t ? "is-on" : ""} aria-pressed={tool === t} title={tr(TOOL_LABEL[t])} aria-label={tr(TOOL_LABEL[t])}
+                  onClick={() => { if (tool === t) { setTool("cursor"); setDraft(null); return; } setTool(t); if (g) setGroupTool((m) => ({ ...m, [g.id]: t })); setDraft(null); setSelected(null); setFlyout(null); }}>
+                  {TV_ICONS[t]}
+                </button>
+              );
+            })}
+            <i className="pl-tvc-favsep" />
+            <button type="button" className="is-small" title={tr(favBar.vert ? "Lay out in a row" : "Lay out in a column")} aria-label={tr(favBar.vert ? "Lay out in a row" : "Lay out in a column")} onClick={() => setFavBar({ vert: !favBar.vert || undefined })}>
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">{favBar.vert ? <path d="M3 10h14M13 6l4 4-4 4" /> : <path d="M10 3v14M6 13l4 4 4-4" />}</svg>
+            </button>
+            <button type="button" className="is-small" title={tr("Hide favourites bar")} aria-label={tr("Hide favourites bar")} onClick={() => setFavBar({ hidden: true })}>
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M5 5l10 10M15 5L5 15" /></svg>
+            </button>
+          </div>
+        )}
         {editBar}
         {shotMsg && <div className="pl-tvc-toast" role="status">{shotMsg}</div>}
         {countdown && look.lastLabel && main && w > 0 && (() => {

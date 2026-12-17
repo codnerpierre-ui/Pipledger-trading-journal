@@ -2471,5 +2471,10 @@
  "distance": "distance",
  "Add price alert": "Ajouter une alerte de prix",
  "Alert set at": "Alerte placée à",
- "The alert could not be saved.": "L'alerte n'a pas pu être enregistrée."
+ "The alert could not be saved.": "L'alerte n'a pas pu être enregistrée.",
+ "Show favourites bar": "Afficher la barre des favoris",
+ "Hide favourites bar": "Masquer la barre des favoris",
+ "Favourite tools": "Outils favoris",
+ "Lay out in a row": "Disposer en ligne",
+ "Lay out in a column": "Disposer en colonne"
 }
