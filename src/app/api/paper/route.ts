@@ -24,7 +24,7 @@ async function state(userId: string, accountId: string | null) {
   const prices: Record<string, number> = {};
   const rates: Record<string, number> = {};
   await Promise.all(symbols.map(async (sym) => {
-    const [p, r] = await Promise.all([lastPrice(sym), rateFor(sym)]);
+    const [p, r] = await Promise.all([lastPrice(sym, userId), rateFor(sym)]);
     if (p) prices[sym] = p.price;
     if (r) rates[sym] = r;
   }));
@@ -81,7 +81,7 @@ export async function POST(req: Request) {
       const tp = num(b.tp);
       const open = await db.paperPosition.count({ where: { accountId: acc.id, status: { in: ["pending", "open"] } } });
       if (open >= MAX_OPEN) return fail(400, "Too many open orders in this account.");
-      const now = await lastPrice(inst.id);
+      const now = await lastPrice(inst.id, user.id);
       if (!now) return fail(502, "Prices are unavailable right now. Try again in a minute.");
       if (Date.now() / 1000 - now.t > 30 * 60 && type === "market") return fail(400, "The market is closed. Place a limit or stop order instead.");
       let at = now.price;
@@ -114,7 +114,7 @@ export async function POST(req: Request) {
       const pct = num(b.pct);
       if (pct != null && pct > 100) return fail(400, "Pick how much of the position to close.");
       if ((await syncRows([r])) === 0) {
-        const now = await lastPrice(r.symbol);
+        const now = await lastPrice(r.symbol, user.id);
         if (!now) return fail(502, "Prices are unavailable right now. Try again in a minute.");
         if (pct != null && pct < 100) {
           if (!(await closePart(r, now.price, pct))) return fail(409, "The position changed. Try again.");
@@ -132,7 +132,7 @@ export async function POST(req: Request) {
       if (open.length && (await syncRows(open)) > 0) open = await db.paperPosition.findMany({ where: { id: { in: open.map((r) => r.id) }, status: "open" } });
       const prices = new Map<string, number>();
       for (const sym of new Set(open.map((r) => r.symbol))) {
-        const p = await lastPrice(sym);
+        const p = await lastPrice(sym, user.id);
         if (!p) return fail(502, "Prices are unavailable right now. Try again in a minute.");
         prices.set(sym, p.price);
       }
@@ -150,7 +150,7 @@ export async function POST(req: Request) {
       if (!r || (r.status !== "open" && r.status !== "pending")) return fail(404, "Position not found.");
       const sl = b.sl === null ? null : num(b.sl) ?? r.sl;
       const tp = b.tp === null ? null : num(b.tp) ?? r.tp;
-      const now = r.status === "open" ? await lastPrice(r.symbol) : null;
+      const now = r.status === "open" ? await lastPrice(r.symbol, user.id) : null;
       const bad = levelsOk(r.side as PaperSide, r.status === "open" ? now?.price ?? r.entry! : r.price!, sl, tp);
       if (bad) return fail(400, bad);
       const inst = chartInstrument(r.symbol)!;

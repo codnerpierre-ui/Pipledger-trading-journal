@@ -1,10 +1,12 @@
 // Server side of paper trading: accounts and positions in the database, prices from the same
-// feed as the live chart. Orders fill and stops trigger against 1-minute candles, both when the
+// feed as the trader's live chart (their broker's when the chart uses it, otherwise Yahoo's —
+// whose gold, oil and index prices are futures, some way off the spot prices brokers quote). Orders fill and stops trigger against 1-minute candles, both when the
 // trader looks (the API) and in the background job (the cron), so nothing is missed.
 import { db } from "./db";
 import { parseYahooOhlc, type Candle } from "./backtest";
 import { chartInstrument } from "./live-chart";
 import { yahooChart } from "./yahoo";
+import { brokerCandles } from "./broker-run";
 import { advance, pnlUsd, quoteNeedingRate, DEFAULT_BALANCE, type PaperPos, type PaperSide, type PaperStatus, type PaperType } from "./paper";
 
 type Row = Awaited<ReturnType<typeof db.paperPosition.findMany>>[number];
@@ -18,18 +20,26 @@ export function toPos(r: Row): PaperPos {
   };
 }
 
-/** 1-minute candles of a market since `since` (at most 6 days back). */
-async function minuteCandles(symbol: string, since: number, nowSec: number): Promise<Candle[]> {
+/** 1-minute candles of a market since `since` (at most 6 days back), as the trader's chart shows them. */
+async function minuteCandles(symbol: string, since: number, nowSec: number, userId?: string | null): Promise<Candle[]> {
   const inst = chartInstrument(symbol);
   if (!inst) return [];
+  if (userId) {
+    try {
+      const b = await brokerCandles(userId, inst.id, "M1", Math.max(since - 120, nowSec - 6 * 86400), nowSec + 60);
+      if (b?.candles.length) return b.candles;
+    } catch (e) {
+      console.error("paper broker prices", inst.id, e);
+    }
+  }
   return parseYahooOhlc(await yahooChart(inst.yahoo, "1m", Math.max(since - 120, nowSec - 6 * 86400), nowSec + 60), 60);
 }
 
 /** Latest price of a market, or null. */
-export async function lastPrice(symbol: string): Promise<{ price: number; t: number } | null> {
+export async function lastPrice(symbol: string, userId?: string | null): Promise<{ price: number; t: number } | null> {
   const nowSec = Math.floor(Date.now() / 1000);
   try {
-    const c = await minuteCandles(symbol, nowSec - 3 * 3600, nowSec);
+    const c = await minuteCandles(symbol, nowSec - 3 * 3600, nowSec, userId);
     const k = c[c.length - 1];
     if (k) return { price: k.c, t: k.t };
     // Weekend: the last close of the week.
@@ -70,14 +80,18 @@ export async function rateFor(symbol: string): Promise<number | null> {
 export async function syncRows(rows: Row[], minGapSec = 0): Promise<number> {
   const nowSec = Math.floor(Date.now() / 1000);
   const due = rows.filter((r) => (r.status === "pending" || r.status === "open") && (s(r.checkedAt) ?? 0) <= nowSec - minGapSec);
-  const bySymbol = new Map<string, Row[]>();
-  for (const r of due) bySymbol.set(r.symbol, [...(bySymbol.get(r.symbol) ?? []), r]);
+  // Each trader's positions are checked against the prices their chart shows.
+  const owners = due.length ? await db.paperAccount.findMany({ where: { id: { in: [...new Set(due.map((r) => r.accountId))] } }, select: { id: true, userId: true } }) : [];
+  const ownerOf = new Map(owners.map((a) => [a.id, a.userId]));
+  const groups = new Map<string, Row[]>();
+  for (const r of due) { const k = `${ownerOf.get(r.accountId) ?? ""}|${r.symbol}`; groups.set(k, [...(groups.get(k) ?? []), r]); }
   let changed = 0;
-  await Promise.all([...bySymbol.entries()].map(async ([symbol, list]) => {
+  await Promise.all([...groups.entries()].map(async ([key, list]) => {
+    const [userId, symbol] = key.split("|");
     const since = Math.min(...list.map((r) => s(r.checkedAt) ?? s(r.createdAt)!));
     let candles: Candle[];
     try {
-      candles = await minuteCandles(symbol, since, nowSec);
+      candles = await minuteCandles(symbol, since, nowSec, userId || null);
     } catch (e) {
       console.error("paper prices", symbol, e);
       return;
