@@ -14,9 +14,12 @@ import { ChartBoundary } from "./chart-boundary";
 import { BrokerDialog, useBroker, useBrokerState } from "./broker-connect";
 import type { Drawing } from "@/lib/drawings";
 import { WatchPanel, savedWatchTab, saveWatchTab, type WatchTab } from "./watch-panel";
+import type { CalEvent } from "@/lib/econ-calendar";
+import { eventCurrencies, type ChartEvent } from "@/lib/pair-macro";
 
 // The replay's side panel: tools that don't look at today's markets.
-const BT_TABS: WatchTab[] = ["tree", "data"];
+const BT_TABS: WatchTab[] = ["tree", "data", "calendar"];
+const BT_CAL_KEY = "pl-bt-cal-chart";
 const BT_TAB_KEY = "pl-bt-panel";
 import "./dashboard/dashboard.css";
 
@@ -337,6 +340,35 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   const bar = ci >= 0 ? candles[ci] : undefined;
   // Only the bars the replay has reached, for the data window.
   const pastCandles = useMemo(() => candles.slice(0, Math.max(0, ci + 1)), [candles, ci]);
+
+  // The calendar of the replayed dates: three weeks around the replay's time, loaded again when it moves on.
+  // Figures after the replay's time stay hidden.
+  const calCcys = useMemo(() => eventCurrencies(inst.id), [inst.id]);
+  const [calOnChart, setCalOnChartState] = useState(true);
+  useEffect(() => { const id = setTimeout(() => { try { setCalOnChartState(localStorage.getItem(BT_CAL_KEY) !== "0"); } catch { /* private mode */ } }, 0); return () => clearTimeout(id); }, []);
+  const setCalOnChart = (v: boolean) => { setCalOnChartState(v); try { localStorage.setItem(BT_CAL_KEY, v ? "1" : "0"); } catch { /* private mode */ } };
+  const [cal, setCal] = useState<{ from: number; to: number; events: CalEvent[] | null; error: string | null } | null>(null);
+  const calWanted = !!bar && calCcys.length > 0 && (calOnChart || panel === "calendar");
+  const barT = bar?.t ?? 0;
+  useEffect(() => {
+    if (!calWanted) return;
+    if (cal && barT >= cal.from + DAY && barT <= cal.to - 3 * DAY) return;
+    const day0 = Math.floor(barT / DAY) * DAY;
+    const from = day0 - 7 * DAY, to = day0 + 14 * DAY;
+    let off = false;
+    const id = setTimeout(async () => {
+      setCal({ from, to, events: cal?.events ?? null, error: null });
+      try {
+        const r = await fetch(`/api/calendar/history?from=${from}&to=${to}&ccy=${calCcys.join(",")}`);
+        const j = await r.json();
+        if (off) return;
+        setCal({ from, to, events: r.ok ? (j.events as CalEvent[]) : [], error: r.ok ? null : j.error ?? "The historical calendar is unavailable right now." });
+      } catch { if (!off) setCal({ from, to, events: [], error: "The historical calendar is unavailable right now." }); }
+    }, 0);
+    return () => { off = true; clearTimeout(id); };
+  }, [calWanted, barT, calCcys]); // eslint-disable-line react-hooks/exhaustive-deps
+  const calEvents = useMemo(() => (cal?.events ?? null) && cal!.events!.map((e) => (Date.parse(e.time) > barT * 1000 ? { ...e, actual: null } : e)), [cal, barT]);
+  const chartEvents: ChartEvent[] | undefined = useMemo(() => (calOnChart && calEvents ? calEvents.filter((e) => e.impact !== "holiday").map((e) => ({ id: e.id, t: Math.floor(Date.parse(e.time) / 1000), currency: e.currency, title: e.title, impact: e.impact, actual: e.actual, forecast: e.forecast, previous: e.previous })) : undefined), [calOnChart, calEvents]);
 
   // First load: some history before the start for context, and a stretch after it
   // (once we know whether the trader has linked a broker, so the replay uses its prices).
@@ -735,12 +767,13 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                   <ReplayChartTV candles={candles} ci={ci} trades={trades} inst={inst} tf={tf} startT={startT} drawings={drawings} setDrawings={setDrawings} onLevel={moveLevel}
                     onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} riskAmount={riskAmount} accountSize={stats.balance}
                     overlay={floatCtl ? (ctlHidden ? showCtl : controls) : undefined}
-                    onHover={panel === "data" ? setHoverBar : undefined}
+                    onHover={panel === "data" ? setHoverBar : undefined} events={chartEvents}
                     tradeActions={tradeActions} pickBar={{ active: picking, onPick: (t) => { if (rewindTo(t)) setPicking(false); } }} quickTrade={{ buy: () => place("buy"), sell: () => place("sell"), disabled: !bar || (!(slPips > 0) && !drawnPosition("buy") && !drawnPosition("sell")), note: `${riskPct}% · SL ${slPips}${useTp && tpPips > 0 ? ` · TP ${tpPips}` : ""}` }} />
                 </ChartBoundary>
                 </div>
                 <WatchPanel tabs={BT_TABS} tab={panel} onTab={setPanel} current={inst.id} livePrice={null} extras={[]} onPick={() => {}}
-                  drawings={drawings} setDrawings={setDrawings} candles={pastCandles} dataIndex={Math.min(hoverBar ?? ci, ci)} inst={inst} tf={tf} timeZone="UTC" currencies={[]} />
+                  drawings={drawings} setDrawings={setDrawings} candles={pastCandles} dataIndex={Math.min(hoverBar ?? ci, ci)} inst={inst} tf={tf} timeZone="UTC" currencies={calCcys}
+                  replayCalendar={{ events: calEvents, at: barT, error: cal?.error ?? null, onChart: calOnChart, setOnChart: setCalOnChart }} />
                 </div>
               </div>
             )}

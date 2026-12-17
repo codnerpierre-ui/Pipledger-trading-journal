@@ -8,7 +8,7 @@ import { WatchlistTab } from "./watchlist-tab";
 import { MarketIcon } from "./chart-pickers";
 import type { AlertRow } from "./watchlist-view";
 import { T, useT } from "./prefs";
-import { CalendarTab, DataWindowTab, ObjectTreeTab, OptionsTab, ScreenerTab } from "./side-panel-tabs";
+import { CalendarTab, DataWindowTab, ObjectTreeTab, OptionsTab, ScreenerTab, type ReplayCalendar } from "./side-panel-tabs";
 import type { Dispatch, SetStateAction } from "react";
 import type { BtInstrument, BtTimeframe, Candle } from "@/lib/backtest";
 import type { Drawing } from "@/lib/drawings";
@@ -38,7 +38,8 @@ const ICON = {
  * the data window, the economic calendar, a screener and an options screener, each a tap
  * away on the rail.
  */
-export function WatchPanel({ initial, current, livePrice, extras, onPick, tab, onTab, drawings, setDrawings, candles, dataIndex, inst, tf, timeZone, currencies, tabs = TABS }: {
+export function WatchPanel({ initial, current, livePrice, extras, onPick, tab, onTab, drawings, setDrawings, candles, dataIndex, inst, tf, timeZone, currencies, tabs = TABS, replayCalendar }: {
+  replayCalendar?: ReplayCalendar; // the backtest's calendar of the replayed dates
   tabs?: WatchTab[]; // the backtest only offers what fits a replay (no live markets)
   drawings: Drawing[];
   setDrawings: Dispatch<SetStateAction<Drawing[]>>;
@@ -79,7 +80,7 @@ export function WatchPanel({ initial, current, livePrice, extras, onPick, tab, o
               </div>
               {tab === "tree" && <ObjectTreeTab drawings={drawings} setDrawings={setDrawings} />}
               {tab === "data" && <DataWindowTab candles={candles} index={dataIndex} inst={inst} tf={tf} timeZone={timeZone} />}
-              {tab === "calendar" && <CalendarTab currencies={currencies} timeZone={timeZone} />}
+              {tab === "calendar" && <CalendarTab currencies={currencies} timeZone={timeZone} replay={replayCalendar} />}
               {tab === "screener" && <ScreenerTab current={current} onPick={onPick} />}
               {tab === "options" && <OptionsTab current={current} />}
             </>

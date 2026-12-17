@@ -112,7 +112,10 @@ export function DataWindowTab({ candles, index, inst, tf, timeZone }: { candles:
 const IMPACT_RANK: Record<string, number> = { high: 3, medium: 2, low: 1, holiday: 0 };
 
 /** This week's and next week's events: this pair's currencies or all, high impact only or all. */
-export function CalendarTab({ currencies, timeZone }: { currencies: string[]; timeZone: string }) {
+/** The backtest's calendar: events of the replayed dates, loaded by the replay (figures only up to its time). */
+export interface ReplayCalendar { events: CalEvent[] | null; at: number; error: string | null; onChart: boolean; setOnChart: (v: boolean) => void }
+
+export function CalendarTab({ currencies, timeZone, replay }: { currencies: string[]; timeZone: string; replay?: ReplayCalendar }) {
   const tr = useT();
   const [events, setEvents] = useState<CalEvent[] | null>(null);
   const [err, setErr] = useState(false);
@@ -128,13 +131,16 @@ export function CalendarTab({ currencies, timeZone }: { currencies: string[]; ti
     } catch { setErr(true); setEvents((e) => e ?? []); }
   }, []);
   useEffect(() => {
+    if (replay) return;
     const first = setTimeout(() => void load(), 0);
     const id = setInterval(() => void load(), 60_000);
     return () => { clearTimeout(first); clearInterval(id); };
-  }, [load]);
-  const now = Date.now();
-  const shown = (events ?? [])
-    .filter((e) => (scope === "all" || currencies.includes(e.currency)) && (IMPACT_RANK[e.impact] ?? 0) >= minImpact && Date.parse(e.time) >= now - 36 * 3600_000)
+  }, [load, replay]);
+  const list = replay ? replay.events : events;
+  const failed = replay ? !!replay.error : err;
+  const now = replay ? replay.at * 1000 : Date.now();
+  const shown = (list ?? [])
+    .filter((e) => (scope === "all" || currencies.includes(e.currency)) && (IMPACT_RANK[e.impact] ?? 0) >= minImpact && Date.parse(e.time) >= now - (replay ? 4 * 86_400_000 : 36 * 3600_000))
     .sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
   const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short" });
   let lastDay = "";
@@ -155,9 +161,9 @@ export function CalendarTab({ currencies, timeZone }: { currencies: string[]; ti
         </div>
       </div>
       <div className="pl-wp-list">
-        {events === null ? <p className="pl-wp-empty"><T>{"Loading…"}</T></p>
-          : err && !events.length ? <p className="pl-wp-empty"><T>{"The economic calendar is unavailable right now."}</T></p>
-          : shown.length === 0 ? <p className="pl-wp-empty"><T>{"No events for these filters this week."}</T></p>
+        {list === null ? <p className="pl-wp-empty"><T>{"Loading…"}</T></p>
+          : failed && !list.length ? <p className="pl-wp-empty"><T>{replay?.error ?? "The economic calendar is unavailable right now."}</T></p>
+          : shown.length === 0 ? <p className="pl-wp-empty"><T>{replay ? "No events found around this date for these filters." : "No events for these filters this week."}</T></p>
           : shown.map((e, i) => {
             const d = day(e.time);
             const head = d !== lastDay ? <div className="pl-wp-gh is-static" key={`d${d}`}>{d}</div> : null;
@@ -180,7 +186,14 @@ export function CalendarTab({ currencies, timeZone }: { currencies: string[]; ti
             )];
           })}
       </div>
-      <div className="pl-wp-foot"><Link href="/calendar"><T>{"Open the full calendar →"}</T></Link></div>
+      {replay ? (
+        <div className="pl-wp-foot pl-wp-rfoot">
+          <label className="pl-rc-study"><input type="checkbox" checked={replay.onChart} onChange={(e) => replay.setOnChart(e.target.checked)} /><span><T>{"Show events on the chart"}</T></span></label>
+          <small><T>{"Figures show once the replay reaches them. Rate changes are dated the day they took effect."}</T></small>
+        </div>
+      ) : (
+        <div className="pl-wp-foot"><Link href="/calendar"><T>{"Open the full calendar →"}</T></Link></div>
+      )}
     </>
   );
 }

@@ -128,13 +128,31 @@ let lastCapture = 0;
  * runs on a schedule (/api/cron); otherwise a figure released overnight is gone by the
  * time someone looks. Does nothing if it ran in the last 30 seconds.
  */
-export async function captureActuals(): Promise<{ ran: boolean; found: number; filled: number }> {
+export async function captureActuals(): Promise<{ ran: boolean; found: number; filled: number; archived?: number }> {
   if (Date.now() - lastCapture < 30_000) return { ran: false, found: 0, filled: 0 };
   lastCapture = Date.now();
   const events = await forexFactoryEvents();
   const found = await captureInto(events);
   if (found === null) throw new Error("capture failed");
-  return { ran: true, found, filled: events.filter((e) => e.actual).length };
+  const archived = await archiveEvents(events);
+  return { ran: true, found, filled: events.filter((e) => e.actual).length, archived };
+}
+
+let lastArchive = 0;
+/** Keep this week's and next week's schedule (every 30 minutes), so backtests can show past calendars. */
+async function archiveEvents(events: CalEvent[]): Promise<number> {
+  if (Date.now() - lastArchive < 30 * 60_000 || !events.length) return 0;
+  lastArchive = Date.now();
+  try {
+    const r = await db.calendarEvent.createMany({
+      data: events.map((e) => ({ id: e.id, title: e.title, currency: e.currency, time: new Date(e.time), allDay: e.allDay, impact: e.impact, forecast: e.forecast, previous: e.previous })),
+      skipDuplicates: true,
+    });
+    return r.count;
+  } catch (e) {
+    console.error("calendar archive failed", e);
+    return 0;
+  }
 }
 
 /**

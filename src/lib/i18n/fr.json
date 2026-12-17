@@ -2404,5 +2404,10 @@
  "Rename section": "Renommer la section",
  "Section": "Section",
  "This list is empty. Tap + to add markets.": "Cette liste est vide. Touchez + pour ajouter des marchés.",
- "You can keep up to 12 watchlists.": "Vous pouvez garder jusqu'à 12 watchlists."
+ "You can keep up to 12 watchlists.": "Vous pouvez garder jusqu'à 12 watchlists.",
+ "Show events on the chart": "Afficher les événements sur le graphique",
+ "Figures show once the replay reaches them. Rate changes are dated the day they took effect.": "Les chiffres s'affichent quand le replay les atteint. Les changements de taux sont datés du jour de leur entrée en vigueur.",
+ "No events found around this date for these filters.": "Aucun événement autour de cette date pour ces filtres.",
+ "The historical calendar is unavailable right now.": "Le calendrier historique est indisponible pour le moment.",
+ "Pick a window of up to 31 days.": "Choisissez une période de 31 jours maximum."
 }
