@@ -13,7 +13,7 @@ import {
 } from "lightweight-charts";
 import { BT_TIMEFRAMES, TF_LABEL, isDayTf, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
 import { anchoredVwap, forecastOutcome, ghostCandles, volumeProfile } from "@/lib/forecast-tools";
-import { DRAW_COLORS, EXTENDABLE, FILLABLE, HAS_LEVELS, LINE_DASHES, LINE_WIDTHS, MAX_BRUSH_POINTS, TEXTY, barPos, barTime, cleanPosStyle, dashArray, defaultLevels, fibExtPrice, fibLabel, regression, FIB_TIME_SEQ, GANN_FAN, fibPrice, hexA, isPosition, isStroke, levelsOf, posStyle, shownOn, styleOf, threePoint, twoPoint, cleanToolDefaults, withToolDefault, zonedInput, fromZonedInput, TF_GROUPS, type DrawStyle, type Drawing, type PosStyle, type Pt, type TfGroup, type ToolDefaults } from "@/lib/drawings";
+import { DRAW_COLORS, EXTENDABLE, FILLABLE, HAS_LEVELS, LINE_DASHES, LINE_WIDTHS, MAX_BRUSH_POINTS, TEXTY, barPos, barTime, BOX_TOOLS, LINE_TOOLS, LINE_CAPS, STATS_TOOLS, STAT_KEYS, STAT_LABEL, boxTextAt, canHaveText, resizeBox, statsOf, type StatKey, type LineCap, cleanPosStyle, dashArray, defaultLevels, fibExtPrice, fibLabel, regression, FIB_TIME_SEQ, GANN_FAN, fibPrice, hexA, isPosition, isStroke, levelsOf, posStyle, shownOn, styleOf, threePoint, twoPoint, cleanToolDefaults, withToolDefault, zonedInput, fromZonedInput, TF_GROUPS, type DrawStyle, type Drawing, type PosStyle, type Pt, type TfGroup, type ToolDefaults } from "@/lib/drawings";
 import { pipValueUsd } from "@/lib/pips";
 import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, rsi, sma, stochastic, type ChartStyle, type Series, type Studies } from "@/lib/indicators";
 import { useSize } from "./dashboard/ui";
@@ -978,6 +978,11 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     if (!d.b) return [["a", xa, ya]];
     const xb = xOf(d.b!);
     if (d.c) return [["a", xa, ya], ["b", xb, y(d.b.p)], ["c", xOf(d.c), y(d.c.p)]];
+    if (BOX_TOOLS.has(d.type)) {
+      // Eight handles: corners, and the middle of each side.
+      const yb = y(d.b.p);
+      return [["a", xa, ya], ["b", xb, yb], ["c1", xa, yb], ["c2", xb, ya], ["ea", xa, (ya + yb) / 2], ["eb", xb, (ya + yb) / 2], ["pa", (xa + xb) / 2, ya], ["pb", (xa + xb) / 2, yb]];
+    }
     if (isPosition(d.type)) {
       const l = Math.min(xa, xb);
       return [["a", l, ya], ["b", Math.max(xb, xa, l + 24), ya], ["sl", l, y(d.sl!)], ["tp", l, y(d.tp!)]];
@@ -1005,7 +1010,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     return text.trim().slice(0, 120);
   };
   const dragHandle = (xd: Drawing, which: HandleId, pt: Pt): Drawing => {
-    if (!isPosition(xd.type)) return which === "a" || which === "b" || which === "c" ? { ...xd, [which]: pt } : xd;
+    if (!isPosition(xd.type)) return which === "a" || which === "b" || which === "c" ? { ...xd, [which]: pt } : BOX_TOOLS.has(xd.type) ? resizeBox(xd, which, pt) : xd;
     const long = xd.type === "long";
     const gap = inst.pip / 10;
     if (which === "b") return { ...xd, b: { t: pt.t, p: xd.a.p } };
@@ -1261,13 +1266,9 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     else if (d.type === "cross") body = <>{hitLine(0, ya, w, ya)}{hitLine(xa, 0, xa, h)}<line x1={0} x2={w} y1={ya} y2={ya} {...common} /><line x1={xa} x2={xa} y1={0} y2={h} {...common} /></>;
     else if (d.type === "arrow" && d.b) body = <>{hitLine(xa, ya, xb, yb)}<line x1={xa} y1={ya} x2={xb} y2={yb} {...common} markerEnd="url(#pl-tvc-arrowhead)" style={{ color: d.color }} /></>;
     else if (d.type === "info" && d.b) {
-      const dp = d.b.p - d.a.p;
-      const n = barsBetween(d.a, d.b);
-      const angle = Math.round((Math.atan2(ya - yb, xb - xa) * 180) / Math.PI);
       body = (
         <>
           {(() => { const [p1, q1, p2, q2] = ext(xa, ya, xb, yb); return <>{hitLine(p1, q1, p2, q2)}<line x1={p1} y1={q1} x2={p2} y2={q2} {...common} /></>; })()}
-          {tag(xb, yb + (yb > ya ? 30 : -30), [`${dp >= 0 ? "+" : "−"}${fmt(Math.abs(dp))} (${pips(dp)} pips, ${((dp / d.a.p) * 100).toFixed(2)}%)`, `${Math.abs(n)} bars, ${spanText(n)} · ${angle}°`], "rgba(30,34,45,0.92)")}
         </>
       );
     }
@@ -1873,11 +1874,63 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     else if (d.type === "magnifier" && d.b) body = <rect x={Math.min(xa, xb)} y={0} width={Math.abs(xb - xa)} height={h} fill="#38bdf8" fillOpacity={0.08} stroke="#38bdf8" strokeDasharray="4 3" />;
     // A three-point tool waiting for its third point: show the first leg.
     if (body == null && d.b && threePoint(d.type)) body = <>{hitLine(xa, ya, xb, yb)}<line x1={xa} y1={ya} x2={xb} y2={yb} {...common} strokeDasharray="3 4" /></>;
+    // Line ends, middle point, price labels, stats and the drawing's own text (advanced-chart settings).
+    const extra: ReactNode[] = [];
+    if (d.b && LINE_TOOLS.has(d.type)) {
+      const cap = (c: LineCap | undefined, x0: number, y0: number, x1: number, y1: number, key: string) => {
+        if (!c || c === "none") return null;
+        if (c === "circle") return <circle key={key} cx={x0} cy={y0} r={4} fill="none" stroke={d.color} strokeWidth={lw} />;
+        const an = Math.atan2(y0 - y1, x0 - x1);
+        const L = 10;
+        return <path key={key} d={`M${x0 - L * Math.cos(an - 0.45)},${y0 - L * Math.sin(an - 0.45)} L${x0},${y0} L${x0 - L * Math.cos(an + 0.45)},${y0 - L * Math.sin(an + 0.45)}`} fill="none" stroke={d.color} strokeWidth={lw} strokeLinecap="round" strokeLinejoin="round" />;
+      };
+      extra.push(cap(st.capL, xa, ya, xb, yb, "capL"), cap(st.capR, xb, yb, xa, ya, "capR"));
+      if (st.mid) extra.push(<circle key="mid" cx={(xa + xb) / 2} cy={(ya + yb) / 2} r={3.5} fill={d.color} />);
+      if (st.plabels) extra.push(tag(xa, ya + (ya <= yb ? -14 : 14), [fmt(d.a.p)], d.color, "#fff", "pla", 10), tag(xb, yb + (yb < ya ? -14 : 14), [fmt(d.b.p)], d.color, "#fff", "plb", 10));
+    }
+    if (d.b && STATS_TOOLS.has(d.type)) {
+      const keys = statsOf(d);
+      if (keys.length && (!st.statsHover || isSel)) {
+        const dp = d.b.p - d.a.p;
+        const n = barsBetween(d.a, d.b);
+        const has = (k: StatKey) => keys.includes(k);
+        const price = [has("range") ? `${dp >= 0 ? "+" : "−"}${fmt(Math.abs(dp))}` : "", has("pips") ? `${pips(dp)} pips` : "", has("pct") ? `${((dp / d.a.p) * 100).toFixed(2)}%` : ""].filter(Boolean);
+        const time = [has("bars") ? `${Math.abs(n)} ${tr("bars")}` : "", has("time") ? spanText(n) : "", has("dist") ? `${tr("distance")} ${Math.round(Math.hypot(xb - xa, yb - ya))}px` : ""].filter(Boolean);
+        const angle = has("angle") ? `${Math.round((Math.atan2(ya - yb, xb - xa) * 180) / Math.PI)}°` : "";
+        const lines = [price.join(" · "), [...time, angle].filter(Boolean).join(" · ")].filter(Boolean);
+        const pos = st.statsPos ?? (d.type === "info" ? "right" : "center");
+        const sx = pos === "left" ? xa : pos === "right" ? xb : (xa + xb) / 2;
+        const sy = pos === "left" ? ya : pos === "right" ? yb : (ya + yb) / 2;
+        const down = pos === "left" ? ya > yb : yb > ya;
+        if (lines.length) extra.push(tag(sx, sy + (down ? 1 : -1) * (st.plabels && pos !== "center" ? 50 : 30), lines, "rgba(30,34,45,0.92)", "#fff", "stats"));
+      }
+    }
+    if (d.text && d.type !== "text" && canHaveText(d.type)) {
+      const fsz = st.fs ?? 13;
+      const left = st.txtH === "left", right = st.txtH === "right";
+      let tp: { x: number; y: number; anchor: "start" | "middle" | "end" };
+      if (d.type === "hline" || d.type === "hray" || d.type === "cross" || d.type === "pricelabel") {
+        tp = { x: left ? Math.max(8, d.type === "hray" ? xa + 8 : 8) : right ? w - 80 : w / 2, y: ya + (st.txtV === "below" ? fsz + 6 : -8), anchor: left ? "start" : right ? "end" : "middle" };
+      } else if (d.type === "vline" || !d.b) {
+        tp = { x: xa + 6, y: st.txtV === "below" ? h - 10 : st.txtV === "above" ? 16 : h / 2, anchor: "start" };
+      } else if (LINE_TOOLS.has(d.type)) {
+        const tx = left ? xa : right ? xb : (xa + xb) / 2, ty = left ? ya : right ? yb : (ya + yb) / 2;
+        tp = { x: tx, y: ty + (st.txtV === "below" ? fsz + 6 : -8), anchor: left ? "start" : right ? "end" : "middle" };
+      } else {
+        const xs = [xa, xb, ...(d.c ? [xOf(d.c)] : [])], ys = [ya, yb, ...(d.c ? [y(d.c.p)] : [])];
+        tp = boxTextAt({ l: Math.min(...xs), t: Math.min(...ys), r: Math.max(...xs), b: Math.max(...ys) }, st.txtV, st.txtH, fsz);
+      }
+      extra.push(<text key="txt" x={tp.x} y={tp.y} textAnchor={tp.anchor} fill={txtC} fontSize={fsz} fontWeight={st.bold ? 700 : undefined} fontStyle={st.italic ? "italic" : undefined} className="pl-tvc-dtext">{d.text}</text>);
+    }
     const handles = handlesOf(d);
     return (
       <g key={d.id + (ghost ? "-draft" : "")} className={`pl-rc-drawing ${ghost ? "is-ghost" : ""}`}>
         {body}
+        {extra}
         {(isSel || ghost) && handles.map(([which, hx, hy]) => (
+          which === "ea" || which === "eb" || which === "pa" || which === "pb" ? (
+            <rect key={which} x={hx - (compact ? 6.5 : 5)} y={hy - (compact ? 6.5 : 5)} width={compact ? 13 : 10} height={compact ? 13 : 10} rx={2} className="pl-rc-handle pl-tvc-hitfill" data-hit={ghost ? undefined : "handle"} data-id={d.id} data-which={which} stroke={d.color} />
+          ) :
           <circle key={which} cx={hx} cy={hy} r={compact ? 7 : 5.5} className="pl-rc-handle pl-tvc-hitfill" data-hit={ghost ? undefined : "handle"} data-id={d.id} data-which={which}
             stroke={which === "sl" ? "#ef4444" : which === "tp" ? "#22c55e" : isPosition(d.type) ? "#94a3b8" : d.color} />
         ))}
@@ -2129,7 +2182,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   );
   const caret = <svg viewBox="0 0 10 10" width="8" height="8" aria-hidden><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>;
   const canFill = !!sel && FILLABLE.has(sel.type);
-  const canText = !!sel && TEXTY.has(sel.type);
+  const canText = !!sel && (TEXTY.has(sel.type) || canHaveText(sel.type));
   const canColor = !!sel && !isPosition(sel.type) && !["measure", "daterange", "datepricerange"].includes(sel.type);
   // PipLedger's floating bar for the selected drawing: colours, thickness, style, settings, lock, more.
   const editBar = sel && tool === "cursor" && !dragging ? (
@@ -2202,6 +2255,11 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
           <label className="pl-rc-study"><input type="checkbox" checked={!!sel.ds?.noFill} onChange={(e) => restyleDs({ noFill: e.target.checked || undefined })} /><span>{tr("No background")}</span></label>
         </>}
         {pop === "text" && <>
+          {sel.type !== "text" && canHaveText(sel.type) && (
+            <button type="button" className="pl-btn pl-tvc-edittext" onClick={() => { const v = window.prompt(tr("Text"), sel.text ?? ""); if (v != null) restyle({ text: v.trim() ? v.trim().slice(0, 120) : undefined }); }}>
+              ✎ {tr(sel.text ? "Edit text" : "Add text")}
+            </button>
+          )}
           {colorGrid(sel.ds?.txt ?? sel.color, (c) => restyleDs({ txt: c }), "Text colour")}
           {HAS_LEVELS.has(sel.type) && (
             <div className="pl-tvc-set-row">
@@ -2816,8 +2874,14 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         {setDraw && (() => {
           const d = setDraw;
           const tab = drawSet!.tab;
-          const tabs: DrawTab[] = ["style", ...(TEXTY.has(d.type) ? ["text" as const] : []), "coords", "vis"];
+          const tabs: DrawTab[] = ["style", ...(TEXTY.has(d.type) || canHaveText(d.type) ? ["text" as const] : []), "coords", "vis"];
+          const capSel = (k: "capL" | "capR", label: string) => (
+            <select aria-label={tr(label)} value={ds[k] ?? "none"} onChange={(e) => updDs({ [k]: e.target.value === "none" ? undefined : (e.target.value as LineCap) })}>
+              {LINE_CAPS.map((c) => <option key={c} value={c}>{tr(c === "none" ? "Plain" : c === "arrow" ? "Arrow" : "Circle")}</option>)}
+            </select>
+          );
           const ds = d.ds ?? {};
+          const extVal = ds.extL && ds.extR ? "both" : ds.extL ? "left" : ds.extR ? "right" : "none";
           const lvDefault = defaultLevels(d.type);
           const levels = ds.levels ?? lvDefault.map((v) => ({ v, on: true }));
           const setLevels = (lv: { v: number; on: boolean }[]) => updDs({ levels: lv });
@@ -2831,7 +2895,12 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
           };
           return (
             <div className="pl-rc-studies pl-tvc-settings pl-tvc-posset pl-tvc-drawset" role="dialog" aria-label={tr("Drawing settings")}>
-              <div className="pl-rc-studies-head"><b>{tr(TOOL_LABEL[d.type as Tool] ?? "Drawing")}</b><button type="button" onClick={() => closeSet(false)} aria-label={tr("Close")}>✕</button></div>
+              <div className="pl-rc-studies-head">
+                <b className="pl-tvc-settitle">{ds.name ?? tr(TOOL_LABEL[d.type as Tool] ?? "Drawing")}
+                  <button type="button" className="pl-tvc-rename" title={tr("Rename")} aria-label={tr("Rename")} onClick={() => { const n = window.prompt(tr("Name of this drawing"), ds.name ?? tr(TOOL_LABEL[d.type as Tool] ?? "")); if (n != null) updDs({ name: n.trim().slice(0, 40) || undefined }); }}>✎</button>
+                </b>
+                <button type="button" onClick={() => closeSet(false)} aria-label={tr("Close")}>✕</button>
+              </div>
               <div className="pl-tvc-tabs" role="tablist">
                 {tabs.map((tb) => (
                   <button key={tb} type="button" role="tab" aria-selected={tab === tb} className={tab === tb ? "is-on" : ""} onClick={() => setDrawSet((o) => (o ? { ...o, tab: tb } : o))}>
@@ -2860,12 +2929,50 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
                       <input type="range" min={0} max={100} step={5} value={Math.round((ds.fillOp ?? 0.12) * 100)} onChange={(e) => updDs({ fillOp: Number(e.target.value) / 100, noFill: undefined })} />
                     </label>
                   </>}
-                  {(EXTENDABLE.has(d.type) || d.type === "fib") && (
+                  {LINE_TOOLS.has(d.type) && (
                     <div className="pl-tvc-set-row">
-                      <label className="pl-rc-study"><input type="checkbox" checked={!!ds.extL} onChange={(e) => updDs({ extL: e.target.checked || undefined })} /><span>{tr("Extend left")}</span></label>
-                      <label className="pl-rc-study"><input type="checkbox" checked={!!ds.extR} onChange={(e) => updDs({ extR: e.target.checked || undefined })} /><span>{tr("Extend right")}</span></label>
+                      <span>{tr("Line ends")}</span>
+                      {capSel("capL", "Left end")}
+                      {capSel("capR", "Right end")}
                     </div>
                   )}
+                  {(EXTENDABLE.has(d.type) || d.type === "fib") && (
+                    <div className="pl-tvc-set-row">
+                      <span>{tr("Extend")}</span>
+                      <select aria-label={tr("Extend")} value={extVal} onChange={(e) => { const v = e.target.value; updDs({ extL: v === "left" || v === "both" || undefined, extR: v === "right" || v === "both" || undefined }); }}>
+                        <option value="none">{tr("Don't extend")}</option>
+                        <option value="left">{tr("Extend left")}</option>
+                        <option value="right">{tr("Extend right")}</option>
+                        <option value="both">{tr("Extend both ways")}</option>
+                      </select>
+                    </div>
+                  )}
+                  {LINE_TOOLS.has(d.type) && (
+                    <div className="pl-tvc-set-row">
+                      <label className="pl-rc-study"><input type="checkbox" checked={!!ds.mid} onChange={(e) => updDs({ mid: e.target.checked || undefined })} /><span>{tr("Middle point")}</span></label>
+                      <label className="pl-rc-study"><input type="checkbox" checked={!!ds.plabels} onChange={(e) => updDs({ plabels: e.target.checked || undefined })} /><span>{tr("Price labels")}</span></label>
+                    </div>
+                  )}
+                  {STATS_TOOLS.has(d.type) && <>
+                    <b className="pl-tvc-sub">{tr("Info")}</b>
+                    <div className="pl-tvc-stats">
+                      {STAT_KEYS.map((k) => {
+                        const on = statsOf(d).includes(k);
+                        return (
+                          <label key={k} className="pl-rc-study"><input type="checkbox" checked={on} onChange={(e) => { const cur = statsOf(d); updDs({ stats: e.target.checked ? STAT_KEYS.filter((x) => x === k || cur.includes(x)) : cur.filter((x) => x !== k) }); }} /><span>{tr(STAT_LABEL[k])}</span></label>
+                        );
+                      })}
+                    </div>
+                    <div className="pl-tvc-set-row">
+                      <span>{tr("Stats position")}</span>
+                      <select aria-label={tr("Stats position")} value={ds.statsPos ?? (d.type === "info" ? "right" : "center")} onChange={(e) => updDs({ statsPos: e.target.value as "left" | "center" | "right" })}>
+                        <option value="left">{tr("Left")}</option>
+                        <option value="center">{tr("Center")}</option>
+                        <option value="right">{tr("Right")}</option>
+                      </select>
+                    </div>
+                    <label className="pl-rc-study"><input type="checkbox" checked={!ds.statsHover} onChange={(e) => updDs({ statsHover: e.target.checked ? undefined : true })} /><span>{tr("Always show stats")}</span></label>
+                  </>}
                   {d.type === "fibext" && <label className="pl-rc-study"><input type="checkbox" checked={!!ds.extR} onChange={(e) => updDs({ extR: e.target.checked || undefined })} /><span>{tr("Extend right")}</span></label>}
                   {HAS_LEVELS.has(d.type) && <>
                     <label className="pl-rc-study"><input type="checkbox" checked={ds.labels !== false} onChange={(e) => updDs({ labels: e.target.checked ? undefined : false })} /><span>{tr("Show level labels")}</span></label>
@@ -2907,9 +3014,10 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
               )}
               {tab === "text" && (
                 <div className="pl-tvc-form">
-                  {d.type === "text" && (
+                  {(d.type === "text" || canHaveText(d.type)) && (
                     <label><span>{tr("Text")}</span>
-                      <textarea className="pl-tvc-textarea" rows={3} maxLength={120} value={d.text ?? ""} onChange={(e) => e.target.value.trim() && updDraw({ text: e.target.value })} />
+                      <textarea className="pl-tvc-textarea" rows={3} maxLength={120} placeholder={tr("Add text")} value={d.text ?? ""}
+                        onChange={(e) => (d.type === "text" ? e.target.value.trim() && updDraw({ text: e.target.value }) : updDraw({ text: e.target.value.trim() ? e.target.value : undefined }))} />
                     </label>
                   )}
                   <div className="pl-tvc-set-row">
@@ -2918,11 +3026,24 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
                     <select aria-label={tr("Font size")} value={ds.fs ?? (d.type === "text" ? 13 : 11)} onChange={(e) => updDs({ fs: Number(e.target.value) })}>
                       {[9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28].map((n) => <option key={n} value={n}>{n}</option>)}
                     </select>
-                    {d.type === "text" && <>
+                    {(d.type === "text" || canHaveText(d.type)) && <>
                       <button type="button" className={`pl-tvc-wbtn ${ds.bold ? "is-on" : ""}`} aria-pressed={!!ds.bold} aria-label={tr("Bold")} onClick={() => updDs({ bold: !ds.bold || undefined })}><b>B</b></button>
                       <button type="button" className={`pl-tvc-wbtn ${ds.italic ? "is-on" : ""}`} aria-pressed={!!ds.italic} aria-label={tr("Italic")} onClick={() => updDs({ italic: !ds.italic || undefined })}><i>I</i></button>
                     </>}
                   </div>
+                  {d.type !== "text" && canHaveText(d.type) && (
+                    <div className="pl-tvc-set-row">
+                      <span>{tr("Text alignment")}</span>
+                      <select aria-label={tr("Text position")} value={ds.txtV ?? (BOX_TOOLS.has(d.type) || FILLABLE.has(d.type) ? "inside" : "above")} onChange={(e) => updDs({ txtV: e.target.value as "inside" | "above" | "below" })}>
+                        {(BOX_TOOLS.has(d.type) || FILLABLE.has(d.type) ? ["inside", "above", "below"] : ["above", "below"]).map((v) => <option key={v} value={v}>{tr(v === "inside" ? "Inside" : v === "above" ? "Above" : "Below")}</option>)}
+                      </select>
+                      <select aria-label={tr("Text alignment")} value={ds.txtH ?? "center"} onChange={(e) => updDs({ txtH: e.target.value as "left" | "center" | "right" })}>
+                        <option value="left">{tr("Left")}</option>
+                        <option value="center">{tr("Center")}</option>
+                        <option value="right">{tr("Right")}</option>
+                      </select>
+                    </div>
+                  )}
                 </div>
               )}
               {tab === "coords" && (

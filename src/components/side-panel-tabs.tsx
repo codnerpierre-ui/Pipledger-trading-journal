@@ -28,7 +28,7 @@ export function ObjectTreeTab({ drawings, setDrawings }: { drawings: Drawing[]; 
   const names = new Map(drawings.map((d) => {
     seen[d.type] = (seen[d.type] ?? 0) + 1;
     const base = tr((TOOL_LABEL as Record<string, string>)[d.type] ?? d.type);
-    return [d.id, count(d.type) > 1 ? `${base} ${seen[d.type]}` : base];
+    return [d.id, d.ds?.name ?? (count(d.type) > 1 ? `${base} ${seen[d.type]}` : base)];
   }));
   return (
     <>

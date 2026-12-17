@@ -64,6 +64,57 @@ export interface DrawStyle {
   lblV?: "top" | "middle" | "bottom"; // above, on or under the line (default top)
   noPrices?: boolean; // hide the price in the level labels
   noValues?: boolean; // hide the level (0.618…) in the labels
+  capL?: LineCap; // line ends
+  capR?: LineCap;
+  mid?: boolean; // mark the middle point
+  plabels?: boolean; // price labels at the ends
+  stats?: StatKey[]; // what an info / trend line shows (info line: all when unset)
+  statsPos?: "left" | "center" | "right"; // near the first point, the middle or the second point
+  statsHover?: boolean; // show the stats only while the line is selected
+  txtV?: "inside" | "above" | "below"; // where a shape's or line's text sits
+  txtH?: "left" | "center" | "right";
+  name?: string; // the drawing's own name (object tree, settings title)
+}
+
+export type LineCap = "none" | "arrow" | "circle";
+export const LINE_CAPS: LineCap[] = ["none", "arrow", "circle"];
+export type StatKey = "range" | "pct" | "pips" | "bars" | "time" | "dist" | "angle";
+export const STAT_KEYS: StatKey[] = ["range", "pct", "pips", "bars", "time", "dist", "angle"];
+export const STAT_LABEL: Record<StatKey, string> = { range: "Price range", pct: "Percent change", pips: "Change in pips", bars: "Bars range", time: "Date/time range", dist: "Distance", angle: "Angle" };
+/** Lines with ends, a middle point, price labels and stats. */
+export const LINE_TOOLS = new Set<DrawingType>(["trend", "ray", "info", "trendangle", "arrow", "extended"]);
+export const STATS_TOOLS = new Set<DrawingType>(["trend", "info", "trendangle"]);
+/** Boxes with eight handles (corners and sides). */
+export const BOX_TOOLS = new Set<DrawingType>(["rect", "ellipse", "gannbox", "gannsquare", "datepricerange"]);
+/** Every drawing can carry a text, except these. */
+const NO_TEXT = new Set<DrawingType>(["long", "short", "brush", "ghost", "vprofile", "avprofile", "avwap", "barspattern", "forecast", "magnifier"]);
+export const canHaveText = (t: DrawingType) => !NO_TEXT.has(t);
+/** The stats an info / trend line shows. */
+export const statsOf = (d: Drawing): StatKey[] => d.ds?.stats ?? (d.type === "info" ? STAT_KEYS : []);
+
+/**
+ * Where a box's text goes: inside (top / middle by alignment… centred vertically), above or below,
+ * at the left, centre or right. Returns the anchor point and SVG text anchor.
+ */
+export function boxTextAt(box: { l: number; t: number; r: number; b: number }, v: DrawStyle["txtV"] = "inside", hz: DrawStyle["txtH"] = "center", fs = 13): { x: number; y: number; anchor: "start" | "middle" | "end" } {
+  const x = hz === "left" ? box.l + 6 : hz === "right" ? box.r - 6 : (box.l + box.r) / 2;
+  const anchor = hz === "left" ? "start" : hz === "right" ? "end" : "middle";
+  const y = v === "above" ? box.t - 6 : v === "below" ? box.b + fs + 2 : (box.t + box.b) / 2 + fs * 0.35;
+  return { x, y, anchor };
+}
+
+/** Move one corner or side of a box (the eight handles: a, b, c1, c2 corners; ea, eb, pa, pb sides). */
+export function resizeBox(d: Drawing, which: string, pt: Pt): Drawing {
+  if (!d.b) return d;
+  switch (which) {
+    case "c1": return { ...d, a: { t: pt.t, p: d.a.p }, b: { t: d.b.t, p: pt.p } };
+    case "c2": return { ...d, a: { t: d.a.t, p: pt.p }, b: { t: pt.t, p: d.b.p } };
+    case "ea": return { ...d, a: { ...d.a, t: pt.t } };
+    case "eb": return { ...d, b: { ...d.b, t: pt.t } };
+    case "pa": return { ...d, a: { ...d.a, p: pt.p } };
+    case "pb": return { ...d, b: { ...d.b, p: pt.p } };
+    default: return d;
+  }
 }
 
 /** Which settings make sense for a tool. */
@@ -109,8 +160,14 @@ export function cleanDrawStyle(raw: unknown): DrawStyle | undefined {
   if (typeof r.fillOp === "number" && Number.isFinite(r.fillOp)) out.fillOp = Math.round(clamp(r.fillOp, 0, 1) * 100) / 100;
   if (typeof r.fs === "number" && Number.isFinite(r.fs)) out.fs = Math.round(clamp(r.fs, 9, 28));
   if (r.lblH === "left" || r.lblH === "right") out.lblH = r.lblH;
+  for (const k of ["capL", "capR"] as const) if (LINE_CAPS.includes(r[k] as LineCap) && r[k] !== "none") out[k] = r[k] as LineCap;
+  if (Array.isArray(r.stats)) out.stats = STAT_KEYS.filter((k) => (r.stats as unknown[]).includes(k));
+  if (r.statsPos === "left" || r.statsPos === "center" || r.statsPos === "right") out.statsPos = r.statsPos;
+  if (r.txtV === "inside" || r.txtV === "above" || r.txtV === "below") out.txtV = r.txtV;
+  if (r.txtH === "left" || r.txtH === "center" || r.txtH === "right") out.txtH = r.txtH;
+  if (typeof r.name === "string" && r.name.trim()) out.name = r.name.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
   if (r.lblV === "top" || r.lblV === "middle" || r.lblV === "bottom") out.lblV = r.lblV;
-  for (const k of ["noFill", "bold", "italic", "extL", "extR", "labels", "noPrices", "noValues"] as const) if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
+  for (const k of ["noFill", "bold", "italic", "extL", "extR", "labels", "noPrices", "noValues", "mid", "plabels", "statsHover"] as const) if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
   if (Array.isArray(r.levels) && r.levels.length <= 24) {
     const lv = r.levels.flatMap((x) => {
       const o = x as Record<string, unknown> | null;
@@ -290,7 +347,7 @@ export function cleanDrawings(raw: unknown): Drawing[] | null {
     if (type === "text") {
       if (typeof r.text !== "string" || !r.text.trim()) return null;
       d.text = r.text.slice(0, 120);
-    }
+    } else if (typeof r.text === "string" && r.text.trim() && canHaveText(type)) d.text = r.text.slice(0, 120); // a shape's or line's own text
     if (LINE_WIDTHS.includes(r.width as LineWidth)) d.width = r.width as LineWidth;
     if (isPosition(type) && num(r.risk) && r.risk > 0 && r.risk < 1e9) d.risk = r.risk;
     if (isPosition(type) && num(r.riskPct) && r.riskPct > 0 && r.riskPct <= 100) d.riskPct = r.riskPct;
