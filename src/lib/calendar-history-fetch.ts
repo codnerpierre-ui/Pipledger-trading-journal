@@ -24,9 +24,10 @@ async function rebuiltEvents(): Promise<{ events: CalEvent[]; notes: string[] }>
     const csv = await (await get(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${areas}/all?startPeriod=${SINCE}&format=csv`, "text/csv")).text();
     const byArea = parseSdmxCsv(csv);
     // The BIS euro-area series moves from the refinancing rate to the deposit rate in Sep 2024,
-    // which would look like a 0.75-point cut: use the ECB's own deposit facility rate instead.
+    // which would look like a 0.75-point cut: use the ECB's own main refinancing rate instead
+    // (the rate the economic calendar quotes).
     try {
-      const ecb = parseSdmxCsv(await (await get(`https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.DFR.LEV?startPeriod=${SINCE}&format=csvdata`, "text/csv")).text());
+      const ecb = parseSdmxCsv(await (await get(`https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.MRR_FR.LEV?startPeriod=${SINCE}&format=csvdata`, "text/csv")).text());
       const dfr = ecb.get("U2") ?? [...ecb.values()][0];
       if (dfr?.length) byArea.set(AREAS.EUR.bis, dfr);
       else byArea.delete(AREAS.EUR.bis);
