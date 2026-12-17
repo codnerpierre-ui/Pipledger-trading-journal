@@ -456,6 +456,11 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
                 events={showEvents ? events : undefined}
                 onHover={wpTab === "data" ? setHoverBar : undefined}
                 countdown={!stale} onLevel={onLevel} onPlaceOrder={onPlaceOrder} tradeActions={tradeActions}
+                onAlert={async (price) => {
+                  const r = await fetch("/api/alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol, price: +price.toFixed(inst.digits) }) });
+                  const j = (await r.json().catch(() => ({}))) as { error?: string };
+                  return r.ok ? `${tr("Alert set at")} ${price.toFixed(inst.digits)}` : tr(j.error ?? "The alert could not be saved.");
+                }}
                 accountSize={paper.data?.summary.balance} riskAmount={paper.data ? Math.round(paper.data.summary.balance) / 100 : undefined}
               />
             </ChartBoundary>
