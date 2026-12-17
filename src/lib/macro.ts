@@ -360,7 +360,53 @@ const RELEASES: { key: IndicatorKey; title: RegExp; usd: boolean }[] = [
   { key: "gdp", title: /^(flash |prelim |preliminary |advance |final |revised |second estimate )?gdp q\/q$/i, usd: false },
 ];
 
-export interface ReleaseEvent { title: string; currency: string; time: string; previous: string | null; actual: string | null }
+export interface ReleaseEvent { id?: string; title: string; currency: string; time: string; previous: string | null; actual: string | null }
+
+/** A central bank's latest rate decision in the calendar: the change it announced, in the calendar's own rate. */
+export interface RateDecision { id: string; ccy: MacroCcy; day: string; actual: number; previous: number; change: number }
+
+/** Each currency's newest rate decision with a change, from the last `days` days. */
+export function rateDecisions(releases: ReleaseEvent[], now: number, days = 45): RateDecision[] {
+  const rule = RELEASES.find((r) => r.key === "rate")!;
+  const best = new Map<MacroCcy, RateDecision>();
+  for (const e of releases) {
+    const ccy = e.currency as MacroCcy;
+    if (!(MACRO_CCYS as readonly string[]).includes(ccy) || !rule.title.test(e.title.trim())) continue;
+    const t = Date.parse(e.time);
+    const actual = num(e.actual), previous = num(e.previous);
+    if (!Number.isFinite(t) || t > now || t < now - days * 86_400_000 || actual == null || previous == null) continue;
+    const change = Math.round((actual - previous) * 1000) / 1000;
+    if (Math.abs(change) < 0.005) continue;
+    const old = best.get(ccy);
+    if (!old || old.day < e.time.slice(0, 10)) best.set(ccy, { id: e.id ?? `${ccy}-${e.title}-${e.time}`, ccy, day: e.time.slice(0, 10), actual, previous, change });
+  }
+  return [...best.values()];
+}
+
+/** What PipLedger remembers about a decision: the policy rate before it, and the rate it leads to. */
+export interface DecisionMemo { id: string; base: number; value: number }
+
+/**
+ * Show a decision the day it's announced, before the bank's own series has the new rate (it
+ * takes effect days later). Works when the calendar quotes another rate than the one shown
+ * (the ECB's refinancing rate against its deposit rate): the change is applied to the rate
+ * shown. Remembers the rate before the decision, so once the official series moves, it wins.
+ * Returns the memo to keep, and whether the shown rate was moved.
+ */
+export function applyDecision(ind: Indicator, d: RateDecision, memo: DecisionMemo | undefined): { memo: DecisionMemo | null; applied: boolean } {
+  const last = ind.points.at(-1);
+  if (!last) return { memo: memo ?? null, applied: false };
+  let m = memo && memo.id === d.id ? memo : undefined;
+  if (!m) {
+    // First sight: only when the series still has the rate from before (in either rate's terms).
+    if (Math.abs(d.actual - last.value) < 0.005) return { memo: null, applied: false };
+    m = { id: d.id, base: last.value, value: Math.round((last.value + d.change) * 1000) / 1000 };
+  }
+  if (Math.abs(last.value - m.base) >= 0.005) return { memo: m, applied: false }; // the official series moved: it wins
+  const month = d.day.slice(0, 7);
+  ind.points = [...ind.points.filter((p) => p.period < month), { period: month, value: m.value }];
+  return { memo: m, applied: true };
+}
 
 const num = (v: string | null) => {
   if (v == null) return null;

@@ -304,3 +304,28 @@ describe("figures kept between updates", () => {
   });
 });
 
+
+describe("rate decisions before they take effect", () => {
+  it("applies the ECB's announced change to the deposit rate until the official series moves", async () => {
+    const { rateDecisions, applyDecision } = await import("./macro");
+    const now = Date.parse("2026-12-17T16:00:00Z");
+    const ds = rateDecisions([
+      { id: "e1", title: "Main Refinancing Rate", currency: "EUR", time: "2026-12-17T13:15:00.000Z", previous: "2.65%", actual: "2.9%" },
+      { id: "e0", title: "Main Refinancing Rate", currency: "EUR", time: "2026-09-10T12:15:00.000Z", previous: "2.40%", actual: "2.65%" },
+      { id: "c1", title: "Overnight Rate", currency: "CAD", time: "2026-12-09T14:45:00.000Z", previous: "2.75%", actual: "2.75%" },
+      { id: "u1", title: "Federal Funds Rate", currency: "USD", time: "2026-12-20T19:00:00.000Z", previous: "4.25%", actual: "4.50%" }, // not yet
+    ], now);
+    expect(ds).toEqual([{ id: "e1", ccy: "EUR", day: "2026-12-17", actual: 2.9, previous: 2.65, change: 0.25 }]);
+    const ind = { key: "rate" as const, source: "BIS", points: [{ period: "2026-11", value: 2.5 }, { period: "2026-12", value: 2.5 }] };
+    const r1 = applyDecision(ind, ds[0], undefined);
+    expect(r1).toEqual({ memo: { id: "e1", base: 2.5, value: 2.75 }, applied: true });
+    expect(ind.points.at(-1)).toEqual({ period: "2026-12", value: 2.75 });
+    // Later: the official series has the new rate; the memo keeps it from being applied twice.
+    const later = { key: "rate" as const, source: "BIS", points: [{ period: "2026-12", value: 2.75 }] };
+    expect(applyDecision(later, ds[0], r1.memo!)).toEqual({ memo: r1.memo, applied: false });
+    expect(later.points.at(-1)!.value).toBe(2.75);
+    // Same rate in the calendar and on the page, already updated: nothing to do.
+    const same = { key: "rate" as const, source: "BIS", points: [{ period: "2026-12", value: 2.9 }] };
+    expect(applyDecision(same, ds[0], undefined)).toEqual({ memo: null, applied: false });
+  });
+});
