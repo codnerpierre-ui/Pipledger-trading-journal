@@ -65,3 +65,54 @@ describe("position settings", () => {
     expect(cleanDrawings([{ id: "h", type: "hline", a: { t: 1, p: 1.1 }, color: "#ffffff", hidden: "yes" }])![0].hidden).toBeUndefined();
   });
 });
+
+describe("drawing look and settings", () => {
+  const base = { id: "d1", type: "rect", a: { t: 100, p: 1.1 }, b: { t: 200, p: 1.2 }, color: "#38bdf8" };
+  it("keeps valid style, lock and timeframe visibility", async () => {
+    const { cleanDrawings } = await import("./drawings");
+    const out = cleanDrawings([{ ...base, locked: true, hideOn: ["m", "x", "d"], ds: { fill: "#ff0000", fillOp: 3, fs: 99, bold: true, txt: "red", levels: [{ v: 0.5, on: true }, { v: 99 }, { v: 1.618, on: false }] } }])!;
+    expect(out[0].locked).toBe(true);
+    expect(out[0].hideOn).toEqual(["m", "d"]);
+    expect(out[0].ds).toEqual({ fill: "#ff0000", fillOp: 1, fs: 28, bold: true, levels: [{ v: 0.5, on: true }, { v: 1.618, on: false }] });
+    const plain = cleanDrawings([{ ...base, ds: { txt: "nope" }, hideOn: "m", locked: "yes" }])!;
+    expect(plain[0].ds).toBe(undefined);
+    expect(plain[0].hideOn).toBe(undefined);
+    expect(plain[0].locked).toBe(undefined);
+  });
+  it("shows a drawing only on the timeframes picked", async () => {
+    const { shownOn, tfGroupOf } = await import("./drawings");
+    expect(tfGroupOf(60)).toBe("m");
+    expect(tfGroupOf(3600)).toBe("h");
+    expect(tfGroupOf(86_400)).toBe("d");
+    expect(tfGroupOf(604_800)).toBe("w");
+    const d = { ...base, type: "rect" as const, hideOn: ["m" as const] };
+    expect(shownOn(d, 300)).toBe(false);
+    expect(shownOn(d, 3600)).toBe(true);
+    expect(shownOn({ ...d, hidden: true, hideOn: undefined }, 3600)).toBe(false);
+  });
+  it("draws the Fibonacci levels that are switched on, in order", async () => {
+    const { levelsOf, FIB_LEVELS } = await import("./drawings");
+    expect(levelsOf({ ...base, type: "fib" })).toEqual(FIB_LEVELS);
+    expect(levelsOf({ ...base, type: "fib", ds: { levels: [{ v: 1, on: true }, { v: 0.5, on: false }, { v: 0, on: true }] } })).toEqual([0, 1]);
+  });
+  it("applies a tool's saved look to new drawings", async () => {
+    const { cleanToolDefaults, withToolDefault } = await import("./drawings");
+    const defs = cleanToolDefaults({ rect: { color: "#123456", width: 3, dash: "dotted", ds: { noFill: true } }, long: { color: "#000000" }, nope: {}, trend: { color: "bad" } });
+    expect(Object.keys(defs)).toEqual(["rect"]);
+    const d = withToolDefault({ ...base, type: "rect" }, defs);
+    expect(d.color).toBe("#123456");
+    expect(d.width).toBe(3);
+    expect(d.ds).toEqual({ noFill: true });
+    expect(withToolDefault({ ...base, type: "trend" }, defs).color).toBe("#38bdf8");
+  });
+  it("reads and writes dates in the chart's time zone", async () => {
+    const { zonedInput, fromZonedInput } = await import("./drawings");
+    const t = Date.UTC(2026, 6, 1, 14, 30) / 1000;
+    expect(zonedInput(t, "UTC")).toBe("2026-07-01T14:30");
+    expect(zonedInput(t, "America/New_York")).toBe("2026-07-01T10:30");
+    expect(fromZonedInput("2026-07-01T10:30", "America/New_York")).toBe(t);
+    const w = Date.UTC(2026, 0, 15, 15, 0) / 1000;
+    expect(fromZonedInput("2026-01-15T10:00", "America/New_York")).toBe(w);
+    expect(fromZonedInput("nope", "UTC")).toBe(null);
+  });
+});

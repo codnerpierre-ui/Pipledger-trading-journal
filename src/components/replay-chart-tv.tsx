@@ -13,7 +13,7 @@ import {
 } from "lightweight-charts";
 import { BT_TIMEFRAMES, TF_LABEL, isDayTf, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
 import { anchoredVwap, forecastOutcome, ghostCandles, volumeProfile } from "@/lib/forecast-tools";
-import { DRAW_COLORS, FIB_EXT_LEVELS, FIB_LEVELS, LINE_DASHES, LINE_WIDTHS, MAX_BRUSH_POINTS, barPos, barTime, cleanPosStyle, dashArray, fibExtPrice, fibPrice, hexA, isPosition, isStroke, posStyle, threePoint, twoPoint, type Drawing, type PosStyle, type Pt } from "@/lib/drawings";
+import { DRAW_COLORS, EXTENDABLE, FILLABLE, HAS_LEVELS, LINE_DASHES, LINE_WIDTHS, MAX_BRUSH_POINTS, TEXTY, barPos, barTime, cleanPosStyle, dashArray, fibExtPrice, fibPrice, hexA, isPosition, isStroke, levelsOf, posStyle, shownOn, styleOf, threePoint, twoPoint, cleanToolDefaults, withToolDefault, zonedInput, fromZonedInput, TF_GROUPS, FIB_LEVELS, FIB_EXT_LEVELS, type DrawStyle, type Drawing, type PosStyle, type Pt, type TfGroup, type ToolDefaults } from "@/lib/drawings";
 import { pipValueUsd } from "@/lib/pips";
 import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, rsi, sma, stochastic, type ChartStyle, type Series, type Studies } from "@/lib/indicators";
 import { useSize } from "./dashboard/ui";
@@ -112,6 +112,19 @@ const GROUPS: { id: string; label: string; tools: Tool[]; sections?: { label: st
   { id: "predict", label: "Forecasting and measurement", tools: PREDICT_SECTIONS.flatMap((s) => s.tools), sections: PREDICT_SECTIONS },
   { id: "text", label: "Annotation tools", tools: ["text", "pricelabel", "arrowup", "arrowdown"] },
 ];
+
+/** PipLedger's drawing palette: neutrals, bright, deep and dark rows. */
+const PALETTE = [
+  "#ffffff", "#e2e8f0", "#cbd5e1", "#94a3b8", "#64748b", "#475569", "#1e293b", "#000000",
+  "#f87171", "#fb923c", "#facc15", "#4ade80", "#2dd4bf", "#38bdf8", "#818cf8", "#f472b6",
+  "#dc2626", "#ea580c", "#ca8a04", "#16a34a", "#0d9488", "#2962ff", "#4f46e5", "#db2777",
+  "#7f1d1d", "#7c2d12", "#713f12", "#14532d", "#134e4a", "#0c4a6e", "#312e81", "#831843",
+];
+const DEFS_KEY = "pl-draw-defaults";
+const FAV_KEY = "pl-fav-tools";
+const TF_GROUP_LABEL: Record<TfGroup, string> = { m: "Minutes (1m–30m)", h: "Hours (1h–12h)", d: "Days", w: "Weeks and months" };
+type EditPop = "line" | "fill" | "text" | "width" | "dash" | "more";
+type DrawTab = "style" | "text" | "coords" | "vis";
 
 /** How the chart looks (TradingView's chart settings), kept on this device. */
 const LOOK_KEY = "pl-chart-look";
@@ -266,6 +279,38 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const [objsOpen, setObjsOpen] = useState(false);
   const [objSel, setObjSel] = useState<string[]>([]);
   const [objFilter, setObjFilter] = useState<"all" | "pos">("all");
+  // Drawing edit bar (draggable), its pop-up menus, the drawing settings dialog and the tools sheet.
+  const [editAt, setEditAt] = useState<{ x: number; y: number } | null>(null);
+  const [popState, setPopState] = useState<{ id: string; kind: EditPop } | null>(null);
+  const [drawSet, setDrawSet] = useState<{ id: string; tab: DrawTab; orig: Drawing } | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetQ, setSheetQ] = useState("");
+  const [sheetCat, setSheetCat] = useState("fav");
+  const [favTools, setFavToolsState] = useState<Tool[]>([]);
+  const [toolDefs, setToolDefsState] = useState<ToolDefaults>({});
+  useEffect(() => {
+    try {
+      const defs = cleanToolDefaults(JSON.parse(localStorage.getItem(DEFS_KEY) ?? "{}"));
+      const favs = JSON.parse(localStorage.getItem(FAV_KEY) ?? "[]");
+      const id = setTimeout(() => {
+        setToolDefsState(defs);
+        if (Array.isArray(favs)) setFavToolsState(favs.filter((t): t is Tool => typeof t === "string" && t in TOOL_LABEL).slice(0, 40));
+      }, 0);
+      return () => clearTimeout(id);
+    } catch {}
+  }, []);
+  const setToolDef = (type: Drawing["type"], d: Drawing | null) => setToolDefsState((m) => {
+    const next = { ...m };
+    if (d) next[type] = styleOf(d); else delete next[type];
+    const clean = cleanToolDefaults(next);
+    try { localStorage.setItem(DEFS_KEY, JSON.stringify(clean)); } catch {}
+    return clean;
+  });
+  const toggleFav = (t: Tool) => setFavToolsState((f) => {
+    const next = f.includes(t) ? f.filter((x) => x !== t) : [...f, t];
+    try { localStorage.setItem(FAV_KEY, JSON.stringify(next)); } catch {}
+    return next;
+  });
   const [posDefault, setPosDefaultState] = useState<PosStyle | null>(null);
   useEffect(() => {
     try { setPosDefaultState(cleanPosStyle(JSON.parse(localStorage.getItem(POS_KEY) ?? "null")) ?? null); } catch {}
@@ -647,10 +692,10 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       if (t.tp != null) priceLines.current.push(main.createPriceLine({ price: t.tp, color: UP, lineWidth: 1, lineStyle: LINE_DASHED, lineVisible: false, axisLabelVisible: true, title: "TP" }));
     }
     for (const d of drawings) {
-      if (d.type === "hline" && !d.hidden && !hidden) priceLines.current.push(main.createPriceLine({ price: d.a.p, color: d.color, lineWidth: 1, lineVisible: false, axisLabelVisible: true, title: "" }));
+      if (d.type === "hline" && shownOn(d, step) && !hidden) priceLines.current.push(main.createPriceLine({ price: d.a.p, color: d.color, lineWidth: 1, lineVisible: false, axisLabelVisible: true, title: "" }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trades, live.c, drawings, seriesVersion, hidden]);
+  }, [trades, live.c, drawings, seriesVersion, hidden, step]);
 
   // Closed trades: arrows where they opened, a dot where they closed.
   useEffect(() => {
@@ -860,7 +905,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   };
 
   const finish = (d: Drawing) => {
-    setDrawings((ds) => [...ds, d]);
+    setDrawings((ds) => [...ds, withToolDefault(d, toolDefs)]);
     setDraft(null);
     if (stay) return; // keep drawing with the same tool
     setSelected(d.id);
@@ -976,11 +1021,11 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       setSelected(null);
       return;
     }
-    if (kind === "handle") { drag.current = { kind: "handle", id, which: which as HandleId }; return; }
+    if (kind === "handle") { if (!drawings.find((d) => d.id === id)?.locked) drag.current = { kind: "handle", id, which: which as HandleId }; return; }
     const hit = drawings.find((d) => d.id === id);
     if (hit) {
       setSelected(hit.id);
-      drag.current = { kind: "move", id: hit.id, pos0: posAt(X), p0: priceAt(Y), orig: hit };
+      if (!hit.locked) drag.current = { kind: "move", id: hit.id, pos0: posAt(X), p0: priceAt(Y), orig: hit };
     }
   };
   /** Every trade or level under a point, top first (positions often overlap). */
@@ -1136,14 +1181,25 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const yb = d.b ? y(d.b.p) : ya;
     const lw = d.width ?? 1.6;
     const common = { stroke: d.color, strokeWidth: isSel ? lw + 0.6 : lw, strokeDasharray: dashArray(d.dash, lw), fill: "none" };
+    // The drawing's own look (settings dialog / edit bar) over the tool's usual one.
+    const st = d.ds ?? {};
+    const fillC = st.fill ?? d.color;
+    const fo = (def: number) => (st.noFill ? 0 : st.fillOp ?? def);
+    const txtC = st.txt ?? d.color;
+    const showLabels = st.labels !== false;
+    const ext = (x1: number, y1: number, x2: number, y2: number): [number, number, number, number] => {
+      const s0 = st.extL ? rayEnd(x2, y2, x1, y1) : [x1, y1];
+      const e0 = st.extR ? rayEnd(x1, y1, x2, y2) : [x2, y2];
+      return [s0[0], s0[1], e0[0], e0[1]];
+    };
     const hitLine = (x1: number, y1: number, x2: number, y2: number) => <line x1={x1} y1={y1} x2={x2} y2={y2} className="pl-tvc-hitline" {...hitAttrs(d, ghost)} />;
     let body: ReactNode = null;
     if (d.type === "hline") body = <>{hitLine(0, ya, w, ya)}<line x1={0} x2={w} y1={ya} y2={ya} {...common} /></>;
     else if (d.type === "vline") body = <>{hitLine(xa, 0, xa, h)}<line x1={xa} x2={xa} y1={0} y2={h} {...common} /></>;
-    else if (d.type === "trend") body = <>{hitLine(xa, ya, xb, yb)}<line x1={xa} y1={ya} x2={xb} y2={yb} {...common} /></>;
+    else if (d.type === "trend") { const [p1, q1, p2, q2] = ext(xa, ya, xb, yb); body = <>{hitLine(p1, q1, p2, q2)}<line x1={p1} y1={q1} x2={p2} y2={q2} {...common} /></>; }
     else if (d.type === "ray") { const [ex, ey] = rayEnd(xa, ya, xb, yb); body = <>{hitLine(xa, ya, ex, ey)}<line x1={xa} y1={ya} x2={ex} y2={ey} {...common} /></>; }
-    else if (d.type === "rect") body = <rect x={Math.min(xa, xb)} y={Math.min(ya, yb)} width={Math.abs(xb - xa)} height={Math.abs(yb - ya)} {...common} fill={d.color} fillOpacity={0.12} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
-    else if (d.type === "text") body = <text x={xa} y={ya} className="pl-rc-note pl-tvc-hitfill" fill={d.color} fontSize={isSel ? 14 : 13} {...hitAttrs(d, ghost)}>{d.text}</text>;
+    else if (d.type === "rect") body = <rect x={Math.min(xa, xb)} y={Math.min(ya, yb)} width={Math.abs(xb - xa)} height={Math.abs(yb - ya)} {...common} fill={fillC} fillOpacity={fo(0.12)} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
+    else if (d.type === "text") body = <text x={xa} y={ya} className="pl-rc-note pl-tvc-hitfill" fill={txtC} fontSize={(st.fs ?? 13) + (isSel ? 1 : 0)} fontWeight={st.bold ? 700 : undefined} fontStyle={st.italic ? "italic" : undefined} {...hitAttrs(d, ghost)}>{d.text}</text>;
     else if (d.type === "extended" && d.b) {
       const [ex1, ey1] = rayEnd(xb, yb, xa, ya);
       const [ex2, ey2] = rayEnd(xa, ya, xb, yb);
@@ -1158,7 +1214,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       const angle = Math.round((Math.atan2(ya - yb, xb - xa) * 180) / Math.PI);
       body = (
         <>
-          {hitLine(xa, ya, xb, yb)}<line x1={xa} y1={ya} x2={xb} y2={yb} {...common} />
+          {(() => { const [p1, q1, p2, q2] = ext(xa, ya, xb, yb); return <>{hitLine(p1, q1, p2, q2)}<line x1={p1} y1={q1} x2={p2} y2={q2} {...common} /></>; })()}
           {tag(xb, yb + (yb > ya ? 30 : -30), [`${dp >= 0 ? "+" : "−"}${fmt(Math.abs(dp))} (${pips(dp)} pips, ${((dp / d.a.p) * 100).toFixed(2)}%)`, `${Math.abs(n)} bars, ${spanText(n)} · ${angle}°`], "rgba(30,34,45,0.92)")}
         </>
       );
@@ -1170,7 +1226,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       const pts = `${xa},${ya} ${xb},${yb} ${xb},${yb + off} ${xa},${ya + off}`;
       body = (
         <>
-          <polygon points={pts} fill={d.color} fillOpacity={0.1} stroke="none" className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
+          <polygon points={pts} fill={fillC} fillOpacity={fo(0.1)} stroke="none" className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />
           <line x1={xa} y1={ya} x2={xb} y2={yb} {...common} />
           <line x1={xa} y1={ya + off} x2={xb} y2={yb + off} {...common} />
           <line x1={xa} y1={ya + off / 2} x2={xb} y2={yb + off / 2} stroke={d.color} strokeWidth={1} strokeDasharray="4 4" opacity={0.7} />
@@ -1180,28 +1236,29 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     else if (d.type === "fibext" && d.b) {
       const c = d.c ?? d.b;
       const xc = xOf(c);
-      const r = Math.max(xc + 60, xb + 60);
+      const r = st.extR ? w : Math.max(xc + 60, xb + 60);
+      const lvs = levelsOf(d);
       body = (
         <>
           <polyline points={`${xa},${ya} ${xb},${yb} ${xc},${y(c.p)}`} fill="none" stroke={d.color} strokeDasharray="3 4" strokeWidth={1} />
-          {d.c && FIB_EXT_LEVELS.map((lv, i) => {
+          {d.c && lvs.map((lv, i) => {
             const yy = y(fibExtPrice(d.a, d.b!, c, lv));
-            const y2 = i + 1 < FIB_EXT_LEVELS.length ? y(fibExtPrice(d.a, d.b!, c, FIB_EXT_LEVELS[i + 1])) : yy;
+            const y2 = i + 1 < lvs.length ? y(fibExtPrice(d.a, d.b!, c, lvs[i + 1])) : yy;
             return (
               <g key={lv}>
-                {i + 1 < FIB_EXT_LEVELS.length && <rect x={xc} width={r - xc} y={Math.min(yy, y2)} height={Math.abs(y2 - yy)} fill={d.color} fillOpacity={i % 2 ? 0.05 : 0.1} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />}
+                {i + 1 < lvs.length && <rect x={xc} width={r - xc} y={Math.min(yy, y2)} height={Math.abs(y2 - yy)} fill={fillC} fillOpacity={fo(0.1) * (i % 2 ? 0.5 : 1)} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />}
                 <line x1={xc} x2={r} y1={yy} y2={yy} stroke={d.color} strokeWidth={d.width ?? 1} strokeDasharray={dashArray(d.dash, d.width ?? 1)} />
-                <text x={xc + 4} y={yy - 3} className="pl-rc-fibtext" fill={d.color}>{lv} ({fmt(fibExtPrice(d.a, d.b!, c, lv))})</text>
+                {showLabels && <text x={xc + 4} y={yy - 3} className="pl-rc-fibtext" fill={txtC} fontSize={st.fs}>{lv} ({fmt(fibExtPrice(d.a, d.b!, c, lv))})</text>}
               </g>
             );
           })}
         </>
       );
     }
-    else if (d.type === "ellipse" && d.b) body = <ellipse cx={(xa + xb) / 2} cy={(ya + yb) / 2} rx={Math.abs(xb - xa) / 2} ry={Math.abs(yb - ya) / 2} {...common} fill={d.color} fillOpacity={0.12} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
+    else if (d.type === "ellipse" && d.b) body = <ellipse cx={(xa + xb) / 2} cy={(ya + yb) / 2} rx={Math.abs(xb - xa) / 2} ry={Math.abs(yb - ya) / 2} {...common} fill={fillC} fillOpacity={fo(0.12)} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
     else if (d.type === "triangle" && d.b) {
       const c = d.c ?? d.b;
-      body = <polygon points={`${xa},${ya} ${xb},${yb} ${xOf(c)},${y(c.p)}`} {...common} fill={d.color} fillOpacity={0.12} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
+      body = <polygon points={`${xa},${ya} ${xb},${yb} ${xOf(c)},${y(c.p)}`} {...common} fill={fillC} fillOpacity={fo(0.12)} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
     }
     else if (d.type === "brush" && d.pts) {
       const path = d.pts.map((q, i) => `${i ? "L" : "M"}${xOf(q).toFixed(1)},${y(q.p).toFixed(1)}`).join("");
@@ -1344,7 +1401,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       while (sweep <= -Math.PI) sweep += 2 * Math.PI;
       while (sweep > Math.PI) sweep -= 2 * Math.PI;
       const path = `M${xa},${ya} L${xb},${yb} A${r},${r} 0 0 ${sweep >= 0 ? 1 : 0} ${ex},${ey} Z`;
-      body = <path d={path} {...common} fill={d.color} fillOpacity={0.12} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
+      body = <path d={path} {...common} fill={fillC} fillOpacity={fo(0.12)} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
     }
     else if (d.type === "avwap") {
       // Anchored VWAP: from the anchor bar to the current one.
@@ -1481,21 +1538,22 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         </g>
       );
     } else if (d.type === "fib" && d.b) {
-      const l = Math.min(xa, xb);
-      const r = Math.max(xa, xb, l + 40);
+      const l = st.extL ? 0 : Math.min(xa, xb);
+      const r = st.extR ? w : Math.max(xa, xb, l + 40);
+      const fibLv = levelsOf(d);
       body = (
         <>
-          {FIB_LEVELS.slice(0, -1).map((lv, i) => {
+          {fibLv.slice(0, -1).map((lv, i) => {
             const y1 = y(fibPrice(d.a, d.b!, lv));
-            const y2 = y(fibPrice(d.a, d.b!, FIB_LEVELS[i + 1]));
-            return <rect key={lv} x={l} width={r - l} y={Math.min(y1, y2)} height={Math.abs(y2 - y1)} fill={d.color} fillOpacity={i % 2 ? 0.05 : 0.1} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
+            const y2 = y(fibPrice(d.a, d.b!, fibLv[i + 1]));
+            return <rect key={lv} x={l} width={r - l} y={Math.min(y1, y2)} height={Math.abs(y2 - y1)} fill={fillC} fillOpacity={fo(0.1) * (i % 2 ? 0.5 : 1)} className="pl-tvc-hitfill" {...hitAttrs(d, ghost)} />;
           })}
-          {FIB_LEVELS.map((lv) => {
+          {fibLv.map((lv) => {
             const yy = y(fibPrice(d.a, d.b!, lv));
             return (
               <g key={lv}>
                 <line x1={l} x2={r} y1={yy} y2={yy} stroke={d.color} strokeWidth={(d.width ?? 1) * (lv === 0.5 || lv === 0.618 ? 1.5 : 1)} strokeDasharray={dashArray(d.dash, d.width ?? 1)} />
-                <text x={l + 4} y={yy - 3} className="pl-rc-fibtext" fill={d.color}>{lv} ({fmt(fibPrice(d.a, d.b!, lv))})</text>
+                {showLabels && <text x={l + 4} y={yy - 3} className="pl-rc-fibtext" fill={txtC} fontSize={st.fs}>{lv} ({fmt(fibPrice(d.a, d.b!, lv))})</text>}
               </g>
             );
           })}
@@ -1703,36 +1761,103 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const posDraw = posOpen ? drawings.find((d) => d.id === posOpen && isPosition(d.type) && d.b) ?? null : null;
   const updatePos = (patch: Partial<Drawing>) => posOpen && setDrawings((ds) => ds.map((d) => (d.id === posOpen ? { ...d, ...patch } : d)));
   const lineLike = sel && !isPosition(sel.type) && !["text", "measure", "pricelabel", "arrowup", "arrowdown", "daterange", "datepricerange"].includes(sel.type);
-  // TradingView-style floating bar for the selected drawing: colour, thickness, style, delete.
+  // The open edit-bar menu belongs to the drawing it was opened for.
+  const pop = popState && sel && popState.id === sel.id ? popState.kind : null;
+  const setPop = (v: null) => setPopState(v);
+  const restyleDs = (patch: DrawStyle) => sel && restyle({ ds: { ...(sel.ds ?? {}), ...patch } });
+  const shiftPt = (q: Pt, n: number): Pt => ({ t: q.t + n * step, p: q.p });
+  const cloneDrawing = (d: Drawing) => {
+    // A copy a few bars to the right, selected, like TradingView's Clone.
+    const c: Drawing = { ...d, id: newId(), a: shiftPt(d.a, 5), locked: undefined };
+    if (d.b) c.b = shiftPt(d.b, 5);
+    if (d.c) c.c = shiftPt(d.c, 5);
+    if (d.pts) c.pts = d.pts.map((q) => shiftPt(q, 5));
+    if (d.ds) c.ds = { ...d.ds, levels: d.ds.levels?.map((l) => ({ ...l })) };
+    setDrawings((ds) => [...ds, c]);
+    setSelected(c.id);
+  };
+  const reorder = (id: string, front: boolean) => setDrawings((ds) => {
+    const d = ds.find((x) => x.id === id);
+    if (!d) return ds;
+    const rest = ds.filter((x) => x.id !== id);
+    return front ? [...rest, d] : [d, ...rest];
+  });
+  const setDraw = drawSet ? drawings.find((d) => d.id === drawSet.id) ?? null : null;
+  const updDraw = (patch: Partial<Drawing>) => drawSet && setDrawings((ds) => ds.map((d) => (d.id === drawSet.id ? { ...d, ...patch } : d)));
+  const updDs = (patch: DrawStyle) => setDraw && updDraw({ ds: { ...(setDraw.ds ?? {}), ...patch } });
+  const openDrawSet = (d: Drawing, tab: DrawTab) => { setDrawSet({ id: d.id, tab, orig: d }); setPop(null); setPosOpen(null); setObjsOpen(false); setSettingsOpen(false); setStudiesOpen(false); };
+  const togglePop = (p: EditPop) => sel && setPopState((cur) => (cur?.id === sel.id && cur.kind === p ? null : { id: sel.id, kind: p }));
+  // The edit bar's grip: drag it anywhere over the chart; it stays there for the next drawings.
+  const startEditDrag = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const wrap = e.currentTarget.closest(".pl-tvc-editwrap") as HTMLElement | null;
+    const box = wrap?.parentElement?.getBoundingClientRect();
+    const r = wrap?.getBoundingClientRect();
+    if (!wrap || !box || !r) return;
+    e.preventDefault();
+    const ox = e.clientX - r.left;
+    const oy = e.clientY - r.top;
+    const move = (ev: PointerEvent) => setEditAt({
+      x: Math.max(0, Math.min(box.width - 60, ev.clientX - box.left - ox)),
+      y: Math.max(0, Math.min(box.height - 40, ev.clientY - box.top - oy)),
+    });
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const colorGrid = (value: string | undefined, pick: (c: string) => void, label: string) => (
+    <div className="pl-tvc-palette" role="group" aria-label={tr(label)}>
+      {PALETTE.map((c) => (
+        <button key={c} type="button" className={value?.toLowerCase() === c ? "is-on" : ""} style={{ background: c }} aria-label={c} aria-pressed={value?.toLowerCase() === c} onClick={() => pick(c)} />
+      ))}
+      <label className="pl-tvc-palette-custom" title={tr("Custom colour")}>
+        <span aria-hidden>+</span>
+        <input type="color" value={value ?? "#38bdf8"} onChange={(e) => pick(e.target.value)} aria-label={tr("Custom colour")} />
+      </label>
+    </div>
+  );
+  const caret = <svg viewBox="0 0 10 10" width="8" height="8" aria-hidden><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>;
+  const canFill = !!sel && FILLABLE.has(sel.type);
+  const canText = !!sel && TEXTY.has(sel.type);
+  const canColor = !!sel && !isPosition(sel.type) && !["measure", "daterange", "datepricerange"].includes(sel.type);
+  // PipLedger's floating bar for the selected drawing: colours, thickness, style, settings, lock, more.
   const editBar = sel && tool === "cursor" && !dragging ? (
+    <div className={`pl-tvc-editwrap ${editAt ? "is-moved" : ""}`} style={editAt ? { left: editAt.x, top: editAt.y } : undefined}>
     <div className="pl-tvc-edit" role="toolbar" aria-label={tr("Drawing settings")}>
-      {sel && isPosition(sel.type) && (
+      <button type="button" className="pl-tvc-grip" title={tr("Drag to move")} aria-label={tr("Drag to move")} onPointerDown={startEditDrag} onDoubleClick={() => setEditAt(null)}>
+        <svg viewBox="0 0 10 18" width="8" height="16" aria-hidden fill="currentColor"><circle cx="3" cy="4" r="1.3" /><circle cx="7" cy="4" r="1.3" /><circle cx="3" cy="9" r="1.3" /><circle cx="7" cy="9" r="1.3" /><circle cx="3" cy="14" r="1.3" /><circle cx="7" cy="14" r="1.3" /></svg>
+      </button>
+      {isPosition(sel.type) && (
         <label className="pl-tvc-risk">
           <span>{tr("Risk $")}</span>
           <input type="number" inputMode="decimal" min={1} step="any" placeholder={riskAmount ? String(Math.round(riskAmount)) : "100"} value={sel.risk ?? ""}
             onChange={(e) => { const v = Number(e.target.value); restyle({ risk: v > 0 ? v : undefined }); }} />
         </label>
       )}
-      {isPosition(sel.type) && (
-        <button type="button" title={tr("Settings")} aria-label={tr("Position settings")} onClick={() => { setPosOpen(sel.id); setPosTab("inputs"); }}>
-          {ic(<><circle cx="10" cy="10" r="2.6" /><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6" /></>)}
+      {canColor && (
+        <button type="button" className={`pl-tvc-cbtn ${pop === "line" ? "is-on" : ""}`} title={tr("Line colour")} aria-label={tr("Line colour")} aria-expanded={pop === "line"} onClick={() => togglePop("line")}>
+          {ic(<><path d="M4 16l1-4 8-8 3 3-8 8z" /><path d="M11.5 5.5l3 3" /></>)}<i style={{ background: sel.color }} />
         </button>
       )}
-      {!isPosition(sel.type) && !["measure", "daterange", "datepricerange"].includes(sel.type) && DRAW_COLORS.map((c) => (
-        <button key={c} type="button" className={`pl-tvc-swatch ${sel.color === c ? "is-on" : ""}`} style={{ background: c }} aria-label={c} onClick={() => restyle({ color: c })} />
-      ))}
-      {lineLike && <span className="pl-rc-sep" />}
-      {lineLike && LINE_WIDTHS.map((n) => (
-        <button key={n} type="button" className={(sel.width ?? 1) === n ? "is-on" : ""} title={`${n}px`} aria-label={`${tr("Thickness")} ${n}`} onClick={() => restyle({ width: n })}>
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><line x1="4" x2="20" y1="12" y2="12" stroke="currentColor" strokeWidth={n} strokeLinecap="round" /></svg>
+      {canFill && (
+        <button type="button" className={`pl-tvc-cbtn ${pop === "fill" ? "is-on" : ""}`} title={tr("Background")} aria-label={tr("Background")} aria-expanded={pop === "fill"} onClick={() => togglePop("fill")}>
+          {ic(<><path d="M4 9l5-5 6 6-5 5z" /><path d="M16 12c0 1.4.9 2 .9 3a.9.9 0 01-1.8 0c0-1 .9-1.6.9-3z" /></>)}<i style={{ background: sel.ds?.noFill ? "transparent" : sel.ds?.fill ?? sel.color, opacity: sel.ds?.noFill ? 1 : 0.85, boxShadow: sel.ds?.noFill ? "inset 0 0 0 1px currentColor" : undefined }} />
         </button>
-      ))}
-      {lineLike && <span className="pl-rc-sep" />}
-      {lineLike && LINE_DASHES.map((ds) => (
-        <button key={ds} type="button" className={(sel.dash ?? "solid") === ds ? "is-on" : ""} title={tr(ds === "solid" ? "Solid" : ds === "dashed" ? "Dashed" : "Dotted")} aria-label={tr(ds === "solid" ? "Solid" : ds === "dashed" ? "Dashed" : "Dotted")} onClick={() => restyle({ dash: ds })}>
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><line x1="3" x2="21" y1="12" y2="12" stroke="currentColor" strokeWidth="2" strokeDasharray={dashArray(ds, 2)} /></svg>
+      )}
+      {canText && (
+        <button type="button" className={`pl-tvc-cbtn ${pop === "text" ? "is-on" : ""}`} title={tr("Text")} aria-label={tr("Text")} aria-expanded={pop === "text"} onClick={() => togglePop("text")}>
+          <b className="pl-tvc-tglyph">T</b><i style={{ background: sel.ds?.txt ?? sel.color }} />
         </button>
-      ))}
+      )}
+      {lineLike && (
+        <button type="button" className={`pl-tvc-dd ${pop === "width" ? "is-on" : ""}`} title={tr("Thickness")} aria-label={tr("Thickness")} aria-expanded={pop === "width"} onClick={() => togglePop("width")}>
+          <span>{sel.width ?? 1}px</span>{caret}
+        </button>
+      )}
+      {lineLike && (
+        <button type="button" className={`pl-tvc-dd ${pop === "dash" ? "is-on" : ""}`} title={tr("Line style")} aria-label={tr("Line style")} aria-expanded={pop === "dash"} onClick={() => togglePop("dash")}>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><line x1="3" x2="21" y1="12" y2="12" stroke="currentColor" strokeWidth="2" strokeDasharray={dashArray(sel.dash, 2)} /></svg>{caret}
+        </button>
+      )}
       {sel.type === "text" && (
         <button type="button" title={tr("Edit note")} aria-label={tr("Edit note")}
           onClick={() => { const text = editNote(sel); if (text) restyle({ text }); }}>
@@ -1740,9 +1865,79 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         </button>
       )}
       <span className="pl-rc-sep" />
-      <button type="button" className="is-danger" title={tr("Delete drawing")} aria-label={tr("Delete drawing")} onClick={() => { setDrawings((ds) => ds.filter((d) => d.id !== sel.id)); setSelected(null); }}>
+      <button type="button" title={tr("Settings")} aria-label={tr(isPosition(sel.type) ? "Position settings" : "Drawing settings")}
+        onClick={() => { if (isPosition(sel.type)) { setPosOpen(sel.id); setPosTab("inputs"); setPop(null); } else openDrawSet(sel, "style"); }}>
+        {ic(<><circle cx="10" cy="10" r="2.6" /><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6" /></>)}
+      </button>
+      <button type="button" className={sel.locked ? "is-on" : ""} aria-pressed={!!sel.locked} title={tr(sel.locked ? "Unlock" : "Lock")} aria-label={tr(sel.locked ? "Unlock" : "Lock")} onClick={() => restyle({ locked: sel.locked ? undefined : true })}>
+        {sel.locked ? TV_ICONS.lock : TV_ICONS.unlock}
+      </button>
+      <button type="button" className="is-danger" title={tr("Delete drawing")} aria-label={tr("Delete drawing")} onClick={() => { setDrawings((ds) => ds.filter((d) => d.id !== sel.id)); setSelected(null); setPop(null); }}>
         {ic(<><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10" /></>)}
       </button>
+      <button type="button" className={pop === "more" ? "is-on" : ""} title={tr("More")} aria-label={tr("More")} aria-expanded={pop === "more"} onClick={() => togglePop("more")}>
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden fill="currentColor"><circle cx="10" cy="4.5" r="1.5" /><circle cx="10" cy="10" r="1.5" /><circle cx="10" cy="15.5" r="1.5" /></svg>
+      </button>
+    </div>
+    {pop && (
+      <div className="pl-tvc-pop" role="dialog" aria-label={tr("Drawing settings")}>
+        {pop === "line" && colorGrid(sel.color, (c) => restyle({ color: c }), "Line colour")}
+        {pop === "fill" && <>
+          {colorGrid(sel.ds?.fill ?? sel.color, (c) => restyleDs({ fill: c, noFill: undefined }), "Background")}
+          <label className="pl-tvc-range"><span>{tr("Opacity")} <b>{Math.round((sel.ds?.fillOp ?? 0.12) * 100)}%</b></span>
+            <input type="range" min={0} max={100} step={5} value={Math.round((sel.ds?.fillOp ?? 0.12) * 100)} onChange={(e) => restyleDs({ fillOp: Number(e.target.value) / 100, noFill: undefined })} />
+          </label>
+          <label className="pl-rc-study"><input type="checkbox" checked={!!sel.ds?.noFill} onChange={(e) => restyleDs({ noFill: e.target.checked || undefined })} /><span>{tr("No background")}</span></label>
+        </>}
+        {pop === "text" && <>
+          {colorGrid(sel.ds?.txt ?? sel.color, (c) => restyleDs({ txt: c }), "Text colour")}
+          <div className="pl-tvc-set-row">
+            <select aria-label={tr("Font size")} value={sel.ds?.fs ?? (sel.type === "text" ? 13 : 11)} onChange={(e) => restyleDs({ fs: Number(e.target.value) })}>
+              {[9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+            {sel.type === "text" && <>
+              <button type="button" className={`pl-tvc-wbtn ${sel.ds?.bold ? "is-on" : ""}`} aria-pressed={!!sel.ds?.bold} aria-label={tr("Bold")} onClick={() => restyleDs({ bold: !sel.ds?.bold || undefined })}><b>B</b></button>
+              <button type="button" className={`pl-tvc-wbtn ${sel.ds?.italic ? "is-on" : ""}`} aria-pressed={!!sel.ds?.italic} aria-label={tr("Italic")} onClick={() => restyleDs({ italic: !sel.ds?.italic || undefined })}><i>I</i></button>
+            </>}
+          </div>
+        </>}
+        {pop === "width" && (
+          <div className="pl-tvc-poplist">
+            {LINE_WIDTHS.map((n) => (
+              <button key={n} type="button" className={(sel.width ?? 1) === n ? "is-on" : ""} onClick={() => { restyle({ width: n }); setPop(null); }}>
+                <svg viewBox="0 0 40 12" width="40" height="12" aria-hidden><line x1="2" x2="38" y1="6" y2="6" stroke="currentColor" strokeWidth={n} strokeLinecap="round" /></svg><span>{n}px</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {pop === "dash" && (
+          <div className="pl-tvc-poplist">
+            {LINE_DASHES.map((ds) => (
+              <button key={ds} type="button" className={(sel.dash ?? "solid") === ds ? "is-on" : ""} onClick={() => { restyle({ dash: ds }); setPop(null); }}>
+                <svg viewBox="0 0 40 12" width="40" height="12" aria-hidden><line x1="2" x2="38" y1="6" y2="6" stroke="currentColor" strokeWidth="2" strokeDasharray={dashArray(ds, 2)} /></svg><span>{tr(ds === "solid" ? "Solid" : ds === "dashed" ? "Dashed" : "Dotted")}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {pop === "more" && (
+          <div className="pl-tvc-poplist">
+            <button type="button" onClick={() => { cloneDrawing(sel); setPop(null); }}>{tr("Clone")}</button>
+            <button type="button" onClick={() => { reorder(sel.id, true); setPop(null); }}>{tr("Bring to front")}</button>
+            <button type="button" onClick={() => { reorder(sel.id, false); setPop(null); }}>{tr("Send to back")}</button>
+            <button type="button" onClick={() => { setDrawings((ds) => ds.map((d) => (d.id === sel.id ? { ...d, hidden: true } : d))); setSelected(null); setPop(null); }}>{tr("Hide")}</button>
+            {!isPosition(sel.type) && <>
+              <i className="pl-tvc-popsep" />
+              <button type="button" onClick={() => openDrawSet(sel, "coords")}>{tr("Coordinates…")}</button>
+              <button type="button" onClick={() => openDrawSet(sel, "vis")}>{tr("Visibility on timeframes…")}</button>
+              <i className="pl-tvc-popsep" />
+              <button type="button" onClick={() => { setToolDef(sel.type, sel); setPop(null); }}>{tr("Save look as default for this tool")}</button>
+              {toolDefs[sel.type] && <button type="button" onClick={() => { setToolDef(sel.type, null); setPop(null); }}>{tr("Forget this tool's default")}</button>}
+              <button type="button" onClick={() => { restyle({ width: undefined, dash: undefined, ds: undefined }); setPop(null); }}>{tr("Reset look")}</button>
+            </>}
+          </div>
+        )}
+      </div>
+    )}
     </div>
   ) : null;
   const drawingLayer = tool !== "cursor" || dragging;
@@ -1799,6 +1994,57 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
                 </Portal>
               )}
             </div>
+          );
+        })}
+        <button type="button" className={sheetOpen ? "is-on" : ""} aria-pressed={sheetOpen} title={tr("All drawing tools")} aria-label={tr("All drawing tools")}
+          onClick={() => { setSheetOpen((o) => !o); setFlyout(null); setSheetQ(""); }}>
+          {ic(<><rect x="3" y="3" width="5.5" height="5.5" rx="1.2" /><rect x="11.5" y="3" width="5.5" height="5.5" rx="1.2" /><rect x="3" y="11.5" width="5.5" height="5.5" rx="1.2" /><path d="M14.25 11.5v5.5M11.5 14.25h5.5" /></>)}
+        </button>
+        {sheetOpen && (() => {
+          const q = sheetQ.trim().toLowerCase();
+          const all = GROUPS.flatMap((g) => g.tools.map((t) => ({ t, g: g.id })));
+          const cats = [{ id: "fav", label: "Favourites" }, ...GROUPS.map((g) => ({ id: g.id, label: g.label }))];
+          const list = q
+            ? all.filter(({ t }) => tr(TOOL_LABEL[t]).toLowerCase().includes(q) || TOOL_LABEL[t].toLowerCase().includes(q))
+            : sheetCat === "fav" ? all.filter(({ t }) => favTools.includes(t)) : all.filter(({ g }) => g === sheetCat);
+          const pickTool = (t: Tool, g: string) => { setTool(t); setGroupTool((m) => ({ ...m, [g]: t })); setDraft(null); setSelected(null); setSheetOpen(false); };
+          return (
+            <Portal>
+              <div className="pl-tvc-sheet-back" onClick={() => setSheetOpen(false)} aria-hidden />
+              <div className="pl-tvc-sheet" role="dialog" aria-label={tr("Drawing tools")}>
+                <div className="pl-tvc-sheet-grab" aria-hidden />
+                <div className="pl-rc-studies-head"><b>{tr("Drawing tools")}</b><button type="button" onClick={() => setSheetOpen(false)} aria-label={tr("Close")}>✕</button></div>
+                <input type="search" className="pl-tvc-sheet-q" placeholder={tr("Search tools")} aria-label={tr("Search tools")} value={sheetQ} onChange={(e) => setSheetQ(e.target.value)} />
+                {!q && (
+                  <div className="pl-tvc-sheet-cats" role="tablist">
+                    {cats.map((c) => (
+                      <button key={c.id} type="button" role="tab" aria-selected={sheetCat === c.id} className={sheetCat === c.id ? "is-on" : ""} onClick={() => setSheetCat(c.id)}>
+                        {c.id === "fav" ? "★ " : ""}{tr(c.label)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="pl-tvc-sheet-grid">
+                  {list.map(({ t, g }) => (
+                    <div key={t} className={`pl-tvc-sheet-tool ${tool === t ? "is-on" : ""}`}>
+                      <button type="button" className="pl-tvc-sheet-pick" onClick={() => pickTool(t, g)}>{TV_ICONS[t]}<span>{tr(TOOL_LABEL[t])}</span></button>
+                      <button type="button" className={`pl-tvc-star ${favTools.includes(t) ? "is-on" : ""}`} aria-pressed={favTools.includes(t)} aria-label={tr(favTools.includes(t) ? "Remove from favourites" : "Add to favourites")} onClick={() => toggleFav(t)}>{favTools.includes(t) ? "★" : "☆"}</button>
+                    </div>
+                  ))}
+                  {list.length === 0 && <p className="pl-tvc-note">{tr(q ? "No tool matches." : "Tap ☆ on a tool to keep it here.")}</p>}
+                </div>
+              </div>
+            </Portal>
+          );
+        })()}
+        {favTools.length > 0 && <span className="pl-rc-sep" />}
+        {favTools.length > 0 && favTools.slice(0, 6).map((t) => {
+          const g = GROUPS.find((x) => x.tools.includes(t));
+          return (
+            <button key={`fav-${t}`} type="button" className={`pl-tvc-favtool ${tool === t ? "is-on" : ""}`} aria-pressed={tool === t} title={`★ ${tr(TOOL_LABEL[t])}`} aria-label={`★ ${tr(TOOL_LABEL[t])}`}
+              onClick={() => { setTool(t); if (g) setGroupTool((m) => ({ ...m, [g.id]: t })); setDraft(null); setSelected(null); setFlyout(null); }}>
+              {TV_ICONS[t]}
+            </button>
           );
         })}
         <span className="pl-rc-sep" />
@@ -1903,6 +2149,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
               const id = (e.target as Element).closest?.("[data-hit=drawing]")?.getAttribute("data-id") ?? selected;
               const d = id ? drawings.find((x) => x.id === id) : null;
               if (d && isPosition(d.type)) { setSelected(d.id); setPosOpen(d.id); setPosTab("inputs"); }
+              else if (d) { setSelected(d.id); openDrawSet(d, "style"); }
             }}>
             <defs>
               <marker id="pl-tvc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -1946,7 +2193,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
               const [bx1, bx2] = tradeBox(t);
               return <line key={`${t.id}-${which}`} x1={bx1} x2={bx2} y1={y(v)} y2={y(v)} className="pl-tvc-hitline is-level" data-hit="level" data-id={t.id} data-which={which} />;
             }))}
-            {!hidden && drawings.filter((d) => !d.hidden).map((d) => renderDrawing(d))}
+            {!hidden && drawings.filter((d) => shownOn(d, step)).map((d) => renderDrawing(d))}
             {draft && renderDrawing(draft, true)}
           </svg>
         )}
@@ -2241,6 +2488,155 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             })()}
           </div>
         )}
+        {setDraw && (() => {
+          const d = setDraw;
+          const tab = drawSet!.tab;
+          const tabs: DrawTab[] = ["style", ...(TEXTY.has(d.type) ? ["text" as const] : []), "coords", "vis"];
+          const ds = d.ds ?? {};
+          const lvDefault = d.type === "fibext" ? FIB_EXT_LEVELS : FIB_LEVELS;
+          const levels = ds.levels ?? lvDefault.map((v) => ({ v, on: true }));
+          const setLevels = (lv: { v: number; on: boolean }[]) => updDs({ levels: lv });
+          const lineOnly = !["text", "pricelabel", "arrowup", "arrowdown"].includes(d.type);
+          const pts: ["a" | "b" | "c", string][] = isStroke(d.type) ? [] : [["a", "Point 1"], ...(d.b ? [["b", "Point 2"] as ["b", string]] : []), ...(d.c ? [["c", "Point 3"] as ["c", string]] : [])];
+          const r2 = (v: number) => +v.toFixed(inst.digits);
+          const movePt = (k: "a" | "b" | "c", q: Pt) => updDraw({ [k]: q } as Partial<Drawing>);
+          const closeSet = (keep: boolean) => {
+            if (!keep) setDrawings((all) => all.map((x) => (x.id === drawSet!.id ? drawSet!.orig : x)));
+            setDrawSet(null);
+          };
+          return (
+            <div className="pl-rc-studies pl-tvc-settings pl-tvc-posset pl-tvc-drawset" role="dialog" aria-label={tr("Drawing settings")}>
+              <div className="pl-rc-studies-head"><b>{tr(TOOL_LABEL[d.type as Tool] ?? "Drawing")}</b><button type="button" onClick={() => closeSet(false)} aria-label={tr("Close")}>✕</button></div>
+              <div className="pl-tvc-tabs" role="tablist">
+                {tabs.map((tb) => (
+                  <button key={tb} type="button" role="tab" aria-selected={tab === tb} className={tab === tb ? "is-on" : ""} onClick={() => setDrawSet((o) => (o ? { ...o, tab: tb } : o))}>
+                    {tr(tb === "style" ? "Style" : tb === "text" ? "Text" : tb === "coords" ? "Coordinates" : "Visibility")}
+                  </button>
+                ))}
+              </div>
+              {tab === "style" && (
+                <div className="pl-tvc-form">
+                  <div className="pl-tvc-set-row">
+                    <span>{tr(lineOnly ? "Line" : "Colour")}</span>
+                    <label className="pl-tvc-colorpick"><input type="color" value={d.color} onChange={(e) => updDraw({ color: e.target.value })} aria-label={tr("Line colour")} /></label>
+                    {lineOnly && <select aria-label={tr("Thickness")} value={d.width ?? 1} onChange={(e) => updDraw({ width: Number(e.target.value) as Drawing["width"] })}>
+                      {LINE_WIDTHS.map((n) => <option key={n} value={n}>{n}px</option>)}
+                    </select>}
+                    {lineOnly && <select aria-label={tr("Line style")} value={d.dash ?? "solid"} onChange={(e) => updDraw({ dash: e.target.value as Drawing["dash"] })}>
+                      {LINE_DASHES.map((x) => <option key={x} value={x}>{tr(x === "solid" ? "Solid" : x === "dashed" ? "Dashed" : "Dotted")}</option>)}
+                    </select>}
+                  </div>
+                  {FILLABLE.has(d.type) && <>
+                    <div className="pl-tvc-set-row">
+                      <label className="pl-rc-study"><input type="checkbox" checked={!ds.noFill} onChange={(e) => updDs({ noFill: e.target.checked ? undefined : true })} /><span>{tr("Background")}</span></label>
+                      <label className="pl-tvc-colorpick"><input type="color" value={ds.fill ?? d.color} onChange={(e) => updDs({ fill: e.target.value, noFill: undefined })} aria-label={tr("Background colour")} /></label>
+                    </div>
+                    <label className="pl-tvc-range"><span>{tr("Opacity")} <b>{Math.round((ds.fillOp ?? 0.12) * 100)}%</b></span>
+                      <input type="range" min={0} max={100} step={5} value={Math.round((ds.fillOp ?? 0.12) * 100)} onChange={(e) => updDs({ fillOp: Number(e.target.value) / 100, noFill: undefined })} />
+                    </label>
+                  </>}
+                  {(EXTENDABLE.has(d.type) || d.type === "fib") && (
+                    <div className="pl-tvc-set-row">
+                      <label className="pl-rc-study"><input type="checkbox" checked={!!ds.extL} onChange={(e) => updDs({ extL: e.target.checked || undefined })} /><span>{tr("Extend left")}</span></label>
+                      <label className="pl-rc-study"><input type="checkbox" checked={!!ds.extR} onChange={(e) => updDs({ extR: e.target.checked || undefined })} /><span>{tr("Extend right")}</span></label>
+                    </div>
+                  )}
+                  {d.type === "fibext" && <label className="pl-rc-study"><input type="checkbox" checked={!!ds.extR} onChange={(e) => updDs({ extR: e.target.checked || undefined })} /><span>{tr("Extend right")}</span></label>}
+                  {HAS_LEVELS.has(d.type) && <>
+                    <label className="pl-rc-study"><input type="checkbox" checked={ds.labels !== false} onChange={(e) => updDs({ labels: e.target.checked ? undefined : false })} /><span>{tr("Show level labels")}</span></label>
+                    <b className="pl-tvc-sub">{tr("Levels")}</b>
+                    <div className="pl-tvc-levels">
+                      {levels.map((l, i) => (
+                        <span key={i} className={`pl-tvc-level ${l.on ? "" : "is-off"}`}>
+                          <input type="checkbox" checked={l.on} aria-label={`${tr("Level")} ${l.v}`} onChange={(e) => setLevels(levels.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} />
+                          <NumField label={tr("Level")} step={0.001} value={l.v} onCommit={(v) => v != null && v >= -10 && v <= 10 && setLevels(levels.map((x, j) => (j === i ? { ...x, v } : x)))} />
+                          <button type="button" aria-label={tr("Remove level")} onClick={() => setLevels(levels.filter((_, j) => j !== i))}>✕</button>
+                        </span>
+                      ))}
+                    </div>
+                    <div className="pl-tvc-set-row is-actions">
+                      {levels.length < 24 && <button type="button" className="pl-btn" onClick={() => setLevels([...levels, { v: levels.length ? +(Math.max(...levels.map((l) => l.v)) + 0.5).toFixed(3) : 0, on: true }])}>{tr("Add level")}</button>}
+                      <button type="button" className="pl-btn" onClick={() => updDs({ levels: undefined })}>{tr("Reset levels")}</button>
+                    </div>
+                  </>}
+                </div>
+              )}
+              {tab === "text" && (
+                <div className="pl-tvc-form">
+                  {d.type === "text" && (
+                    <label><span>{tr("Text")}</span>
+                      <textarea className="pl-tvc-textarea" rows={3} maxLength={120} value={d.text ?? ""} onChange={(e) => e.target.value.trim() && updDraw({ text: e.target.value })} />
+                    </label>
+                  )}
+                  <div className="pl-tvc-set-row">
+                    <span>{tr("Text colour")}</span>
+                    <label className="pl-tvc-colorpick"><input type="color" value={ds.txt ?? d.color} onChange={(e) => updDs({ txt: e.target.value })} aria-label={tr("Text colour")} /></label>
+                    <select aria-label={tr("Font size")} value={ds.fs ?? (d.type === "text" ? 13 : 11)} onChange={(e) => updDs({ fs: Number(e.target.value) })}>
+                      {[9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28].map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                    {d.type === "text" && <>
+                      <button type="button" className={`pl-tvc-wbtn ${ds.bold ? "is-on" : ""}`} aria-pressed={!!ds.bold} aria-label={tr("Bold")} onClick={() => updDs({ bold: !ds.bold || undefined })}><b>B</b></button>
+                      <button type="button" className={`pl-tvc-wbtn ${ds.italic ? "is-on" : ""}`} aria-pressed={!!ds.italic} aria-label={tr("Italic")} onClick={() => updDs({ italic: !ds.italic || undefined })}><i>I</i></button>
+                    </>}
+                  </div>
+                </div>
+              )}
+              {tab === "coords" && (
+                <div className="pl-tvc-form">
+                  {pts.length === 0 && <p className="pl-tvc-note">{tr("A brush stroke is moved by dragging it on the chart.")}</p>}
+                  {pts.map(([k, label]) => {
+                    const q = d[k]!;
+                    return (
+                      <div key={k} className="pl-tvc-coord">
+                        <b className="pl-tvc-sub">{tr(label)}</b>
+                        <div className="pl-tvc-pair">
+                          {d.type !== "vline" && <label><span>{tr("Price")}</span><NumField label={`${tr(label)} ${tr("Price")}`} step={inst.pip / 10} value={r2(q.p)} onCommit={(v) => v != null && v > 0 && movePt(k, { ...q, p: r2(v) })} /></label>}
+                          {d.type !== "hline" && <label><span>{tr("Date")}</span>
+                            <input type="datetime-local" className="pl-tvc-date" aria-label={`${tr(label)} ${tr("Date")}`} value={zonedInput(q.t, timeZone)}
+                              onChange={(e) => { const t = fromZonedInput(e.target.value, timeZone); if (t != null) movePt(k, { ...q, t }); }} />
+                          </label>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {pts.length > 0 && <p className="pl-tvc-note">{tr("Times are in the chart's time zone")} ({timeZone}).</p>}
+                </div>
+              )}
+              {tab === "vis" && (
+                <div className="pl-tvc-form">
+                  <p className="pl-tvc-note">{tr("Show this drawing on:")}</p>
+                  {TF_GROUPS.map((g) => (
+                    <label key={g} className="pl-rc-study">
+                      <input type="checkbox" checked={!(d.hideOn ?? []).includes(g)} onChange={(e) => {
+                        const cur = d.hideOn ?? [];
+                        const next = e.target.checked ? cur.filter((x) => x !== g) : [...cur, g];
+                        updDraw({ hideOn: next.length ? TF_GROUPS.filter((x) => next.includes(x)) : undefined });
+                      }} />
+                      <span>{tr(TF_GROUP_LABEL[g])}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+              <div className="pl-tvc-setfoot">
+                <select className="pl-tvc-tplsel" aria-label={tr("Template")} value="" onChange={(e) => {
+                  const v = e.target.value;
+                  if (v === "save") setToolDef(d.type, d);
+                  else if (v === "apply" && toolDefs[d.type]) { const t = toolDefs[d.type]!; updDraw({ color: t.color ?? d.color, width: t.width, dash: t.dash, ds: t.ds ? { ...t.ds } : undefined }); }
+                  else if (v === "reset") updDraw({ width: undefined, dash: undefined, ds: undefined });
+                  else if (v === "forget") setToolDef(d.type, null);
+                }}>
+                  <option value="">{tr("Template")} ▾</option>
+                  <option value="save">{tr("Save as default")}</option>
+                  {toolDefs[d.type] && <option value="apply">{tr("Apply default")}</option>}
+                  {toolDefs[d.type] && <option value="forget">{tr("Forget default")}</option>}
+                  <option value="reset">{tr("Reset look")}</option>
+                </select>
+                <button type="button" className="pl-btn" onClick={() => closeSet(false)}>{tr("Cancel")}</button>
+                <button type="button" className="pl-btn pl-btn-primary" onClick={() => closeSet(true)}>{tr("Ok")}</button>
+              </div>
+            </div>
+          );
+        })()}
         {studiesOpen && (
           <div className="pl-rc-studies" role="dialog" aria-label={tr("Indicators")}>
             <div className="pl-rc-studies-head"><b>{tr("Chart type")}</b><button type="button" onClick={() => setStudiesOpen(false)} aria-label={tr("Close")}>✕</button></div>
