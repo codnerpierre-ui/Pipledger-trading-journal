@@ -108,11 +108,11 @@ export function WatchPanel({ initial, current, livePrice, extras, onPick, tab, o
   const priceOf = (s: string) => (s === current && livePrice != null ? livePrice : quotes[s]?.price ?? null);
   const changeOf = (s: string): number | null => {
     const q = quotes[s];
-    if (!q || q.change == null) return null;
-    if (s !== current || livePrice == null) return q.change;
+    if (!q || q.change == null) return null; // the quotes give the day's change as a fraction
+    if (s !== current || livePrice == null) return q.change * 100;
     // Re-base the day's change on the chart's latest price.
-    const open = q.price / (1 + q.change / 100);
-    return open ? ((livePrice - open) / open) * 100 : q.change;
+    const open = q.price / (1 + q.change);
+    return open ? ((livePrice - open) / open) * 100 : q.change * 100;
   };
   const groups = useMemo(() => groupWatch(symbols, sort, changeOf), [symbols, sort, quotes, livePrice, current]); // eslint-disable-line react-hooks/exhaustive-deps
   const liveCount = symbols.filter((s) => quotes[s] && Date.now() / 1000 - quotes[s].time < 3 * 3600).length;
