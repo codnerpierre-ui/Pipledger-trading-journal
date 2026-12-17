@@ -2,7 +2,7 @@ import { connection, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { getUser } from "@/lib/auth";
 import { chartInstrument } from "@/lib/live-chart";
-import { MAX_ACCOUNTS, MAX_OPEN, START_BALANCES, cleanLots, levelsOk, summary, tradable, triggerOk, type PaperSide, type PaperType } from "@/lib/paper";
+import { MAX_ACCOUNTS, MAX_OPEN, START_BALANCES, cleanLots, levelsOk, pendingType, summary, tradable, type PaperSide, type PaperType } from "@/lib/paper";
 import { accountsOf, closeAt, closePart, lastPrice, rateFor, syncRows, toPos } from "@/lib/paper-run";
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
@@ -73,7 +73,7 @@ export async function POST(req: Request) {
       const inst = chartInstrument(String(b.symbol ?? ""));
       if (!inst || !tradable(inst.id)) return fail(400, "This market can't be traded on a practice account.");
       const side: PaperSide | null = b.side === "buy" || b.side === "sell" ? b.side : null;
-      const type: PaperType | null = b.type === "market" || b.type === "limit" || b.type === "stop" ? b.type : null;
+      let type: PaperType | null = b.type === "market" || b.type === "limit" || b.type === "stop" ? b.type : null;
       const lots = cleanLots(b.lots);
       if (!side || !type) return fail(400, "Invalid order.");
       if (!lots) return fail(400, "Size must be between 0.01 and 100 lots.");
@@ -88,8 +88,9 @@ export async function POST(req: Request) {
       if (type !== "market") {
         const p = num(b.price);
         if (!p) return fail(400, "Enter the order price.");
-        const bad = triggerOk(side, type, p, now.price);
-        if (bad) return fail(400, bad);
+        // The price may have moved since the ticket was filled in: the order waits as a limit
+        // or a stop depending on which side of the market it now is, rather than being refused.
+        type = pendingType(side, p, now.price);
         at = p;
       }
       const badLv = levelsOk(side, at, sl, tp);

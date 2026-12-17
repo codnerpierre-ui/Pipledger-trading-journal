@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BtInstrument } from "@/lib/backtest";
-import { START_BALANCES, lotsForRisk, pnlUsd, tradable, type PaperPos, type PaperSide, type PaperType } from "@/lib/paper";
+import { START_BALANCES, lotsForRisk, pendingType, pnlUsd, tradable, type PaperPos, type PaperSide, type PaperType } from "@/lib/paper";
 import { T, useT, useTimeZone } from "./prefs";
 import { Portal } from "./portal";
 import { BrokerDialog } from "./broker-connect";
@@ -151,6 +151,8 @@ export function PaperTradePanel({ paper, broker = null, mode = "paper", onMode, 
   }, [prefill]);
 
   const at = type === "market" ? price : Number(priceText) || null;
+  // Limit or stop follows the price typed: sell above the market = sell limit, below = sell stop (and the reverse for buys).
+  const eff: PaperType = type === "market" || at == null || price == null ? type : pendingType(side, at, price);
   const sl = slOn ? Number(slText) || null : null;
   const tp = tpOn ? Number(tpText) || null : null;
   const rate = data?.chartRate ?? null;
@@ -206,11 +208,11 @@ export function PaperTradePanel({ paper, broker = null, mode = "paper", onMode, 
     if (isBroker) {
       if (lots < minLots - 1e-9) return flash(false, `${tr("The smallest size is")} ${minLots} ${tr("lots")}.`);
       // Real money: say exactly what will be sent, and ask.
-      const what = `${kindLabel(side, type)} ${lots.toFixed(2)} ${tr("lots")} ${inst.id}${type === "market" ? ` ${tr("at market")}` : ` @ ${at != null ? fmt(at) : "—"}`}`;
+      const what = `${kindLabel(side, eff)} ${lots.toFixed(2)} ${tr("lots")} ${inst.id}${type === "market" ? ` ${tr("at market")}` : ` @ ${at != null ? fmt(at) : "—"}`}`;
       const levels = `${tr("Stop")} ${sl != null ? fmt(sl) : "—"} · ${tr("Target")} ${tp != null ? fmt(tp) : "—"}`;
       if (!window.confirm(`${tr(binfo.account.live ? "REAL MONEY order" : "Order on your broker's demo account")}\n${binfo.account.label}\n\n${what}\n${levels}\n\n${tr("Send this order?")}`)) return;
     }
-    const e = await act({ action: "order", symbol: inst.id, side, type, lots, price: type === "market" ? undefined : at, sl, tp, ...(isBroker ? { ref: price, real: true } : {}) });
+    const e = await act({ action: "order", symbol: inst.id, side, type: eff, lots, price: type === "market" ? undefined : at, sl, tp, ...(isBroker ? { ref: price, real: true } : {}) });
     if (e) flash(false, tr(e));
     else { flash(true, tr(type === "market" ? "Order filled." : "Order placed.")); setView("open"); }
   };
@@ -347,7 +349,7 @@ export function PaperTradePanel({ paper, broker = null, mode = "paper", onMode, 
                   <span className="pl-pt-lab"><T>{"Execution"}</T></span>
                   <div className="pl-pt-pills" role="tablist">
                     {(["market", "limit", "stop"] as const).map((v) => (
-                      <button key={v} type="button" role="tab" aria-selected={type === v} className={type === v ? "is-on" : ""}
+                      <button key={v} type="button" role="tab" aria-selected={eff === v} className={eff === v ? "is-on" : ""}
                         onClick={() => { setType(v); if (v !== "market" && !priceText && price != null) setPriceText(fmt(price)); }}>
                         <T>{v === "market" ? "Market" : v === "limit" ? "Limit" : "Stop"}</T>
                       </button>
@@ -356,9 +358,14 @@ export function PaperTradePanel({ paper, broker = null, mode = "paper", onMode, 
                 </div>
                 {type !== "market" && (
                   <div className="pl-pt-row">
-                    <span className="pl-pt-lab"><T>{type === "limit" ? "Limit price" : "Stop price"}</T></span>
-                    <input className="pl-pt-in" inputMode="decimal" value={priceText} onChange={(e) => setPriceText(e.target.value)} aria-label={tr(type === "limit" ? "Limit price" : "Stop price")} />
+                    <span className="pl-pt-lab"><T>{"Order price"}</T></span>
+                    <input className="pl-pt-in" inputMode="decimal" value={priceText} onChange={(e) => setPriceText(e.target.value)} aria-label={tr("Order price")} />
                   </div>
+                )}
+                {type !== "market" && at != null && price != null && (
+                  <p className="pl-pt-hint">{tr(eff === "limit"
+                    ? (side === "buy" ? "Below the current price: it waits as a buy limit." : "Above the current price: it waits as a sell limit.")
+                    : (side === "buy" ? "Above the current price: it waits as a buy stop." : "Below the current price: it waits as a sell stop."))}</p>
                 )}
 
                 <div className="pl-pt-row">
@@ -421,7 +428,7 @@ export function PaperTradePanel({ paper, broker = null, mode = "paper", onMode, 
                 </div>
 
                 <button type="button" className={`pl-pt-go is-${side} ${isBroker && binfo.account.live ? "is-real" : ""}`} disabled={busy || !(lots > 0) || (type === "market" && !marketOpen && !isBroker)} onClick={submit}>
-                  <b>{busy && isBroker ? tr("Sending to your broker…") : type === "market" ? tr(side === "buy" ? "Place buy order" : "Place sell order") : `${tr("Place")} ${kindLabel(side, type).toLowerCase()}`}</b>
+                  <b>{busy && isBroker ? tr("Sending to your broker…") : type === "market" ? tr(side === "buy" ? "Place buy order" : "Place sell order") : `${tr("Place")} ${kindLabel(side, eff).toLowerCase()}`}</b>
                   <small>{lots > 0 ? lots.toFixed(2) : "—"} {tr("lots")} · {inst.id}{type !== "market" && at != null ? ` @ ${fmt(at)}` : ""}</small>
                 </button>
                 {type === "market" && !marketOpen && <p className="pl-pt-hint is-center"><T>{waiting ? "The market is open, but the price feed hasn't sent new prices yet. Try again in a few minutes, or place a limit or stop order." : "The market is closed. Place a limit or stop order instead."}</T></p>}

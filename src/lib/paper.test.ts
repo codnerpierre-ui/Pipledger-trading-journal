@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advance, cleanLots, levelsOk, lotsForRisk, pnlUsd, quoteNeedingRate, summary, triggerOk, type PaperPos } from "./paper";
+import { advance, cleanLots, levelsOk, lotsForRisk, pendingType, pnlUsd, quoteNeedingRate, summary, triggerOk, type PaperPos } from "./paper";
 
 const base: PaperPos = {
   id: "p", symbol: "EURUSD", side: "buy", lots: 1, type: "market", price: null, entry: 1.1, sl: 1.099, tp: 1.102,
@@ -48,5 +48,15 @@ describe("paper trading", () => {
     expect(s).toEqual({ balance: 10_000, equity: 10_050, open: 50, today: 25 });
     expect(lotsForRisk("EURUSD", "buy", 1.1, 1.099, 100)).toBe(1);
     expect(lotsForRisk("EURUSD", "buy", 1.1, 1.099, 0.5)).toBe(null);
+  });
+});
+
+describe("pending order type", () => {
+  it("waits as a limit on the better side of the market and as a stop on the other", () => {
+    expect(pendingType("sell", 1.06784, 1.06781)).toBe("limit");
+    expect(pendingType("sell", 1.06784, 1.0679)).toBe("stop");
+    expect(pendingType("buy", 1.09, 1.1)).toBe("limit");
+    expect(pendingType("buy", 1.11, 1.1)).toBe("stop");
+    expect(pendingType("buy", 1.1, 1.1)).toBe("limit");
   });
 });

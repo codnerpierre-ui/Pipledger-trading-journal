@@ -75,6 +75,15 @@ export function levelsOk(side: PaperSide, at: number, sl: number | null, tp: num
   return null;
 }
 
+/**
+ * A pending order at this price, the way platforms place it from the chart:
+ * a buy below the market (or a sell above it) waits as a limit, the other side as a stop.
+ */
+export function pendingType(side: PaperSide, price: number, now: number): "limit" | "stop" {
+  if (price === now) return "limit";
+  return (side === "buy" ? price < now : price > now) ? "limit" : "stop";
+}
+
 /** For a limit or stop order: is the trigger on the right side of the current price? */
 export function triggerOk(side: PaperSide, type: PaperType, price: number, now: number): string | null {
   if (type === "limit" && (side === "buy" ? price >= now : price <= now)) return side === "buy" ? "A buy limit goes below the current price." : "A sell limit goes above the current price.";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyReleases, isoDay, officialFirst, parseDatedColumn, parseEcbRate, parseSnbPolicy, parseValet, diff, isStale, newer, nextPeriod, parseSdmxJson, toQuarter, mom, parseCsv, parseEurostat, parseFredCsv, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
+import { ANNOUNCED_RATES, applyReleases, prevPeriod, releasePeriod, isoDay, officialFirst, parseDatedColumn, parseEcbRate, parseSnbPolicy, parseValet, diff, isStale, newer, nextPeriod, parseSdmxJson, toQuarter, mom, parseCsv, parseEurostat, parseFredCsv, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
 
 describe("macro parsers", () => {
   it("parses quoted CSV fields", () => {
@@ -247,3 +247,29 @@ describe("policy rates from the central banks", () => {
     expect(withLatest([{ period: "2026-11", value: 2.5 }], officialFirst(bis, bank)).at(-1)).toEqual({ period: "2026-12", value: 2.75 });
   });
 });
+
+describe("stale series and announced decisions", () => {
+  it("works out the period a release reports", () => {
+    expect(releasePeriod("2025-Q4", "2026-12")).toBe("2026-Q3");
+    expect(releasePeriod("2026-Q2", "2026-11")).toBe("2026-Q3");
+    expect(releasePeriod("2026-Q4", "2027-02")).toBe("2026-Q4");
+    expect(releasePeriod("2026-09", "2026-11")).toBe("2026-10");
+    expect(releasePeriod("2026-09", "2027-01")).toBe("2026-12");
+    expect(prevPeriod("2026-Q1")).toBe("2025-Q4");
+    expect(prevPeriod("2026-01")).toBe("2025-12");
+  });
+  it("fills a GDP series that is months behind from the latest release", () => {
+    const d = { USD: {}, EUR: {}, GBP: {}, JPY: {}, AUD: {}, CAD: {}, CHF: {}, NZD: { gdp: { key: "gdp", source: "OECD", points: [{ period: "2025-Q3", value: 0.86 }, { period: "2025-Q4", value: 0.25 }] }, unemployment: { key: "unemployment", source: "OECD", points: [{ period: "2025-Q4", value: 5.4 }] } } } as MacroData;
+    const changed = applyReleases(d, [
+      { currency: "NZD", title: "GDP q/q", time: "2026-12-16T21:45:00.000Z", previous: "0.4%", actual: "0.6%" },
+      { currency: "NZD", title: "Unemployment Rate", time: "2026-11-03T21:45:00.000Z", previous: "5.6%", actual: "5.7%" },
+    ], Date.parse("2026-12-17T06:00:00Z"));
+    expect(changed).toEqual(["NZD gdp"]);
+    expect(d.NZD.gdp!.points.slice(-2)).toEqual([{ period: "2026-Q2", value: 0.4 }, { period: "2026-Q3", value: 0.6 }]);
+    expect(d.NZD.unemployment!.points.length).toBe(1);
+  });
+  it("keeps New Zealand's announced rate", () => {
+    expect(ANNOUNCED_RATES.NZD).toEqual({ period: "2026-12-09", value: 3 });
+  });
+});
+

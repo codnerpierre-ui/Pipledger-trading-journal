@@ -2281,5 +2281,17 @@
  "Unlock": "Déverrouiller",
  "Visibility": "Visibilité",
  "Visibility on timeframes…": "Visibilité par unité de temps…",
- "Weeks and months": "Semaines et mois"
+ "Weeks and months": "Semaines et mois",
+ "Order price": "Prix de l'ordre",
+ "Below the current price: it waits as a buy limit.": "Sous le prix actuel : il attend comme buy limit.",
+ "Above the current price: it waits as a sell limit.": "Au-dessus du prix actuel : il attend comme sell limit.",
+ "Above the current price: it waits as a buy stop.": "Au-dessus du prix actuel : il attend comme buy stop.",
+ "Below the current price: it waits as a sell stop.": "Sous le prix actuel : il attend comme sell stop.",
+ "Label position": "Position des libellés",
+ "Label height": "Hauteur des libellés",
+ "Left": "Gauche",
+ "Above": "Au-dessus",
+ "On line": "Sur la ligne",
+ "Below": "En dessous",
+ "Prices": "Prix"
 }
