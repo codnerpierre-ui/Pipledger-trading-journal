@@ -149,3 +149,29 @@ describe("more tools", () => {
     expect(regression([1])).toBe(null);
   });
 });
+
+describe("tool settings like advanced charts", () => {
+  it("keeps line ends, stats, text placement and names", async () => {
+    const { cleanDrawStyle, cleanDrawings, statsOf } = await import("./drawings");
+    expect(cleanDrawStyle({ capL: "circle", capR: "none", stats: ["pct", "bogus", "range"], statsPos: "right", statsHover: true, mid: true, plabels: true, txtV: "above", txtH: "left", name: "  Key level " }))
+      .toEqual({ capL: "circle", stats: ["range", "pct"], statsPos: "right", statsHover: true, mid: true, plabels: true, txtV: "above", txtH: "left", name: "Key level" });
+    const [r] = cleanDrawings([{ id: "r", type: "rect", a: { t: 1, p: 1 }, b: { t: 2, p: 2 }, color: "#38bdf8", text: "Supply zone" }])!;
+    expect(r.text).toBe("Supply zone");
+    const [b] = cleanDrawings([{ id: "b", type: "brush", a: { t: 1, p: 1 }, b: { t: 2, p: 2 }, pts: [{ t: 1, p: 1 }, { t: 2, p: 2 }], color: "#38bdf8", text: "x" }])!;
+    expect(b.text).toBe(undefined);
+    expect(statsOf({ id: "i", type: "info", a: { t: 1, p: 1 }, color: "#fff" }).length).toBe(7);
+    expect(statsOf({ id: "t", type: "trend", a: { t: 1, p: 1 }, color: "#fff" })).toEqual([]);
+  });
+  it("places a box's text and resizes a box by any handle", async () => {
+    const { boxTextAt, resizeBox } = await import("./drawings");
+    const box = { l: 10, t: 20, r: 110, b: 70 };
+    expect(boxTextAt(box)).toEqual({ x: 60, y: 45 + 13 * 0.35, anchor: "middle" });
+    expect(boxTextAt(box, "above", "left")).toEqual({ x: 16, y: 14, anchor: "start" });
+    expect(boxTextAt(box, "below", "right", 10)).toEqual({ x: 104, y: 82, anchor: "end" });
+    const d = { id: "r", type: "rect" as const, a: { t: 100, p: 1.1 }, b: { t: 200, p: 1.2 }, color: "#fff" };
+    expect(resizeBox(d, "c1", { t: 90, p: 1.25 })).toMatchObject({ a: { t: 90, p: 1.1 }, b: { t: 200, p: 1.25 } });
+    expect(resizeBox(d, "c2", { t: 210, p: 1.05 })).toMatchObject({ a: { t: 100, p: 1.05 }, b: { t: 210, p: 1.2 } });
+    expect(resizeBox(d, "ea", { t: 50, p: 9 })).toMatchObject({ a: { t: 50, p: 1.1 }, b: d.b });
+    expect(resizeBox(d, "pb", { t: 50, p: 1.3 })).toMatchObject({ a: d.a, b: { t: 200, p: 1.3 } });
+  });
+});

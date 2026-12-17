@@ -3401,3 +3401,12 @@ html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
 .pl-wp-rfoot { display: grid; gap: 4px; }
 .pl-wp-rfoot .pl-rc-study { font-size: 12.5px; color: var(--pl-strong); }
 .pl-wp-rfoot small { font-size: 11px; color: var(--pl-faint); line-height: 1.35; }
+
+/* Tool settings: rename, info stats, drawing text */
+.pl-tvc-settitle { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.pl-tvc-rename { all: unset; cursor: pointer; padding: 2px 6px; border-radius: 6px; color: var(--pl-muted); font-size: 13px; }
+.pl-tvc-rename:hover { background: rgb(var(--pl-ink) / 0.08); color: var(--pl-strong); }
+.pl-tvc-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.pl-tvc-dtext { paint-order: stroke; stroke: var(--pl-bg); stroke-opacity: 0.55; stroke-width: 3px; stroke-linejoin: round; pointer-events: none; font-family: inherit; }
+.pl-tvc-edittext { width: 100%; margin-bottom: 8px; font-size: 12.5px; padding: 6px 10px; }
+@media (max-width: 520px) { .pl-tvc-stats { grid-template-columns: 1fr; } }
