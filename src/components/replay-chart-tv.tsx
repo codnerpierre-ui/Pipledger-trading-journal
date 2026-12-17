@@ -1839,7 +1839,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       const arcs: ReactNode[] = [];
       if (Math.abs(D) >= 3) {
         for (let k = 0, X = xa; k < 60 && (D > 0 ? X < w : X > 0); k++, X += D) {
-          arcs.push(<path key={k} d={`M${X},${ya} A${Math.abs(D) / 2},${ry} 0 0 ${D > 0 ? 1 : 0} ${X + D},${ya}`} fill="none" {...common} />);
+          arcs.push(<path key={k} d={`M${X},${ya} A${Math.abs(D) / 2},${ry} 0 0 ${D > 0 ? 1 : 0} ${X + D},${ya}`} {...common} />);
         }
       }
       body = <>{hitLine(xa, ya, xb, ya)}{arcs}</>;
