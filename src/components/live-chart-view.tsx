@@ -18,6 +18,7 @@ import { EconCharts } from "./econ-charts";
 import { eventCurrencies, pairSides, type ChartEvent } from "@/lib/pair-macro";
 import { T, useLang, useT, useTheme, useTimeZone } from "./prefs";
 import { TradingViewWidget } from "./tradingview-widget";
+import { WatchPanel, savedWatchTab, saveWatchTab, type WatchTab } from "./watch-panel";
 
 const sec = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 const money = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -25,7 +26,8 @@ const tone = (v: number | null) => (v == null ? "" : v > 0 ? "pl-up" : v < 0 ? "
 
 type Focus = { key: string; t0: number; t1: number };
 
-export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initialDrawings, premium = false }: {
+export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initialDrawings, premium = false, watchlist = [] }: {
+  watchlist?: string[];
   trades: JournalTradeLite[];
   initialSymbol: string;
   initialTf: BtTimeframe;
@@ -36,6 +38,10 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const tr = useT();
   const tz = useTimeZone();
   const [symbol, setSymbol] = useState(initialSymbol);
+  // Watchlist / alerts side panel; opens where it was left (open by default on wide screens).
+  const [wpTab, setWpTabState] = useState<WatchTab | null>(null);
+  useEffect(() => { const id = setTimeout(() => setWpTabState(savedWatchTab()), 0); return () => clearTimeout(id); }, []);
+  const setWpTab = (t: WatchTab | null) => { setWpTabState(t); saveWatchTab(t); };
   const [tf, setTf] = useState<BtTimeframe>(initialTf);
   const [candles, setCandles] = useState<Candle[]>([]);
   const [err, setErr] = useState<string | null>(null);
@@ -358,6 +364,12 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
       </button>
       </>}
       {mode === "pl" && (
+        <button type="button" className={`pl-live-wlbtn ${wpTab ? "is-on" : ""}`} aria-pressed={!!wpTab} onClick={() => setWpTab(wpTab ? null : "watch")} aria-label={tr("Watchlist")}>
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden><rect x="3.5" y="3" width="13" height="14" rx="2.5" /><path d="M7 7.5h6M7 10.5h6M7 13.5h4" /></svg>
+          <span><T>{"Watchlist"}</T></span>
+        </button>
+      )}
+      {mode === "pl" && (
         <button type="button" className={`pl-live-trade ${tradeOpen ? "is-on" : ""}`} aria-pressed={tradeOpen} onClick={() => setTradeOpen((v) => !v)}>
           <span aria-hidden>⇄</span> <T>{"Trade"}</T>{paper.data?.positions.length ? <em>{paper.data.positions.length}</em> : null}
         </button>
@@ -394,7 +406,8 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
         ) : !ready ? (
           err && !candles.length ? <div className="pl-live-empty"><T>{err}</T></div> : <div className="pl-shimmer" style={{ height: full ? "100%" : 460, borderRadius: 14, flex: full ? 1 : undefined }} />
         ) : (
-          <div className={full ? "pl-bt-fs-chart" : undefined}>
+          <div className={`pl-live-split ${wpTab ? "has-panel" : ""} ${full ? "is-full" : ""}`}>
+          <div className={full ? "pl-bt-fs-chart" : "pl-live-chartcol"}>
             {/* The same TradingView-style chart as the backtest; the classic chart takes over if it fails. */}
             <ChartBoundary fallback={
               <ReplayChart
@@ -414,6 +427,8 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
                 accountSize={paper.data?.summary.balance} riskAmount={paper.data ? Math.round(paper.data.summary.balance) / 100 : undefined}
               />
             </ChartBoundary>
+          </div>
+          <WatchPanel initial={watchlist} current={symbol} livePrice={last && !stale ? last.c : null} extras={extraPairs} onPick={changeMarket} tab={wpTab} onTab={setWpTab} />
           </div>
         )}
       </div>
