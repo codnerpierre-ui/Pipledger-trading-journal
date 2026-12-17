@@ -27,7 +27,63 @@ export interface Drawing {
   acct?: number; // positions: account size for the % risk and the stats
   ps?: PosStyle; // positions: TradingView-style look
   hidden?: boolean; // kept but not drawn (object tree eye)
+  ds?: DrawStyle; // fill, text, extension and level settings (any drawing)
+  locked?: boolean; // can't be moved or reshaped by accident
+  hideOn?: TfGroup[]; // timeframe groups it is hidden on (none: shown everywhere)
 }
+
+/** Timeframe groups for a drawing's visibility. */
+export type TfGroup = "m" | "h" | "d" | "w";
+export const TF_GROUPS: TfGroup[] = ["m", "h", "d", "w"];
+/** The group of a timeframe, from its length in seconds. */
+export const tfGroupOf = (seconds: number): TfGroup => (seconds < 3600 ? "m" : seconds < 86_400 ? "h" : seconds < 604_800 ? "d" : "w");
+/** Whether a drawing shows on a timeframe of this length. */
+export const shownOn = (d: Drawing, seconds: number) => !d.hidden && !(d.hideOn ?? []).includes(tfGroupOf(seconds));
+
+/** A drawing's look beyond its line: anything left out keeps the tool's usual look. */
+export interface DrawStyle {
+  fill?: string; // background colour (shapes, channels, ranges, Fibonacci bands)
+  fillOp?: number; // background opacity, 0–1
+  noFill?: boolean; // no background
+  txt?: string; // text colour
+  fs?: number; // text size, 9–28
+  bold?: boolean;
+  italic?: boolean;
+  extL?: boolean; // extend the line to the left
+  extR?: boolean; // extend the line to the right
+  labels?: boolean; // show the level / stats labels (default on)
+  levels?: { v: number; on: boolean }[]; // Fibonacci levels
+}
+
+/** Which settings make sense for a tool. */
+export const FILLABLE = new Set<DrawingType>(["rect", "ellipse", "triangle", "channel", "fib", "fibext", "sector"]);
+export const TEXTY = new Set<DrawingType>(["text", "fib", "fibext"]);
+export const EXTENDABLE = new Set<DrawingType>(["trend", "info"]);
+export const HAS_LEVELS = new Set<DrawingType>(["fib", "fibext"]);
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/** Keep only valid style fields. */
+export function cleanDrawStyle(raw: unknown): DrawStyle | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const out: DrawStyle = {};
+  for (const k of ["fill", "txt"] as const) if (typeof r[k] === "string" && HEX.test(r[k] as string)) out[k] = r[k] as string;
+  if (typeof r.fillOp === "number" && Number.isFinite(r.fillOp)) out.fillOp = Math.round(clamp(r.fillOp, 0, 1) * 100) / 100;
+  if (typeof r.fs === "number" && Number.isFinite(r.fs)) out.fs = Math.round(clamp(r.fs, 9, 28));
+  for (const k of ["noFill", "bold", "italic", "extL", "extR", "labels"] as const) if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
+  if (Array.isArray(r.levels) && r.levels.length <= 24) {
+    const lv = r.levels.flatMap((x) => {
+      const o = x as Record<string, unknown> | null;
+      return o && typeof o.v === "number" && Number.isFinite(o.v) && o.v >= -10 && o.v <= 10 ? [{ v: Math.round(o.v * 10000) / 10000, on: o.on !== false }] : [];
+    });
+    if (lv.length) out.levels = lv;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** The Fibonacci levels to draw: the drawing's own, or the tool's usual ones. */
+export const levelsOf = (d: Drawing): number[] =>
+  d.ds?.levels ? d.ds.levels.filter((l) => l.on).map((l) => l.v).sort((a, b) => a - b) : d.type === "fibext" ? FIB_EXT_LEVELS : FIB_LEVELS;
 
 /** How a long/short position looks (its settings dialog). Anything left out uses POS_DEFAULT. */
 export interface PosStyle {
@@ -194,7 +250,74 @@ export function cleanDrawings(raw: unknown): Drawing[] | null {
     }
     if (LINE_DASHES.includes(r.dash as LineDash)) d.dash = r.dash as LineDash;
     if (r.hidden === true) d.hidden = true;
+    const ds = cleanDrawStyle(r.ds);
+    if (ds) d.ds = ds;
+    if (r.locked === true) d.locked = true;
+    if (Array.isArray(r.hideOn)) {
+      const ho = TF_GROUPS.filter((g) => (r.hideOn as unknown[]).includes(g));
+      if (ho.length) d.hideOn = ho;
+    }
     out.push(d);
   }
   return out;
+}
+
+/** A tool's saved default look ("Template → Save as default"). */
+export interface ToolDefault { color?: string; width?: LineWidth; dash?: LineDash; ds?: DrawStyle }
+export type ToolDefaults = Partial<Record<DrawingType, ToolDefault>>;
+
+/** Keep only valid saved tool defaults. */
+export function cleanToolDefaults(raw: unknown): ToolDefaults {
+  const out: ToolDefaults = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!DRAWING_TYPES.includes(k as DrawingType) || isPosition(k as DrawingType) || !v || typeof v !== "object") continue;
+    const o = v as Record<string, unknown>;
+    const t: ToolDefault = {};
+    if (typeof o.color === "string" && HEX.test(o.color)) t.color = o.color;
+    if (LINE_WIDTHS.includes(o.width as LineWidth)) t.width = o.width as LineWidth;
+    if (LINE_DASHES.includes(o.dash as LineDash)) t.dash = o.dash as LineDash;
+    const ds = cleanDrawStyle(o.ds);
+    if (ds) t.ds = ds;
+    if (Object.keys(t).length) out[k as DrawingType] = t;
+  }
+  return out;
+}
+
+/** The look of a drawing as a tool default. */
+export const styleOf = (d: Drawing): ToolDefault => ({ color: d.color, width: d.width, dash: d.dash, ds: d.ds ? { ...d.ds } : undefined });
+
+/** A new drawing with its tool's saved look (arrows and positions keep their own colours). */
+export function withToolDefault(d: Drawing, defs: ToolDefaults): Drawing {
+  const t = defs[d.type];
+  if (!t || isPosition(d.type)) return d;
+  const out: Drawing = { ...d };
+  if (t.color && d.type !== "arrowup" && d.type !== "arrowdown") out.color = t.color;
+  if (t.width) out.width = t.width;
+  if (t.dash) out.dash = t.dash;
+  if (t.ds) out.ds = { ...t.ds };
+  return out;
+}
+
+/** "YYYY-MM-DDTHH:mm" for a time in a time zone (for a datetime-local field). */
+export function zonedInput(t: number, timeZone: string): string {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(t * 1000)).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+/** The time of a "YYYY-MM-DDTHH:mm" value read in a time zone, or null if it isn't one. */
+export function fromZonedInput(v: string, timeZone: string): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v);
+  if (!m) return null;
+  const wall = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) / 1000;
+  let t = wall;
+  // The zone's offset at that moment, refined twice so daylight-saving changes land right.
+  for (let i = 0; i < 2; i++) {
+    const shown = zonedInput(t, timeZone);
+    const s = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(shown)!;
+    const shownSec = Date.UTC(+s[1], +s[2] - 1, +s[3], +s[4], +s[5]) / 1000;
+    t += wall - shownSec;
+  }
+  return Number.isFinite(t) ? t : null;
 }
