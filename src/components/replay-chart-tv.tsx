@@ -91,7 +91,8 @@ const TV_ICONS: Record<string, ReactNode> = {
   tree: tvi(<><path d="M5 7h3M5 14h3M5 21h3M11 7h12M11 14h12M11 21h12" /></>),
   gear: tvi(<><circle cx="14" cy="14" r="3.2" /><path d="M14 3.5v3M14 21.5v3M3.5 14h3M21.5 14h3M6.6 6.6l2.1 2.1M19.3 19.3l2.1 2.1M6.6 21.4l2.1-2.1M19.3 8.7l2.1-2.1" /></>),
 };
-const TOOL_LABEL: Record<Tool, string> = {
+/** Names of the drawing tools (also used by the chart side panel's object tree). */
+export const TOOL_LABEL: Record<Tool, string> = {
   cursor: "Cross", trend: "Trend line", ray: "Ray", hline: "Horizontal line", vline: "Vertical line", fib: "Fib retracement",
   rect: "Rectangle", long: "Long position", short: "Short position", measure: "Price range", text: "Text",
   extended: "Extended line", hray: "Horizontal ray", cross: "Cross line", info: "Info line", arrow: "Arrow",
@@ -174,7 +175,8 @@ function NumField({ value, onCommit, step, min, label }: { value: number | null;
 
 const POS_KEY = "pl-pos-style";
 
-export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions, quickTrade, pickBar, overlay }: {
+export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions, quickTrade, pickBar, overlay, onHover }: {
+  onHover?: (index: number | null) => void; // the bar under the crosshair (data window)
   candles: Candle[];
   ci: number;
   trades: BtTrade[];
@@ -262,6 +264,9 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState<Drawing | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const onHoverRef = useRef(onHover);
+  useEffect(() => { onHoverRef.current = onHover; });
+  useEffect(() => { onHoverRef.current?.(hoverIdx); }, [hoverIdx]);
   const [confirmClear, setConfirmClear] = useState(false);
   const [flyout, setFlyout] = useState<string | null>(null);
   // Where a tool group's menu opens (on the page, so a scrolling toolbar can't cut it off).

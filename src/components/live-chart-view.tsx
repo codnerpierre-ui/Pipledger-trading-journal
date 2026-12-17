@@ -40,6 +40,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const [symbol, setSymbol] = useState(initialSymbol);
   // Watchlist / alerts side panel; opens where it was left (open by default on wide screens).
   const [wpTab, setWpTabState] = useState<WatchTab | null>(null);
+  const [hoverBar, setHoverBar] = useState<number | null>(null);
   useEffect(() => { const id = setTimeout(() => setWpTabState(savedWatchTab()), 0); return () => clearTimeout(id); }, []);
   const setWpTab = (t: WatchTab | null) => { setWpTabState(t); saveWatchTab(t); };
   const [tf, setTf] = useState<BtTimeframe>(initialTf);
@@ -423,12 +424,14 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
                 drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
                 fill={full} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
                 events={showEvents ? events : undefined}
+                onHover={wpTab === "data" ? setHoverBar : undefined}
                 countdown={!stale} onLevel={onLevel} onPlaceOrder={onPlaceOrder} tradeActions={tradeActions}
                 accountSize={paper.data?.summary.balance} riskAmount={paper.data ? Math.round(paper.data.summary.balance) / 100 : undefined}
               />
             </ChartBoundary>
           </div>
-          <WatchPanel initial={watchlist} current={symbol} livePrice={last && !stale ? last.c : null} extras={extraPairs} onPick={changeMarket} tab={wpTab} onTab={setWpTab} />
+          <WatchPanel initial={watchlist} current={symbol} livePrice={last && !stale ? last.c : null} extras={extraPairs} onPick={changeMarket} tab={wpTab} onTab={setWpTab}
+            drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings} candles={candles} dataIndex={hoverBar ?? ci} inst={inst} tf={tf} timeZone={tz} currencies={sides ? [sides[0], sides[1]] : evCcys} />
           </div>
         )}
       </div>

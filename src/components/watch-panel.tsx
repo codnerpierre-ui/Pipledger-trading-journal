@@ -8,8 +8,14 @@ import { WATCH_SORTS, fmtWatch, groupWatch, moveInGroup, type WatchSort } from "
 import { MarketIcon, MarketSearch } from "./chart-pickers";
 import type { AlertRow } from "./watchlist-view";
 import { T, useT } from "./prefs";
+import { CalendarTab, DataWindowTab, ObjectTreeTab, OptionsTab, ScreenerTab } from "./side-panel-tabs";
+import type { Dispatch, SetStateAction } from "react";
+import type { BtInstrument, BtTimeframe, Candle } from "@/lib/backtest";
+import type { Drawing } from "@/lib/drawings";
 
-export type WatchTab = "watch" | "alerts";
+export type WatchTab = "watch" | "alerts" | "tree" | "data" | "calendar" | "screener" | "options";
+const TABS: WatchTab[] = ["watch", "alerts", "tree", "data", "calendar", "screener", "options"];
+const TAB_LABEL: Record<WatchTab, string> = { watch: "Watchlist", alerts: "Price alerts", tree: "Object tree", data: "Data window", calendar: "Economic calendar", screener: "Screener", options: "Options screener" };
 const TAB_KEY = "pl-wp-tab";
 const SORT_KEY = "pl-wp-sort";
 const FOLD_KEY = "pl-wp-fold";
@@ -24,6 +30,11 @@ const ICON = {
   plus: ic(<path d="M10 4v12M4 10h12" />),
   sort: ic(<><path d="M6 4v12M3.5 13.5L6 16l2.5-2.5" /><path d="M14 16V4M11.5 6.5L14 4l2.5 2.5" /></>),
   edit: ic(<><path d="M4 16l1-4 8-8 3 3-8 8z" /><path d="M11.5 5.5l3 3" /></>),
+  tree: ic(<><path d="M10 3l7 3.5-7 3.5-7-3.5z" /><path d="M3 10l7 3.5 7-3.5" /><path d="M3 13.5L10 17l7-3.5" /></>),
+  data: ic(<><rect x="3" y="3.5" width="14" height="13" rx="2" /><path d="M3 8h14M8 8v8.5" /></>),
+  calendar: ic(<><rect x="3" y="4.5" width="14" height="12.5" rx="2" /><path d="M3 8.5h14M7 3v3M13 3v3" /><circle cx="7" cy="12" r=".6" fill="currentColor" /><circle cx="10" cy="12" r=".6" fill="currentColor" /><circle cx="13" cy="12" r=".6" fill="currentColor" /></>),
+  screener: ic(<><path d="M3 5h14M5.5 10h9M8 15h4" /></>),
+  options: ic(<><path d="M3 16l4.5-6 3 3.5L17 5" /><path d="M13 5h4v4" /></>),
 };
 
 /**
@@ -31,7 +42,15 @@ const ICON = {
  * the day's change, grouped by market type, a tap away from the chart; and price alerts.
  * Shares the watchlist and alerts with the Watchlist page.
  */
-export function WatchPanel({ initial, current, livePrice, extras, onPick, tab, onTab }: {
+export function WatchPanel({ initial, current, livePrice, extras, onPick, tab, onTab, drawings, setDrawings, candles, dataIndex, inst, tf, timeZone, currencies }: {
+  drawings: Drawing[];
+  setDrawings: Dispatch<SetStateAction<Drawing[]>>;
+  candles: Candle[];
+  dataIndex: number;
+  inst: BtInstrument;
+  tf: BtTimeframe;
+  timeZone: string;
+  currencies: string[];
   initial: string[];
   current: string;
   livePrice: number | null;
@@ -130,10 +149,25 @@ export function WatchPanel({ initial, current, livePrice, extras, onPick, tab, o
   const remove = (id: string) => save(symbols.filter((s) => s !== id));
 
   return (
-    <aside className={`pl-wp ${tab ? "is-open" : ""}`} aria-label={tr("Watchlist and alerts")}>
+    <aside className={`pl-wp ${tab ? "is-open" : ""} ${tab === "screener" || tab === "options" ? "is-wide" : ""}`} aria-label={tr("Side panel")}>
       {tab && (
         <div className="pl-wp-panel">
-          {tab === "watch" ? (
+          <div className="pl-wp-mtabs" role="tablist" aria-label={tr("Side panel")}>
+            {TABS.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "is-on" : ""} title={tr(TAB_LABEL[t])} aria-label={tr(TAB_LABEL[t])} onClick={() => onTab(t)}>{ICON[t]}</button>)}
+          </div>
+          {tab !== "watch" && tab !== "alerts" ? (
+            <>
+              <div className="pl-wp-head">
+                <b><T>{TAB_LABEL[tab]}</T></b>
+                <div className="pl-wp-tools"><button type="button" title={tr("Close")} aria-label={tr("Close")} onClick={() => onTab(null)}>{ICON.close}</button></div>
+              </div>
+              {tab === "tree" && <ObjectTreeTab drawings={drawings} setDrawings={setDrawings} />}
+              {tab === "data" && <DataWindowTab candles={candles} index={dataIndex} inst={inst} tf={tf} timeZone={timeZone} />}
+              {tab === "calendar" && <CalendarTab currencies={currencies} timeZone={timeZone} />}
+              {tab === "screener" && <ScreenerTab current={current} onPick={onPick} />}
+              {tab === "options" && <OptionsTab current={current} />}
+            </>
+          ) : tab === "watch" ? (
             <>
               <div className="pl-wp-head">
                 <b><T>{"Watchlist"}</T></b>
@@ -222,8 +256,10 @@ export function WatchPanel({ initial, current, livePrice, extras, onPick, tab, o
         </div>
       )}
       <nav className="pl-wp-rail" aria-label={tr("Side panel")}>
-        <button type="button" className={tab === "watch" ? "is-on" : ""} aria-pressed={tab === "watch"} title={tr("Watchlist")} aria-label={tr("Watchlist")} onClick={() => onTab(tab === "watch" ? null : "watch")}>{ICON.watch}</button>
-        <button type="button" className={tab === "alerts" ? "is-on" : ""} aria-pressed={tab === "alerts"} title={tr("Price alerts")} aria-label={tr("Price alerts")} onClick={() => onTab(tab === "alerts" ? null : "alerts")}>{ICON.alerts}</button>
+        {TABS.map((t, i) => [
+          i === 2 || i === 4 ? <i key={`s${t}`} className="pl-wp-railsep" aria-hidden /> : null,
+          <button key={t} type="button" className={tab === t ? "is-on" : ""} aria-pressed={tab === t} title={tr(TAB_LABEL[t])} aria-label={tr(TAB_LABEL[t])} onClick={() => onTab(tab === t ? null : t)}>{ICON[t]}</button>,
+        ])}
       </nav>
     </aside>
   );
@@ -317,7 +353,7 @@ function AlertsTab({ current, livePrice, onPick, onClose }: { current: string; l
 export function savedWatchTab(): WatchTab | null {
   try {
     const v = localStorage.getItem(TAB_KEY);
-    if (v === "watch" || v === "alerts") return v;
+    if (TABS.includes(v as WatchTab)) return v as WatchTab;
     if (v === "none") return null;
   } catch { /* private mode */ }
   return typeof window !== "undefined" && window.innerWidth >= 1100 ? "watch" : null;
