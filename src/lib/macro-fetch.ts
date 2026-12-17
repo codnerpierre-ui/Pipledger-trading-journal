@@ -231,6 +231,25 @@ const BANK_SOURCE: Partial<Record<MacroCcy, string>> = {
   NZD: "Reserve Bank of New Zealand (announced decision)",
 };
 
+/** The ECB's main refinancing rate by month (the month's last value; this month's is the latest day). */
+async function ecbMainRate(from: string): Promise<Point[]> {
+  const fails: string[] = [];
+  for (const freq of ["D", "B"]) {
+    try {
+      const byArea = parseSdmxCsv(await text(`https://data-api.ecb.europa.eu/service/data/FM/${freq}.U2.EUR.4F.KR.MRR_FR.LEV?startPeriod=${from}&format=csvdata`));
+      const days = byArea.get("U2") ?? [...byArea.values()][0] ?? [];
+      const month = new Map<string, number>();
+      for (const p of days) month.set(p.period.slice(0, 7), p.value);
+      const out = [...month].map(([period, value]) => ({ period, value })).sort((a, b) => a.period.localeCompare(b.period));
+      if (out.length) return out;
+      fails.push(`${freq}: no rows`);
+    } catch (e) {
+      fails.push(`${freq}: ${e instanceof Error ? e.message : "failed"}`);
+    }
+  }
+  throw new Error(fails.join(" / "));
+}
+
 /**
  * Australia's complete monthly CPI (ABS, since November 2025): annual change, all groups,
  * weighted average of the eight capitals. The BIS set only has quarterly figures.
@@ -264,7 +283,7 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   const official = officialRates();
   const stored = safe("Stored releases", storedReleases());
   const keptP = safe("Kept figures", db.macroPoint.findMany() as Promise<KeptPoint[]>);
-  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usPpi, usUnemp, usGdp, usRate, euUnemp, euHicp, euGdp, ukUnemp, ukGdp, ca, auUnemp, auGdp, jpUnemp, jpGdp, chUnemp, chGdp, nzUnemp, auCpi] = await Promise.all([
+  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usPpi, usUnemp, usGdp, usRate, euUnemp, euHicp, euGdp, ukUnemp, ukGdp, ca, auUnemp, auGdp, jpUnemp, jpGdp, chUnemp, chGdp, nzUnemp, auCpi, euMro] = await Promise.all([
     safe("BIS policy rates", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/M.${bisAreas}/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
     safe("BIS policy rates (daily)", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${bisAreas}/all?lastNObservations=1&format=csv`).then(parseSdmxCsv)),
     safe("BIS CPI", text(`https://stats.bis.org/api/v1/data/WS_LONG_CPI/M.${bisAreas}.771/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
@@ -309,6 +328,7 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
     safe("FRED Switzerland GDP", fred("CLVMNACSCAB1GQCH", `${Number(start.slice(0, 4)) - 1}-01-01`)),
     safe("FRED New Zealand unemployment", fred("LRHUTTTTNZQ156S", `${Number(start.slice(0, 4)) - 1}-01-01`)),
     safe("ABS monthly CPI", absMonthlyCpi(start)),
+    safe("ECB main refinancing rate", ecbMainRate(`${start}-01`)),
   ]);
 
   const data = Object.fromEntries(MACRO_CCYS.map((c) => [c, {}])) as MacroData;
@@ -328,6 +348,9 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
     put(c, "unemployment", unemp?.get(oecd) ?? unempQ?.get(oecd), "OECD labour statistics");
     put(c, "gdp", (gdp?.get(oecd) ? tail(gdp.get(oecd)!, 12) : undefined), "OECD quarterly national accounts");
   }
+  // The euro's headline rate is the ECB's main refinancing rate, the one the economic calendar
+  // (and most traders) quote; the BIS set carries the deposit rate since September 2024.
+  if (euMro?.length) put("EUR", "rate", euMro, "European Central Bank (main refinancing rate)");
   // National statistics offices publish sooner than the OECD sets.
   put("GBP", "unemployment", ukUnemp ?? undefined, "Office for National Statistics");
   put("GBP", "gdp", (ukGdp ? tail(ukGdp, 12) : undefined), "Office for National Statistics");

@@ -22,7 +22,7 @@ export function rateChangeEvents(byArea: Map<string, Point[]>): CalEvent[] {
       if (Math.abs(b.value - a.value) < 0.001 || !/^\d{4}-\d{2}-\d{2}$/.test(b.period)) continue;
       out.push({
         id: `${c}-rate-change-${b.period}`,
-        title: `${AREAS[c].bank}${c === "EUR" ? " deposit" : ""} rate ${b.value > a.value ? "hike" : "cut"} (in effect)`,
+        title: `${AREAS[c].bank}${c === "EUR" ? " refinancing" : ""} rate ${b.value > a.value ? "hike" : "cut"} (in effect)`,
         currency: c,
         time: `${b.period}T00:00:00.000Z`,
         allDay: true,
