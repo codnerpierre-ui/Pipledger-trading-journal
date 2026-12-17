@@ -35,3 +35,22 @@ describe("options chains", () => {
     expect(underlyingFor("BTCUSD")).toBe(null);
   });
 });
+
+describe("Tradier chains", () => {
+  it("reads expiries and one expiry's chain", async () => {
+    const { parseTradierChain, parseTradierExpiries } = await import("./options");
+    expect(parseTradierExpiries({ expirations: { date: ["2027-01-15", "2026-12-18", "bad"] } })).toEqual(["2026-12-18", "2027-01-15"]);
+    expect(parseTradierExpiries({ expirations: { date: "2026-12-18" } })).toEqual(["2026-12-18"]);
+    expect(parseTradierExpiries({ expirations: null })).toEqual([]);
+    const c = parseTradierChain({ options: { option: [
+      { symbol: "SPY261218C00600000", strike: 600, option_type: "call", open_interest: 1200, volume: 300, bid: 5.1, ask: 5.3, expiration_date: "2026-12-18", greeks: { mid_iv: 0.14 } },
+      { strike: 600, option_type: "put", open_interest: 900, volume: 500 },
+      { strike: "x", option_type: "call" },
+    ] } }, "2026-12-18");
+    expect(c).toEqual([
+      { expiry: "2026-12-18", type: "C", strike: 600, oi: 1200, volume: 300, iv: 0.14, bid: 5.1, ask: 5.3 },
+      { expiry: "2026-12-18", type: "P", strike: 600, oi: 900, volume: 500, iv: null, bid: null, ask: null },
+    ]);
+    expect(parseTradierChain({ options: null }, "2026-12-18")).toEqual([]);
+  });
+});

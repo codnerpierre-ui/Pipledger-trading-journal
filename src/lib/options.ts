@@ -95,3 +95,25 @@ export function summarizeChain(options: OptionQuote[], price: number | null, tod
     rows: near.map((s) => ({ strike: s, callOi: at(s, "C")?.oi ?? 0, putOi: at(s, "P")?.oi ?? 0, callVol: at(s, "C")?.volume ?? 0, putVol: at(s, "P")?.volume ?? 0, callIv: at(s, "C")?.iv ?? null, putIv: at(s, "P")?.iv ?? null })),
   };
 }
+
+/** Read a Tradier chain (one expiry): {options:{option:[{strike, option_type, open_interest, volume, greeks:{mid_iv}}]}}. */
+export function parseTradierChain(raw: unknown, expiry: string): OptionQuote[] {
+  const o = ((raw ?? {}) as { options?: { option?: unknown } | null }).options?.option;
+  const list = Array.isArray(o) ? o : o ? [o] : [];
+  const out: OptionQuote[] = [];
+  for (const r of list as Record<string, unknown>[]) {
+    const strike = num(r.strike);
+    const type = r.option_type === "call" ? "C" : r.option_type === "put" ? "P" : null;
+    if (strike == null || !type) continue;
+    const g = (r.greeks ?? {}) as Record<string, unknown>;
+    out.push({ expiry: typeof r.expiration_date === "string" ? r.expiration_date : expiry, type, strike, oi: num(r.open_interest) ?? 0, volume: num(r.volume) ?? 0, iv: num(g.mid_iv), bid: num(r.bid), ask: num(r.ask) });
+  }
+  return out;
+}
+
+/** Tradier's list of expiries: {expirations:{date:["2026-12-18", …]}}. */
+export function parseTradierExpiries(raw: unknown): string[] {
+  const d = ((raw ?? {}) as { expirations?: { date?: unknown } | null }).expirations?.date;
+  const list = Array.isArray(d) ? d : typeof d === "string" ? [d] : [];
+  return list.filter((x): x is string => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x)).sort();
+}
