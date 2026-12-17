@@ -293,7 +293,7 @@ export function OptionsTab({ current }: { current: string }) {
         const r = await fetch(`/api/market/options?symbol=${sym}${expiry ? `&expiry=${expiry}` : ""}`);
         const j = await r.json();
         if (off) return;
-        if (!r.ok) { setErr(j.error ?? "Options data is unavailable right now."); setData(null); }
+        if (!r.ok || j.error) { setErr(j.error ?? "Options data is unavailable right now."); setData(null); }
         else { setData(j as OptionsData); setErr(null); }
       } catch { if (!off) setErr("Options data is unavailable right now."); }
       finally { if (!off) setLoading(false); }

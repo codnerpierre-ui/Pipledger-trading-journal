@@ -28,6 +28,7 @@ export async function GET(request: NextRequest) {
     );
   } catch (e) {
     console.error("options", u.id, e);
-    return Response.json({ error: "Options data is unavailable right now." }, { status: 502 });
+    // The reason helps tell a blocked source from a passing outage (it holds no secrets).
+    return Response.json({ error: "Options data is unavailable right now.", detail: String(e instanceof Error ? e.message : e).slice(0, 160) }, { status: 200, headers: { "Cache-Control": "no-store" } });
   }
 }
