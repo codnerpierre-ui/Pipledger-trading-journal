@@ -3443,3 +3443,15 @@ html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
 .pl-tvc-tradebar .pl-tvc-looks-seg button.is-on { color: var(--pl-strong); background: rgb(var(--pl-surface)); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
 .pl-tvc-looks { overflow-y: auto; overscroll-behavior: contain; }
 .pl-tvc-looks.is-up { top: auto; bottom: calc(100% + 4px); }
+
+/* Currency index on Lightweight Charts (pan, zoom, − + A like TradingView / mataf) */
+.pl-ix-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.pl-ix-chart { position: relative; }
+.pl-ix-host { position: absolute; inset: 0; touch-action: none; }
+.pl-ix-zoom { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); z-index: 5; display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: rgb(var(--pl-surface) / 0.85); border: 1px solid var(--pl-line-2); backdrop-filter: blur(6px); opacity: 0.75; transition: opacity 0.15s ease; }
+.pl-ix-chart:hover .pl-ix-zoom, .pl-ix-zoom:focus-within { opacity: 1; }
+.pl-ix-zoom button { min-width: 32px; height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--pl-muted); font: 600 16px var(--pl-mono); cursor: pointer; }
+.pl-ix-zoom button:hover { color: var(--pl-strong); background: rgb(var(--pl-ink) / 0.08); }
+.pl-ix-zoom .pl-ix-auto { font-size: 13px; font-weight: 700; }
+.pl-ix-zoom .pl-ix-auto.is-on { color: #2962ff; }
+html.light .pl-ix-zoom .pl-ix-auto.is-on { color: #1e53e5; }
