@@ -410,7 +410,7 @@ export function applyDecision(ind: Indicator, d: RateDecision, memo: DecisionMem
 
 const num = (v: string | null) => {
   if (v == null) return null;
-  const n = Number(v.replace(/[%\s]/g, "").replace(/^\+/, ""));
+  const n = Number(v.replace(/[%\s]/g, "").replace(/^[+<>~]/, ""));
   return Number.isFinite(n) ? n : null;
 };
 const monthIndex = (period: string) => {
