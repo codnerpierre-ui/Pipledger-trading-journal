@@ -2476,5 +2476,14 @@
  "Hide favourites bar": "Ocultar barra de favoritos",
  "Favourite tools": "Herramientas favoritas",
  "Lay out in a row": "Poner en fila",
- "Lay out in a column": "Poner en columna"
+ "Lay out in a column": "Poner en columna",
+ "What the trade shows": "Qué muestra la operación",
+ "Show trades as": "Mostrar operaciones como",
+ "Position box": "Caja de posición",
+ "Stop and target labels": "Etiquetas de stop y objetivo",
+ "Show the labels": "Mostrar las etiquetas",
+ "Percentage": "Porcentaje",
+ "Amount": "Monto",
+ "Entry label": "Etiqueta de entrada",
+ "Drag a stop or target line, or its label, to move it.": "Arrastra una línea de stop u objetivo, o su etiqueta, para moverla."
 }

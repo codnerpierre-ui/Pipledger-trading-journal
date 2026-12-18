@@ -13,7 +13,7 @@ import {
 } from "lightweight-charts";
 import { BT_TIMEFRAMES, TF_LABEL, isDayTf, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
 import { anchoredVwap, forecastOutcome, ghostCandles, volumeProfile } from "@/lib/forecast-tools";
-import { DRAW_COLORS, EXTENDABLE, FILLABLE, HAS_LEVELS, LINE_DASHES, LINE_WIDTHS, MAX_BRUSH_POINTS, TEXTY, barPos, barTime, BOX_TOOLS, LINE_TOOLS, LINE_CAPS, STATS_TOOLS, STAT_KEYS, STAT_LABEL, boxTextAt, canHaveText, resizeBox, statsOf, type StatKey, type LineCap, cleanPosStyle, dashArray, defaultLevels, fibExtPrice, fibLabel, regression, FIB_TIME_SEQ, GANN_FAN, fibPrice, hexA, isPosition, isStroke, levelsOf, posStyle, shownOn, styleOf, threePoint, twoPoint, cleanToolDefaults, withToolDefault, zonedInput, fromZonedInput, TF_GROUPS, type DrawStyle, type Drawing, type PosStyle, type Pt, type TfGroup, type ToolDefaults } from "@/lib/drawings";
+import { DRAW_COLORS, EXTENDABLE, FILLABLE, HAS_LEVELS, LINE_DASHES, LINE_WIDTHS, MAX_BRUSH_POINTS, TEXTY, barPos, barTime, BOX_TOOLS, LINE_TOOLS, LINE_CAPS, STATS_TOOLS, STAT_KEYS, STAT_LABEL, boxTextAt, canHaveText, resizeBox, statsOf, type StatKey, type LineCap, cleanPosStyle, cleanTradeLook, levelText, tradeLook as fullTradeLook, type TradeLook, dashArray, defaultLevels, fibExtPrice, fibLabel, regression, FIB_TIME_SEQ, GANN_FAN, fibPrice, hexA, isPosition, isStroke, levelsOf, posStyle, shownOn, styleOf, threePoint, twoPoint, cleanToolDefaults, withToolDefault, zonedInput, fromZonedInput, TF_GROUPS, type DrawStyle, type Drawing, type PosStyle, type Pt, type TfGroup, type ToolDefaults } from "@/lib/drawings";
 import { pipValueUsd } from "@/lib/pips";
 import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, rsi, sma, stochastic, type ChartStyle, type Series, type Studies } from "@/lib/indicators";
 import { useSize } from "./dashboard/ui";
@@ -414,6 +414,21 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const [menuOpen, setMenuOpen] = useState(false);
   const [tradeSel, setTradeSel] = useState<string | null>(null);
   const [closeMenu, setCloseMenu] = useState(false);
+  // How open trades show: entry + stop/target lines (default) or the full position box; which label parts show.
+  const [lookRaw, setLookRaw] = useState<TradeLook>({});
+  const [lookMenu, setLookMenu] = useState(false);
+  useEffect(() => {
+    let v: TradeLook = {};
+    try { v = cleanTradeLook(JSON.parse(localStorage.getItem("pl-trade-look") ?? "{}")); } catch {}
+    const id = setTimeout(() => setLookRaw(v), 0);
+    return () => clearTimeout(id);
+  }, []);
+  const tLook = fullTradeLook(lookRaw);
+  const setTLook = (patch: TradeLook) => setLookRaw((l) => {
+    const next = cleanTradeLook({ ...l, ...patch });
+    try { localStorage.setItem("pl-trade-look", JSON.stringify(next)); } catch {}
+    return next;
+  });
   const [posMenu, setPosMenu] = useState(false); // the list of positions on the chart
   // The one-tap Sell / Buy bar can be tucked into a small chip (kept on this device).
   const [quickHidden, setQuickHidden] = useState(false);
@@ -427,7 +442,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     try { window.localStorage.setItem("pl-quick-hidden", q ? "0" : "1"); } catch {}
     return !q;
   }); // the selected trade's "close how much" chips
-  useEffect(() => { const id = setTimeout(() => setCloseMenu(false), 0); return () => clearTimeout(id); }, [tradeSel]);
+  useEffect(() => { const id = setTimeout(() => { setCloseMenu(false); setLookMenu(false); }, 0); return () => clearTimeout(id); }, [tradeSel]);
   const [pickX, setPickX] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const [geoTick, setGeoTick] = useState(0);
@@ -2004,6 +2019,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
    * pips, % and amounts, the move so far shaded, and the open P&L in the middle.
    */
   const tradeBox = (t: BtTrade): [number, number] => {
+    if (tLook.view === "lines") return [0, w];
     const xa = Math.max(0, x(barPos(times, t.openT, step)));
     const xNow = x(ci);
     return [xa, Math.min(w, Math.max(xNow + slot * 10, xa + 90))];
@@ -2044,6 +2060,51 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const midW = Math.max(...mid.map((q) => q.length), 4) * st.pfs * 0.58 + 14;
     const midH = mid.length * lh + 6;
     const midUp = t.usd != null ? t.usd >= 0 : rNow >= 0;
+    if (tLook.view === "lines") {
+      // MT5 / TradingView style: an entry line, and stop and target lines that can be dragged.
+      const fs = st.fs;
+      const lab = (lines: string[]) => Math.max(...lines.map((q) => q.length), 4) * fs * 0.58 + 14;
+      const sideTxt = t.pending ? `${long ? "Buy" : "Sell"} ${t.pending}` : long ? "Buy" : "Sell";
+      const pnlTxt = t.pending ? null : t.usd != null ? `${t.usd >= 0 ? "+" : ""}${money2(t.usd)} (${pipsNow})` : money ? `${pnl >= 0 ? "+" : ""}${money2(pnl)} (${rNow >= 0 ? "+" : ""}${rNow.toFixed(2)}R)` : `${pipsNow} (${rNow >= 0 ? "+" : ""}${rNow.toFixed(2)}R)`;
+      const lots = t.lots != null ? t.lots.toFixed(2) : qty != null ? String(qty) : null;
+      const entryTxt = [sideTxt, tLook.lots && lots ? lots : "", tLook.pnl && pnlTxt ? pnlTxt : ""].filter(Boolean).join(" · ");
+      const ew = lab([entryTxt]);
+      const ox = x(barPos(times, t.openT, step));
+      const ecx = Math.min(Math.max(ox + ew / 2 + 8, ew / 2 + 8), Math.max(ew / 2 + 8, w * 0.55));
+      const lvX = (txt: string) => Math.max(lab([txt]) / 2 + 4, w - 40 - lab([txt]) / 2);
+      const tpTxt = yt != null ? levelText("tp", { price: fmt(t.tp!), pips: pips(reward!), pct: pct(t.tp!), amount: money ? `$${money2(t.risk * rr!)}` : null }, tLook) : "";
+      const slTxt = !t.noStop ? levelText("sl", { price: fmt(t.sl), pips: pips(Math.abs(t.entry - t.sl)), pct: pct(t.sl), amount: money ? (slMoney < 0 ? `-$${money2(-slMoney)}` : `+$${money2(slMoney)}`) : null }, tLook) : "";
+      const showLv = tLook.labels && st.labels !== "never" && (st.labels !== "selected" || isSel);
+      const lvTag = (which: "sl" | "tp", yy: number, txt: string, color: string) => {
+        const cx = lvX(txt);
+        const lw2 = lab([txt]);
+        return (
+          <g key={`lv-${which}`}>
+            {tag(cx, yy, [txt], color, st.txt, undefined, fs)}
+            {onLevel && tool === "cursor" && (
+              <rect x={cx - lw2 / 2} y={yy - fs / 2 - 5} width={lw2} height={fs + 10} fill="transparent" pointerEvents="all" data-hit="level" data-id={t.id} data-which={which} style={{ cursor: "ns-resize" }} />
+            )}
+          </g>
+        );
+      };
+      return (
+        <g key={t.id} className={`pl-tvc-pos is-trade is-lines ${t.pending ? "is-pending" : ""} ${isSel ? "is-sel" : ""}`} pointerEvents="none">
+          {yt != null && <line x1={0} x2={w} y1={yt} y2={yt} stroke={st.tp} strokeWidth={isSel ? 1.6 : 1.1} strokeDasharray="6 4" />}
+          {!t.noStop && <line x1={0} x2={w} y1={ys} y2={ys} stroke={t.sl === t.entry ? "#787b86" : st.sl} strokeWidth={isSel ? 1.6 : 1.1} strokeDasharray="6 4" />}
+          <line x1={0} x2={w} y1={ya} y2={ya} stroke={long ? "#2962ff" : "#f23645"} strokeWidth={isSel ? 1.8 : 1.3} strokeDasharray={t.pending ? "5 4" : undefined} />
+          {showLv && yt != null && lvTag("tp", yt, tpTxt, hexA(st.tp, st.tagOp))}
+          {showLv && !t.noStop && lvTag("sl", ys, slTxt, t.sl === t.entry ? "#787b86" : hexA(st.sl, st.tagOp))}
+          {tag(ecx, ya, [entryTxt], hexA(t.pending ? st.idle : midUp ? st.win : st.loss, st.pop), st.ptxt, undefined, st.pfs)}
+          {isSel && <rect x={ecx - ew / 2 - 2} y={ya - (st.pfs + 9) / 2 - 2} width={ew + 4} height={st.pfs + 13} rx={5} fill="none" stroke="#fff" strokeWidth={1.5} />}
+          {editable && tool === "cursor" && (
+            <g pointerEvents="all">
+              <rect x={0} width={w} y={ya - 6} height={12} fill="transparent" data-hit="trade" data-id={t.id} style={{ cursor: "pointer" }} />
+              <rect x={ecx - ew / 2} y={ya - (st.pfs + 9) / 2} width={ew} height={st.pfs + 9} fill="transparent" data-hit="trade" data-id={t.id} style={{ cursor: "pointer" }} />
+            </g>
+          )}
+        </g>
+      );
+    }
     return (
       <g key={t.id} className={`pl-tvc-pos is-trade ${t.pending ? "is-pending" : ""} ${isSel ? "is-sel" : ""}`} pointerEvents="none">
         {yt != null && <rect x={l} width={r - l} y={Math.min(yt, ya)} height={Math.abs(yt - ya)} fill={hexA(st.tp, st.op)} />}
@@ -2116,13 +2177,37 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         <button type="button" onClick={() => (hasTp ? tradeActions.setLevel(t.id, "tp", null) : addLevel("tp"))} className={hasTp ? "is-on is-tp" : ""}>{hasTp ? "✕ TP" : "+ TP"}</button>
         <button type="button" className={`is-close ${closeMenu ? "is-open" : ""}`} aria-expanded={!t.pending && tradeActions.partial ? closeMenu : undefined}
           onClick={() => {
-            if (!t.pending && tradeActions.partial) { setCloseMenu((m) => !m); return; }
+            if (!t.pending && tradeActions.partial) { setCloseMenu((m) => !m); setLookMenu(false); return; }
             tradeActions.close(t.id);
             setTradeSel(null);
           }}>
           {tr(t.pending ? "Cancel order" : "Close")}{!t.pending && tradeActions.partial ? " ▾" : ""}
         </button>
+        <button type="button" className={`is-look ${lookMenu ? "is-open" : ""}`} aria-expanded={lookMenu} aria-label={tr("What the trade shows")} title={tr("What the trade shows")} onClick={() => { setLookMenu((m) => !m); setCloseMenu(false); }}>
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M2 10s3-5.5 8-5.5S18 10 18 10s-3 5.5-8 5.5S2 10 2 10z" /><circle cx="10" cy="10" r="2.4" /></svg>
+        </button>
         <button type="button" className="is-x" aria-label={tr("Done")} onClick={() => setTradeSel(null)}>✓</button>
+        {lookMenu && (
+          <div className={`pl-tvc-looks ${barTop > h / 2 ? "is-up" : ""}`} style={{ maxHeight: Math.max(160, barTop > h / 2 ? barTop - 8 : h - barTop - 56) }} role="menu" aria-label={tr("What the trade shows")}>
+            <div className="pl-tvc-looks-seg" role="group" aria-label={tr("Show trades as")}>
+              <button type="button" className={tLook.view === "lines" ? "is-on" : ""} aria-pressed={tLook.view === "lines"} onClick={() => setTLook({ view: "lines" })}>{tr("Lines")}</button>
+              <button type="button" className={tLook.view === "box" ? "is-on" : ""} aria-pressed={tLook.view === "box"} onClick={() => setTLook({ view: "box" })}>{tr("Position box")}</button>
+            </div>
+            {tLook.view === "lines" && <>
+              <b>{tr("Stop and target labels")}</b>
+              {([["labels", "Show the labels"], ["price", "Price"], ["pips", "Pips"], ["pct", "Percentage"], ["amount", "Amount"]] as const).map(([k, label]) => (
+                <label key={k} className={`pl-rc-study ${k !== "labels" && !tLook.labels ? "is-off" : ""}`}>
+                  <input type="checkbox" checked={tLook[k]} disabled={k !== "labels" && !tLook.labels} onChange={(e) => setTLook({ [k]: e.target.checked })} /><span>{tr(label)}</span>
+                </label>
+              ))}
+              <b>{tr("Entry label")}</b>
+              {([["lots", "Lots"], ["pnl", "Open P&L"]] as const).map(([k, label]) => (
+                <label key={k} className="pl-rc-study"><input type="checkbox" checked={tLook[k]} onChange={(e) => setTLook({ [k]: e.target.checked })} /><span>{tr(label)}</span></label>
+              ))}
+              <p className="pl-tvc-note">{tr("Drag a stop or target line, or its label, to move it.")}</p>
+            </>}
+          </div>
+        )}
         {closeMenu && !t.pending && tradeActions.partial && (
           <div className="pl-tvc-partial" role="menu" aria-label={tr("Close part of the position")}>
             <span>{tr("Close")}</span>
