@@ -243,6 +243,41 @@ export function cleanPosStyle(raw: unknown): PosStyle | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
+/**
+ * How open trades and orders show on the chart. "lines": an entry line and stop/target lines across the chart
+ * (the long/short position tool already shows the full box); "box": the full position box.
+ */
+export interface TradeLook {
+  view?: "lines" | "box";
+  price?: boolean; // stop/target price in their labels
+  pips?: boolean; // distance in pips
+  pct?: boolean; // distance in %
+  amount?: boolean; // money at the stop / at the target
+  pnl?: boolean; // open P&L on the entry label
+  lots?: boolean; // lots on the entry label
+  labels?: boolean; // stop/target labels at all
+}
+export const TRADE_LOOK_DEFAULT: Required<TradeLook> = { view: "lines", price: true, pips: false, pct: true, amount: true, pnl: true, lots: true, labels: true };
+export function cleanTradeLook(raw: unknown): TradeLook {
+  if (!raw || typeof raw !== "object") return {};
+  const r = raw as Record<string, unknown>;
+  const out: TradeLook = {};
+  if (r.view === "lines" || r.view === "box") out.view = r.view;
+  for (const k of ["price", "pips", "pct", "amount", "pnl", "lots", "labels"] as const) if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
+  return out;
+}
+export const tradeLook = (raw?: TradeLook | null): Required<TradeLook> => ({ ...TRADE_LOOK_DEFAULT, ...cleanTradeLook(raw) });
+/** A stop or target label from the parts the trader keeps: "TP 3808.98 · 2.83% · $209.66". */
+export function levelText(which: "sl" | "tp", parts: { price: string; pips: string; pct: string; amount: string | null }, look: Required<TradeLook>): string {
+  return [
+    which === "tp" ? "TP" : "SL",
+    look.price ? parts.price : "",
+    look.pips ? `${parts.pips} pips` : "",
+    look.pct ? parts.pct : "",
+    look.amount && parts.amount ? parts.amount : "",
+  ].filter(Boolean).join(" · ");
+}
+
 export type LineWidth = 1 | 2 | 3 | 4;
 export type LineDash = "solid" | "dashed" | "dotted";
 export const LINE_WIDTHS: LineWidth[] = [1, 2, 3, 4];

@@ -3430,3 +3430,16 @@ html.light .pl-tvc-auto.is-on { color: #1e53e5 !important; }
 .pl-tvc-favbar.is-vert .pl-tvc-favsep { width: 22px; height: 1px; margin: 2px 0; }
 .pl-tvc-favtoggle.is-toggle svg { color: #facc15; }
 @media (max-width: 560px) { .pl-tvc-favbar > button { width: 38px; height: 38px; } }
+
+/* Trade look menu (lines vs box, which label parts show) */
+.pl-tvc-tradebar button.is-look { display: grid; place-items: center; padding: 7px 8px; color: var(--pl-muted); }
+.pl-tvc-tradebar button.is-look.is-open { color: var(--pl-strong); background: rgb(var(--pl-ink) / 0.08); }
+.pl-tvc-looks { position: absolute; right: 0; top: calc(100% + 4px); z-index: 2; width: 236px; display: grid; gap: 4px; padding: 10px; border-radius: 12px; border: 1px solid var(--pl-line-2); background: rgb(var(--pl-surface) / 0.98); box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.8); }
+.pl-tvc-looks > b { margin-top: 6px; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pl-muted); }
+.pl-tvc-looks .pl-rc-study.is-off { opacity: 0.45; }
+.pl-tvc-looks .pl-tvc-note { margin: 4px 0 0; font-size: 11px; }
+.pl-tvc-looks-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 10px; background: rgb(var(--pl-ink) / 0.06); }
+.pl-tvc-tradebar .pl-tvc-looks-seg button { text-align: center; padding: 6px 4px; font-size: 12px; color: var(--pl-muted); }
+.pl-tvc-tradebar .pl-tvc-looks-seg button.is-on { color: var(--pl-strong); background: rgb(var(--pl-surface)); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+.pl-tvc-looks { overflow-y: auto; overscroll-behavior: contain; }
+.pl-tvc-looks.is-up { top: auto; bottom: calc(100% + 4px); }

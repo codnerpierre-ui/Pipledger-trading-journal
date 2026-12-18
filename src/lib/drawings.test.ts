@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barPos, barTime, cleanDrawings, fibPrice } from "./drawings";
+import { barPos, barTime, cleanDrawings, cleanTradeLook, fibPrice, levelText, tradeLook, type TradeLook } from "./drawings";
 
 describe("chart drawings", () => {
   const times = [100, 200, 300, 600];
@@ -173,5 +173,20 @@ describe("tool settings like advanced charts", () => {
     expect(resizeBox(d, "c2", { t: 210, p: 1.05 })).toMatchObject({ a: { t: 100, p: 1.05 }, b: { t: 210, p: 1.2 } });
     expect(resizeBox(d, "ea", { t: 50, p: 9 })).toMatchObject({ a: { t: 50, p: 1.1 }, b: d.b });
     expect(resizeBox(d, "pb", { t: 50, p: 1.3 })).toMatchObject({ a: d.a, b: { t: 200, p: 1.3 } });
+  });
+});
+
+describe("trade look on the chart", () => {
+  it("defaults to lines with price, % and amount", () => {
+    const l = tradeLook(null);
+    expect(l.view).toBe("lines");
+    expect(levelText("tp", { price: "3808.98", pips: "1048", pct: "2.83%", amount: "$209.66" }, l)).toBe("TP · 3808.98 · 2.83% · $209.66");
+  });
+  it("hides what the trader turns off and drops bad values", () => {
+    const l = tradeLook({ amount: false, pct: false, pips: true, view: "nope" } as unknown as TradeLook);
+    expect(l.view).toBe("lines");
+    expect(levelText("sl", { price: "3656.32", pips: "478", pct: "1.29%", amount: "$95.66" }, l)).toBe("SL · 3656.32 · 478 pips");
+    expect(levelText("sl", { price: "1", pips: "2", pct: "3%", amount: null }, tradeLook({ price: false, pct: false }))).toBe("SL");
+    expect(cleanTradeLook({ view: "box", pnl: "yes" })).toEqual({ view: "box" });
   });
 });
