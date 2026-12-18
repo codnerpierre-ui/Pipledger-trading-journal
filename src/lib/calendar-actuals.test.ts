@@ -100,6 +100,23 @@ describe("rate decisions", () => {
     expect(rateFromHeadline(fed, "Bank of Canada hikes rates by 25 bps")).toBeNull();
     expect(rateFromHeadline(fed, "Fed's Waller says rates are in a good place")).toBeNull();
   });
+  it("reads the BoJ's decision, which can come before Forex Factory's placeholder time", () => {
+    const boj = ev("boj", "JPY", "BOJ Policy Rate", "2026-12-18T03:30:00Z", "<1.50%", "<1.25%");
+    expect(rateFromHeadline(boj, "BoJ raises short-term rate to 1.5% from 1.25%, says it will continue to raise rates")).toBe("1.50%");
+    expect(rateFromHeadline(boj, "Bank of Japan hikes rates by 25 bps")).toBe("1.50%");
+    expect(rateFromHeadline(boj, "BOJ keeps rates unchanged")).toBe("1.25%");
+    expect(rateFromHeadline(boj, "BoJ raises rates to around 1.5%, as expected")).toBe("1.50%");
+    expect(rateFromHeadline(boj, "BoJ expected to raise rates to 1.5% on Friday")).toBeNull();
+    expect(rateFromHeadline(boj, "BoJ seen hiking rates to 1.5%")).toBeNull();
+    const m = matchRateDecisions([boj], [
+      { text: "BoJ raises rates by 25 bps to 1.50%", date: "2026-12-18T03:02:00Z" },
+    ]);
+    expect(m.get("boj")).toEqual({ actual: "1.50%", at: "2026-12-18T03:02:00Z" });
+    const early = matchRateDecisions([ev("fed", "USD", "Federal Funds Rate", "2026-12-09T19:00:00Z", "4.25%", "4.00%")], [
+      { text: "Fed hikes rates by 25 bps to 4.25%", date: "2026-12-09T18:00:00Z" },
+    ]);
+    expect(early.size).toBe(0);
+  });
   it("only uses headlines from the decision time", () => {
     const m = matchRateDecisions([fed], [
       { text: "Fed hikes rates by 25 bps to 4.25%", date: "2026-12-08T19:00:00Z" },

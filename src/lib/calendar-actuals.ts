@@ -100,11 +100,15 @@ export function parseVsHeadline(title: string): Omit<Release, "outlook"> | null 
 }
 
 /** Each central bank's rate event on Forex Factory, and how headlines name the bank. */
-const RATE_EVENTS: { ccy: string; title: RegExp; bank: RegExp }[] = [
+/**
+ * early: minutes before the listed time a decision headline still counts. The BoJ has no fixed time: Forex
+ * Factory lists a placeholder (03:30 UTC) and the statement can land from about 02:30 UTC.
+ */
+const RATE_EVENTS: { ccy: string; title: RegExp; bank: RegExp; early?: number }[] = [
   { ccy: "USD", title: /federal funds rate/i, bank: /\b(fed|fomc|federal reserve)\b/i },
   { ccy: "EUR", title: /main refinancing rate|deposit facility rate/i, bank: /\b(ecb|european central bank)\b/i },
   { ccy: "GBP", title: /official bank rate/i, bank: /\b(boe|bank of england)\b/i },
-  { ccy: "JPY", title: /boj policy rate/i, bank: /\b(boj|bank of japan)\b/i },
+  { ccy: "JPY", title: /boj policy rate/i, bank: /\b(boj|bank of japan)\b/i, early: 150 },
   { ccy: "CAD", title: /overnight rate/i, bank: /\b(boc|bank of canada)\b/i },
   { ccy: "AUD", title: /^cash rate/i, bank: /\b(rba|reserve bank of australia)\b/i },
   { ccy: "NZD", title: /official cash rate/i, bank: /\b(rbnz|reserve bank of new zealand)\b/i },
@@ -115,6 +119,8 @@ function fmtLike(value: number, like: string): string {
   const dp = (like.split(".")[1] ?? "").replace(/\D/g, "").length;
   return `${value.toFixed(dp)}${like.trim().endsWith("%") ? "%" : ""}`;
 }
+/** Forex Factory writes the BoJ's rate as "<1.25%" ("around"): keep the figure only. */
+const bare = (v: string) => v.trim().replace(/^[<>~]\s*/, "");
 
 /**
  * The new policy rate from a decision headline such as "Fed hikes rates by 25 basis points
@@ -127,28 +133,37 @@ export function rateFromHeadline(e: Pick<CalEvent, "title" | "currency" | "forec
   if (!ev || !ev.bank.test(headline)) return null;
   const h = headline.toLowerCase();
   if (!/\brates?\b|\bbps\b|basis points?|\bunchanged\b|\bon hold\b/.test(h)) return null;
-  if (/\b(expected to|will|could|may|might|preview|bets?|pricing|odds|minutes|speaks?|says)\b/.test(h)) return null;
-  const to = headline.match(/\bto\s+(\d+(?:\.\d+)?)\s*%/i);
+  // A preview or comment ("BoJ expected to hike…") is skipped, but words after the decision itself
+  // ("BoJ raises rates to 1.5%, says it will keep raising") don't undo it.
+  const verb = h.search(/\b(hikes?|raises?|increases?|lifts?|cuts?|lowers?|reduces?|trims?|slashes?|holds?|leaves?|keeps?|pauses?)\b/);
+  const lead = verb >= 0 ? h.slice(0, verb) : h;
+  if (/\b(expected to|expects?|seen|likely|set to|poised|will|could|may|might|would|preview|bets?|pricing|odds|minutes|speaks?|says|sources?|reportedly|report)\b/.test(lead)) return null;
+  if (verb < 0 && /\b(expected to|will|could|may|might|preview|bets?|pricing|odds|minutes|speaks?|says)\b/.test(h)) return null;
+  const to = headline.match(/\bto\s+(?:around\s+)?(\d+(?:\.\d+)?)\s*%/i);
   const prev = numeric(e.previous);
-  if (to && e.previous) return fmtLike(Number(to[1]), e.previous);
-  if (/\bas expected\b/.test(h) && e.forecast) return e.forecast;
+  if (to && e.previous) return fmtLike(Number(to[1]), bare(e.previous));
+  if (/\bas expected\b/.test(h) && e.forecast) return bare(e.forecast);
   if (prev == null || !e.previous) return null;
-  if (/\b(holds?|leaves?|keeps?|unchanged|on hold|pauses?)\b/.test(h)) return e.previous;
+  if (/\b(holds?|leaves?|keeps?|unchanged|on hold|pauses?)\b/.test(h)) return bare(e.previous);
   const bps = Number(h.match(/(\d+)\s*(?:basis points?|bps?)\b/)?.[1] ?? 25);
-  if (/\b(hikes?|raises?|increases?|lifts?)\b/.test(h)) return fmtLike(prev + bps / 100, e.previous);
-  if (/\b(cuts?|lowers?|reduces?|trims?|slashes?)\b/.test(h)) return fmtLike(prev - bps / 100, e.previous);
+  if (/\b(hikes?|raises?|increases?|lifts?)\b/.test(h)) return fmtLike(prev + bps / 100, bare(e.previous));
+  if (/\b(cuts?|lowers?|reduces?|trims?|slashes?)\b/.test(h)) return fmtLike(prev - bps / 100, bare(e.previous));
   return null;
 }
 
-/** Rate decisions: match decision headlines posted from the scheduled time to 45 minutes after. */
+/**
+ * Rate decisions: match decision headlines posted from the scheduled time (earlier for a bank with no fixed
+ * time) to three hours after (a feed can be slow).
+ */
 export function matchRateDecisions(events: CalEvent[], headlines: { text: string; date: string }[]): Map<string, { actual: string; at: string }> {
   const out = new Map<string, { actual: string; at: string }>();
   for (const e of events) {
     if (e.allDay) continue;
     const t = Date.parse(e.time);
+    const early = (RATE_EVENTS.find((r) => r.ccy === e.currency && r.title.test(e.title))?.early ?? 1) * 60_000;
     for (const h of headlines) {
       const at = Date.parse(h.date);
-      if (!(at >= t - 60_000 && at <= t + 45 * 60_000)) continue;
+      if (!(at >= t - early && at <= t + 180 * 60_000)) continue;
       const actual = rateFromHeadline(e, h.text);
       if (actual) {
         out.set(e.id, { actual, at: h.date });
