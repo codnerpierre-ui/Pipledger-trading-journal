@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { LineSeries, createChart, type IChartApi, type ISeriesApi, type MouseEventParams, type Time, type UTCTimestamp } from "lightweight-charts";
 import {
   CORRELATION_PAIRS,
   CURRENCY_FLAGS,
@@ -31,10 +32,9 @@ import {
   type Timeframe,
 } from "@/lib/live-market";
 import { createPortal } from "react-dom";
-import { niceTicks } from "./dashboard/charts";
-import { Card, Empty, Segmented, useSize } from "./dashboard/ui";
+import { Card, Empty, Segmented } from "./dashboard/ui";
 import "./dashboard/dashboard.css";
-import { T, useT } from "./prefs";
+import { T, useT, useTheme } from "./prefs";
 
 export const CCY_COLORS: Record<Ccy, string> = {
   USD: "#60a5fa", EUR: "#a78bfa", GBP: "#f472b6", JPY: "#f87171", AUD: "#fbbf24", NZD: "#34d399", CAD: "#fb923c", CHF: "#22d3ee",
@@ -175,7 +175,7 @@ export function MarketTools({ favorites }: { favorites: string[] }) {
             <MultiTimeframeCard all={all} favorites={favorites} onPick={setTf} active={tf} />
           </div>
           <div className="pl-grid">
-            <IndexCard key={`i-${tf}`} days={bars} tf={tf} favorites={favorites} />
+            <IndexCard key={`i-${tf}`} all={all} tf={tf} favorites={favorites} />
           </div>
           <div className="pl-grid">
             <CorrelationCard key={`c-${tf}`} days={bars} tf={tf} />
@@ -358,15 +358,47 @@ function MultiTimeframeCard({ all, favorites, onPick, active }: {
   );
 }
 
-function IndexCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe; favorites: string[] }) {
+// The library's enums are TypeScript const enums; their values, so nothing depends on how they're shipped.
+const IX_SOLID = "solid" as never; // ColorType.Solid
+const IX_CROSSHAIR_NORMAL = 0 as never; // CrosshairMode.Normal
+const IX_DASHED = 2 as never; // LineStyle.Dashed
+/** Timeframes shortest first, like mataf's list. */
+const IX_TFS = [...TIMEFRAMES].reverse() as Timeframe[];
+
+/** Index dates → strictly increasing unix seconds (Lightweight Charts needs unique, sorted times). */
+function ixTimes(dates: string[]): number[] {
+  const out: number[] = [];
+  for (const d of dates) {
+    const t = Math.floor(Date.parse(d.length <= 10 ? `${d}T00:00:00Z` : d) / 1000);
+    out.push(out.length && t <= out[out.length - 1] ? out[out.length - 1] + 1 : t);
+  }
+  return out;
+}
+/** Axis labels: daily bars in UTC days, intraday bars in the viewer's time zone. */
+function ixTick(t: number, type: number, daily: boolean) {
+  const d = new Date(t * 1000);
+  const o: Intl.DateTimeFormatOptions = daily ? { timeZone: "UTC" } : {};
+  if (type === 0) return d.toLocaleDateString("en-US", { ...o, year: "numeric" });
+  if (type === 1) return d.toLocaleDateString("en-US", { ...o, month: "short" });
+  if (type === 2) return d.toLocaleDateString("en-US", { ...o, month: "short", day: "numeric" });
+  return d.toLocaleTimeString("en-US", { ...o, hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+type IndexData = { dates: string[]; series: Record<Ccy, number[]> };
+type IndexHover = { i: number; x: number; w: number; ccy: Ccy | null };
+
+function IndexCard({ all, tf: pageTf, favorites }: { all: Record<Timeframe, RateDay[] | null>; tf: Timeframe; favorites: string[] }) {
   const __t = useT();
+  // Its own timeframe, like mataf (starts on the page's timeframe).
+  const [tf, setTf] = useState<Timeframe>(pageTf);
+  const days = all[tf];
   const windows = INDEX_WINDOW[tf];
-  const [win, setWin] = useState<string>(keys(windows)[1] ?? keys(windows)[0]);
+  const [winByTf, setWinByTf] = useState<Partial<Record<Timeframe, string>>>({});
+  const win = winByTf[tf] ?? keys(windows)[1] ?? keys(windows)[0];
   const favs = MAJORS.filter((c) => favorites.includes(c));
   const [shown, setShown] = useState<Ccy[]>(favs.length >= 2 ? favs : [...MAJORS]);
-  const idx = useMemo(() => currencyIndex(days, windows[win]), [days, windows, win]);
-  const [ref, size] = useSize<HTMLDivElement>();
-  const [hover, setHover] = useState<number | null>(null);
+  const idx = useMemo(() => (days && days.length > 1 ? currencyIndex(days, windows[win]) : null), [days, windows, win]);
+  const [hover, setHover] = useState<IndexHover | null>(null);
   // Like mataf: hovering a line or its chip makes it stand out; a tap pins it (for touch screens).
   const [hoverCcy, setHoverCcy] = useState<Ccy | null>(null);
   const [pinned, setPinned] = useState<Ccy | null>(null);
@@ -385,67 +417,42 @@ function IndexCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe; fa
     };
   }, [big]);
 
-  const height = big ?? 320;
-  const padL = 46;
-  const padR = 56;
-  const padT = 14;
-  const padB = 26;
-  const w = Math.max(0, size.width - padL - padR);
-  const h = height - padT - padB;
-  const vals = shown.flatMap((c) => idx.series[c]);
-  const ticks = niceTicks(Math.min(...vals, 100), Math.max(...vals, 100), big ? 6 : 4);
-  const lo = ticks[0];
-  const hi = ticks[ticks.length - 1];
-  const n = idx.dates.length;
-  const x = (i: number) => padL + (n <= 1 ? 0 : (w * i) / (n - 1));
-  const y = (v: number) => padT + h - ((v - lo) / (hi - lo || 1)) * h;
+  const height = big ?? 360;
+  const n = idx?.dates.length ?? 0;
   const toggle = (c: Ccy) => {
     setShown((s) => (s.includes(c) ? (s.length > 1 ? s.filter((v) => v !== c) : s) : [...s, c]));
     if (pinned === c) setPinned(null);
   };
-  const labelEvery = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(w / 90))));
-  // Draw the focused line last so it sits on top.
-  const order = focus && shown.includes(focus) ? [...shown.filter((c) => c !== focus), focus] : shown;
-
-  /** The shown currency whose line is closest to the pointer, if within 18px. */
-  const nearest = (i: number, py: number): Ccy | null => {
-    let best: Ccy | null = null;
-    let dist = 18;
-    for (const c of shown) {
-      const d = Math.abs(y(idx.series[c][i]) - py);
-      if (d < dist) {
-        dist = d;
-        best = c;
-      }
-    }
-    return best;
-  };
-  const at = (e: { clientX: number; clientY: number; currentTarget: Element }) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / (w || 1)) * (n - 1))));
-    return { i, py: e.clientY - r.top + padT };
-  };
+  const onHover = useCallback((h: IndexHover | null, mouse: boolean) => {
+    setHover(h);
+    if (mouse) setHoverCcy(h?.ccy ?? null);
+  }, []);
+  const onTap = useCallback((c: Ccy | null) => setPinned((p) => (c == null || p === c ? null : c)), []);
+  const hi = hover && idx ? Math.min(hover.i, n - 1) : null;
 
   const card = (
-    <Card className={big ? "pl-index-big" : ""} title={__t(`Currency index · ${tf}`)} info={__t("Each currency against an equal-weight basket of the other seven majors, rebased to 100. Rising line = the currency is strengthening. Hover a line or a currency to highlight it, tap to pin it, tap a currency to show or hide it. The last point moves with live prices.")}
+    <Card className={big ? "pl-index-big" : ""} title={__t(`Currency index · ${tf}`)} info={__t("Each currency against an equal-weight basket of the other seven majors, rebased to 100 at the start of the window. Rising line = the currency is strengthening. Works like TradingView: drag the chart to move the lines up, down, left or right, pinch or scroll to zoom, drag the price scale to stretch it, use − and + to zoom and A to fit the lines back on screen. Hover or tap a line to highlight it, tap a currency to show or hide it. The last point moves with live prices.")}
       right={
         <span className="pl-chips">
-          <Segmented label={__t("Window")} options={keys(windows)} value={win} onChange={setWin} />
+          <Segmented label={__t("Window")} options={keys(windows)} value={win} onChange={(v) => setWinByTf((m) => ({ ...m, [tf]: v }))} />
           <button type="button" className="pl-chip-toggle" onClick={() => setBig(big ? null : Math.max(420, window.innerHeight - 260))} aria-pressed={big != null}>
             {big ? <T>{"✕ Close"}</T> : <T>{"⤢ Expand"}</T>}
           </button>
         </span>
       }>
+      <div className="pl-ix-bar">
+        <Segmented label={__t("Timeframe")} options={IX_TFS} value={tf} onChange={(v) => { setTf(v); setHover(null); }} />
+      </div>
       <div className="pl-chips pl-index-legend">
         {MAJORS.map((c) => {
-          const last = idx.series[c][n - 1];
+          const last = idx ? idx.series[c][n - 1] : null;
           return (
             <button key={c} type="button" onClick={() => toggle(c)} onDoubleClick={() => { setShown([c]); setPinned(c); }}
               onPointerEnter={(e) => e.pointerType === "mouse" && shown.includes(c) && setHoverCcy(c)}
               onPointerLeave={() => setHoverCcy(null)}
               aria-pressed={shown.includes(c)} title={__t("Tap to show or hide · double-tap to show only this one")}
               className={`pl-chip-toggle ${shown.includes(c) ? "is-on" : ""} ${focus === c ? "is-focus" : ""}`} style={{ "--c": CCY_COLORS[c] } as CSSProperties}>
-              <i className="pl-legend-dot" /> {c} <em className={last >= 100 ? "pl-up" : "pl-down"}>{(last - 100).toFixed(2)}%</em>
+              <i className="pl-legend-dot" /> {c} {last != null && <em className={last >= 100 ? "pl-up" : "pl-down"}>{(last - 100).toFixed(2)}%</em>}
             </button>
           );
         })}
@@ -454,63 +461,23 @@ function IndexCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe; fa
         )}
         {pinned && <button type="button" className="pl-chip-toggle" onClick={() => setPinned(null)}><T>{"Unpin"}</T>{" "}{pinned}</button>}
       </div>
-      <div ref={ref} className="pl-chart" style={{ height }}>
-        {size.width > 0 && (
-          <svg width={size.width} height={height} role="img" aria-label={__t("Currency index chart")}>
-            {ticks.map((t) => (
-              <g key={t}>
-                <line x1={padL} x2={padL + w} y1={y(t)} y2={y(t)} className={t === 100 ? "pl-axis-zero" : "pl-gridline"} />
-                <text x={padL - 8} y={y(t)} dy="0.32em" textAnchor="end" className="pl-tick">{t.toFixed(1)}</text>
-              </g>
-            ))}
-            {idx.dates.map((d, i) =>
-              i % labelEvery === 0 ? (
-                <text key={d} x={x(i)} y={height - 6} textAnchor="middle" className="pl-tick">{fmtTick(d, tf)}</text>
-              ) : null,
-            )}
-            {order.map((c) => {
-              const d = idx.series[c].map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-              const lastY = y(idx.series[c][n - 1]);
-              const on = focus === c;
-              const dim = focus != null && !on;
-              return (
-                <g key={c} className={`pl-index-line ${on ? "is-on" : ""} ${dim ? "is-dim" : ""}`}>
-                  <path d={d} fill="none" stroke={CCY_COLORS[c]} strokeWidth={on ? 9 : 4} opacity={on ? 0.28 : 0.18} />
-                  <path d={d} fill="none" stroke={CCY_COLORS[c]} strokeWidth={on ? 3.2 : 1.8} strokeLinejoin="round" />
-                  <circle cx={x(n - 1)} cy={lastY} r={on ? 4.5 : 3} fill={CCY_COLORS[c]} />
-                  <text x={x(n - 1) + 8} y={lastY} dy="0.32em" className="pl-index-end" fill={CCY_COLORS[c]}>{c}</text>
-                </g>
-              );
-            })}
-            {hover != null && <line x1={x(hover)} x2={x(hover)} y1={padT} y2={padT + h} className="pl-crosshair" />}
-            <rect x={padL} y={padT} width={w} height={h} fill="transparent" style={{ cursor: hoverCcy ? "pointer" : "crosshair" }}
-              onPointerMove={(e) => {
-                const { i, py } = at(e);
-                setHover(i);
-                if (e.pointerType === "mouse") setHoverCcy(nearest(i, py));
-              }}
-              onPointerLeave={() => {
-                setHover(null);
-                setHoverCcy(null);
-              }}
-              onClick={(e) => {
-                const { i, py } = at(e);
-                const c = nearest(i, py);
-                setPinned((p) => (c == null || p === c ? null : c));
-              }} />
-          </svg>
-        )}
-        {hover != null && (
-          <div className="pl-tooltip" style={{ left: Math.min(x(hover) + 14, size.width - 180), top: 10 }}>
-            <div className="pl-tooltip-date">{fmtDate(idx.dates[hover])}</div>
-            {[...shown].sort((a, b) => idx.series[b][hover] - idx.series[a][hover]).map((c) => (
-              <div key={c} className={`pl-tooltip-row ${focus === c ? "is-focus" : ""}`}>
-                <i style={{ background: CCY_COLORS[c] }} />{c}<b>{idx.series[c][hover].toFixed(2)}</b>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      {!idx ? (
+        days === null ? <div className="pl-card pl-shimmer" style={{ height }} /> : <Empty>{"Not enough data for this timeframe yet."}</Empty>
+      ) : (
+        <div className="pl-chart pl-ix-chart" style={{ height }}>
+          <IndexChart idx={idx} shown={shown} focus={focus} tf={tf} fitKey={`${tf}|${win}`} onHover={onHover} onTap={onTap} />
+          {hover && hi != null && (
+            <div className="pl-tooltip" style={{ left: Math.max(4, Math.min(hover.x + 14, hover.w - 175)), top: 10 }}>
+              <div className="pl-tooltip-date">{fmtDate(idx.dates[hi])}</div>
+              {[...shown].sort((a, b) => idx.series[b][hi] - idx.series[a][hi]).map((c) => (
+                <div key={c} className={`pl-tooltip-row ${focus === c ? "is-focus" : ""}`}>
+                  <i style={{ background: CCY_COLORS[c] }} />{c}<b>{idx.series[c][hi].toFixed(2)}</b>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </Card>
   );
   // Expanded: show it in a full-screen layer on top of the page (a portal, so no parent can clip or cover it).
@@ -519,6 +486,223 @@ function IndexCard({ days, tf, favorites }: { days: RateDay[]; tf: Timeframe; fa
     <>
       <div className="pl-card" style={{ height: 120 }} aria-hidden />
       {createPortal(<div className="pl-dash pl-index-overlay" onClick={(e) => e.target === e.currentTarget && setBig(null)}>{card}</div>, document.body)}
+    </>
+  );
+}
+
+/**
+ * The currency index lines on TradingView's Lightweight Charts engine (like mataf's chart):
+ * drag to pan both ways, pinch / wheel to zoom, drag the price scale to stretch it,
+ * − / + to zoom, A to fit the prices back to the screen.
+ */
+function IndexChart({ idx, shown, focus, tf, fitKey, onHover, onTap }: {
+  idx: IndexData;
+  shown: Ccy[];
+  focus: Ccy | null;
+  tf: Timeframe;
+  fitKey: string;
+  onHover: (h: IndexHover | null, mouse: boolean) => void;
+  onTap: (c: Ccy | null) => void;
+}) {
+  const __t = useT();
+  const dark = useTheme() !== "light";
+  const hostRef = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const linesRef = useRef<Partial<Record<Ccy, ISeriesApi<"Line">>>>({});
+  const baseRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const fitRef = useRef("");
+  const [autoFit, setAutoFit] = useState(true);
+  // The latest props, for the chart's event handlers (set up once).
+  const live = useRef({ idx, shown, onHover, onTap, mouse: true });
+  useEffect(() => {
+    live.current = { ...live.current, idx, shown, onHover, onTap };
+  }, [idx, shown, onHover, onTap]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const chart = createChart(host, {
+      autoSize: true,
+      layout: { background: { type: IX_SOLID, color: "transparent" }, fontSize: 11, attributionLogo: true },
+      crosshair: { mode: IX_CROSSHAIR_NORMAL },
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.08 } },
+      timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 4, shiftVisibleRangeOnNewBar: true },
+      handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
+      // Vertical touch drags must reach the chart, or the lines can't be moved up and down on a tablet.
+      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
+      localization: { priceFormatter: (p: number) => p.toFixed(2) },
+    });
+    chartRef.current = chart;
+    // The 100 line (start of the window), dashed, behind the currencies.
+    baseRef.current = chart.addSeries(LineSeries, {
+      color: "rgba(128,128,128,0.45)", lineWidth: 1, lineStyle: IX_DASHED, lastValueVisible: false, priceLineVisible: false,
+      crosshairMarkerVisible: false, priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+    });
+    for (const c of MAJORS) {
+      linesRef.current[c] = chart.addSeries(LineSeries, {
+        color: CCY_COLORS[c], lineWidth: 2, title: c, priceLineVisible: false, lastValueVisible: true,
+        crosshairMarkerRadius: 3, priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+      });
+    }
+
+    /** The shown currency whose line is closest to y at bar i, if within 18px. */
+    const nearest = (i: number, y: number): Ccy | null => {
+      const { idx: d, shown: s } = live.current;
+      let best: Ccy | null = null;
+      let dist = 18;
+      for (const c of s) {
+        const v = d.series[c][i];
+        const cy = v == null ? null : linesRef.current[c]?.priceToCoordinate(v);
+        if (cy == null) continue;
+        const dd = Math.abs(cy - y);
+        if (dd < dist) {
+          dist = dd;
+          best = c;
+        }
+      }
+      return best;
+    };
+    const barAt = (logical: number | null | undefined) => {
+      const n = live.current.idx.dates.length;
+      return logical == null || n === 0 ? null : Math.max(0, Math.min(n - 1, Math.round(logical)));
+    };
+    const onCross = (p: MouseEventParams<Time>) => {
+      const i = barAt(p.logical);
+      if (!p.point || i == null) return live.current.onHover(null, live.current.mouse);
+      live.current.onHover({ i, x: p.point.x, w: chart.timeScale().width(), ccy: nearest(i, p.point.y) }, live.current.mouse);
+    };
+    const onClick = (p: MouseEventParams<Time>) => {
+      const i = barAt(p.logical);
+      live.current.onTap(p.point && i != null ? nearest(i, p.point.y) : null);
+    };
+    chart.subscribeCrosshairMove(onCross);
+    chart.subscribeClick(onClick);
+
+    // Drag up/down like TradingView: Lightweight Charts only moves prices once auto-fit is off,
+    // so the first clearly vertical drag turns it off and moves the lines with the finger or
+    // mouse (time still pans as usual). The "A" button (or a double-click on the price axis)
+    // brings auto-fit back.
+    let vp: { id: number; x: number; y: number; range: { from: number; to: number } | null } | null = null;
+    const onDown = (e: PointerEvent) => {
+      live.current.mouse = e.pointerType === "mouse";
+      if (e.button > 0) return;
+      const ps = chart.priceScale("right");
+      if (!ps.options().autoScale) return;
+      const r = host.getBoundingClientRect();
+      if (e.clientX - r.left > r.width - ps.width() || e.clientY - r.top > chart.paneSize(0).height) return;
+      vp = { id: e.pointerId, x: e.clientX, y: e.clientY, range: null };
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.target instanceof Node && host.contains(e.target)) live.current.mouse = e.pointerType === "mouse";
+      if (!vp || e.pointerId !== vp.id) return;
+      const dy = e.clientY - vp.y;
+      if (!vp.range) {
+        if (Math.abs(dy) < 6 || Math.abs(dy) < Math.abs(e.clientX - vp.x) * 0.6) return;
+        vp.range = chart.priceScale("right").getVisibleRange();
+        if (!vp.range) {
+          vp = null;
+          return;
+        }
+      }
+      const per = (vp.range.to - vp.range.from) / Math.max(1, chart.paneSize(0).height);
+      chart.priceScale("right").setVisibleRange({ from: vp.range.from + dy * per, to: vp.range.to + dy * per });
+    };
+    const onUp = (e: PointerEvent) => {
+      if (vp && e.pointerId === vp.id) vp = null;
+    };
+    // Touch: keep the tooltip after a tap (the pointer "leaves" as the finger lifts).
+    const onLeave = (e: PointerEvent) => e.pointerType === "mouse" && live.current.onHover(null, true);
+    host.addEventListener("pointerdown", onDown, true);
+    host.addEventListener("pointerleave", onLeave);
+    window.addEventListener("pointermove", onMove, true);
+    window.addEventListener("pointerup", onUp, true);
+    window.addEventListener("pointercancel", onUp, true);
+    // Keep the "A" button lit while the prices fit the screen.
+    const poll = setInterval(() => setAutoFit(chart.priceScale("right").options().autoScale !== false), 250);
+    return () => {
+      clearInterval(poll);
+      host.removeEventListener("pointerdown", onDown, true);
+      host.removeEventListener("pointerleave", onLeave);
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerup", onUp, true);
+      window.removeEventListener("pointercancel", onUp, true);
+      chart.unsubscribeCrosshairMove(onCross);
+      chart.unsubscribeClick(onClick);
+      chart.remove();
+      chartRef.current = null;
+      linesRef.current = {};
+      baseRef.current = null;
+    };
+  }, []);
+
+  // Colours for the light and dark themes, and time labels for this timeframe.
+  useEffect(() => {
+    const daily = tf === "D1";
+    const grid = dark ? "rgba(242, 242, 242, 0.06)" : "rgba(42, 46, 57, 0.06)";
+    const cross = { color: dark ? "#9598a1" : "#787b86", labelBackgroundColor: dark ? "#363a45" : "#131722" };
+    chartRef.current?.applyOptions({
+      layout: { textColor: dark ? "#b2b5be" : "#131722" },
+      grid: { vertLines: { color: grid }, horzLines: { color: grid } },
+      crosshair: { vertLine: cross, horzLine: cross },
+      timeScale: { tickMarkFormatter: (t: Time, type: number) => ixTick(t as number, type, daily) },
+      localization: { timeFormatter: (t: Time) => fmtDate(daily ? new Date((t as number) * 1000).toISOString().slice(0, 10) : new Date((t as number) * 1000).toISOString()) },
+    });
+  }, [dark, tf]);
+
+  // The lines; a new timeframe or window shows the whole window again.
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const times = ixTimes(idx.dates);
+    baseRef.current?.setData(times.map((t) => ({ time: t as UTCTimestamp, value: 100 })));
+    for (const c of MAJORS) {
+      const s = linesRef.current[c];
+      if (!s) continue;
+      s.setData(times.map((t, i) => ({ time: t as UTCTimestamp, value: idx.series[c][i] })));
+      s.applyOptions({ visible: shown.includes(c) });
+    }
+    if (fitRef.current !== fitKey) {
+      fitRef.current = fitKey;
+      chart.priceScale("right").applyOptions({ autoScale: true });
+      chart.timeScale().fitContent();
+    }
+  }, [idx, shown, fitKey]);
+
+  // Highlight the hovered or pinned currency, fade the others.
+  useEffect(() => {
+    for (const c of MAJORS) {
+      const on = focus === c;
+      const dim = focus != null && !on;
+      linesRef.current[c]?.applyOptions({ lineWidth: on ? 3 : 2, color: dim ? `${CCY_COLORS[c]}40` : CCY_COLORS[c], lastValueVisible: !dim });
+    }
+  }, [focus]);
+
+  /** Zoom time around the latest bar, like TradingView's − and + buttons. */
+  const zoom = (f: number) => {
+    const ts = chartRef.current?.timeScale();
+    const r = ts?.getVisibleLogicalRange();
+    if (!ts || !r) return;
+    const width = Math.max(8, (r.to - r.from) * f);
+    ts.setVisibleLogicalRange({ from: r.to - width, to: r.to });
+  };
+  const fit = () => {
+    chartRef.current?.priceScale("right").applyOptions({ autoScale: true });
+    setAutoFit(true);
+  };
+  const reset = () => {
+    fit();
+    chartRef.current?.timeScale().fitContent();
+  };
+
+  return (
+    <>
+      <div ref={hostRef} className="pl-ix-host" role="img" aria-label={__t("Currency index chart")} />
+      <div className="pl-ix-zoom" onPointerDown={(e) => e.stopPropagation()}>
+        <button type="button" onClick={() => zoom(1.25)} title={__t("Zoom out")} aria-label={__t("Zoom out")}>−</button>
+        <button type="button" onClick={() => zoom(0.8)} title={__t("Zoom in")} aria-label={__t("Zoom in")}>+</button>
+        <button type="button" onClick={reset} title={__t("Reset chart")} aria-label={__t("Reset chart")}>⟲</button>
+        <button type="button" className={`pl-ix-auto ${autoFit ? "is-on" : ""}`} aria-pressed={autoFit} onClick={fit} title={__t("Fit the lines to the screen")} aria-label={__t("Fit the lines to the screen")}>A</button>
+      </div>
     </>
   );
 }
