@@ -107,6 +107,17 @@ export function parseFredCsv(text: string): Point[] {
     .filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.period) && Number.isFinite(p.value));
 }
 
+/** FRED's API (fred/series/observations, file_type=json): same points as the CSV, missing values ("." ) skipped. */
+export function parseFredJson(j: unknown): Point[] {
+  const obs = (j as { observations?: { date?: unknown; value?: unknown }[] } | null)?.observations;
+  if (!Array.isArray(obs)) return [];
+  return obs
+    .map((o) => ({ period: String(o.date ?? "").trim(), raw: String(o.value ?? "").trim() }))
+    .filter((o) => /^\d{4}-\d{2}-\d{2}$/.test(o.period) && /^-?\d/.test(o.raw))
+    .map((o) => ({ period: o.period, value: Number(o.raw) }))
+    .filter((p) => Number.isFinite(p.value));
+}
+
 /** Monthly index → % change on 12 months earlier, labelled "YYYY-MM". */
 export function yoy(points: Point[]): Point[] {
   const byMonth = new Map(points.map((p) => [p.period.slice(0, 7), p.value]));

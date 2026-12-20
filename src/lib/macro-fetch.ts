@@ -9,7 +9,7 @@ import {
   MACRO_CCYS,
   diff,
   mom,
-  parseFredCsv,
+  parseFredCsv, parseFredJson,
   parseSdmxCsv,
   parseSdmxJson,
   newer,
@@ -186,7 +186,28 @@ async function abs(flowKey: string, since: string): Promise<Point[]> {
   return pts;
 }
 
+/**
+ * A FRED series. With FRED_API_KEY, St. Louis Fed's API (the graph CSV refuses servers: 403); without it,
+ * or if the API fails, the graph CSV.
+ */
 async function fred(id: string, from: string): Promise<Point[]> {
+  const key = process.env.FRED_API_KEY;
+  if (key) {
+    try {
+      const q = new URLSearchParams({ series_id: id, api_key: key, file_type: "json", observation_start: from });
+      const res = await fetch(`https://api.stlouisfed.org/fred/series/observations?${q}`, { headers: { ...HEADERS, Accept: "application/json" }, signal: AbortSignal.timeout(12_000), cache: "no-store" });
+      if (!res.ok) throw new Error(`FRED API ${id} ${res.status}`);
+      const pts = parseFredJson(await res.json());
+      if (pts.length) return pts;
+      throw new Error(`FRED API ${id} empty`);
+    } catch (e) {
+      try {
+        return parseFredCsv(await text(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${from}`));
+      } catch {
+        throw e;
+      }
+    }
+  }
   return parseFredCsv(await text(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${from}`));
 }
 
