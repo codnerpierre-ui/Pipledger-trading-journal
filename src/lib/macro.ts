@@ -118,6 +118,40 @@ export function parseFredJson(j: unknown): Point[] {
     .filter((p) => Number.isFinite(p.value));
 }
 
+/**
+ * Japan's CPI from e-Stat's getStatsData (JSON): the all-items "year-on-year" figures for the whole
+ * country, labelled "YYYY-MM". Codes are read from the table's own class list (names, not guessed codes).
+ */
+export function parseEstatCpi(j: unknown): Point[] {
+  type Cls = { "@code"?: string; "@name"?: string; "@level"?: string };
+  type Obj = { "@id"?: string; CLASS?: Cls | Cls[] };
+  const sd = (j as { GET_STATS_DATA?: { RESULT?: { STATUS?: number | string }; STATISTICAL_DATA?: { CLASS_INF?: { CLASS_OBJ?: Obj | Obj[] }; DATA_INF?: { VALUE?: unknown } } } } | null)?.GET_STATS_DATA;
+  if (!sd || Number(sd.RESULT?.STATUS ?? -1) !== 0) return [];
+  const list = <T,>(v: T | T[] | undefined): T[] => (v == null ? [] : Array.isArray(v) ? v : [v]);
+  const objs = list(sd.STATISTICAL_DATA?.CLASS_INF?.CLASS_OBJ);
+  const cls = (id: string) => list(objs.find((o) => o["@id"] === id)?.CLASS);
+  const tab = cls("tab").find((c) => /前年同月比/.test(c["@name"] ?? ""))?.["@code"];
+  const areas = cls("area");
+  const area = (areas.find((c) => (c["@name"] ?? "").includes("全国")) ?? (areas.length === 1 ? areas[0] : undefined))?.["@code"];
+  const cat = cls("cat01").find((c) => c["@code"] === "0001" || /^総合$/.test(c["@name"] ?? ""))?.["@code"];
+  const months = new Map<string, string>();
+  for (const c of cls("time")) {
+    const m = /^(\d{4})年(\d{1,2})月$/.exec((c["@name"] ?? "").trim());
+    if (m && c["@code"]) months.set(c["@code"], `${m[1]}-${m[2].padStart(2, "0")}`);
+  }
+  if (!tab || !months.size) return [];
+  const out = new Map<string, number>();
+  for (const v of list(sd.STATISTICAL_DATA?.DATA_INF?.VALUE as Record<string, string> | Record<string, string>[] | undefined)) {
+    if (v["@tab"] !== tab) continue;
+    if (area && v["@area"] != null && v["@area"] !== area) continue;
+    if (cat && v["@cat01"] != null && v["@cat01"] !== cat) continue;
+    const period = months.get(v["@time"] ?? "");
+    const value = Number(String(v.$ ?? "").trim());
+    if (period && /^-?\d/.test(String(v.$ ?? "").trim()) && Number.isFinite(value)) out.set(period, value);
+  }
+  return [...out].sort(([a], [b]) => a.localeCompare(b)).map(([period, value]) => ({ period, value }));
+}
+
 /** Monthly index → % change on 12 months earlier, labelled "YYYY-MM". */
 export function yoy(points: Point[]): Point[] {
   const byMonth = new Map(points.map((p) => [p.period.slice(0, 7), p.value]));
