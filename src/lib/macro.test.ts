@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANNOUNCED_RATES, applyReleases, keptRows, mergeKept, prevPeriod, releasePeriod, isoDay, officialFirst, parseDatedColumn, parseEcbRate, parseSnbPolicy, parseValet, diff, isStale, newer, nextPeriod, parseSdmxJson, toQuarter, mom, parseCsv, parseEurostat, parseFredCsv, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
+import { ANNOUNCED_RATES, applyReleases, keptRows, mergeKept, prevPeriod, releasePeriod, isoDay, officialFirst, parseDatedColumn, parseEcbRate, parseSnbPolicy, parseValet, diff, isStale, newer, nextPeriod, parseSdmxJson, toQuarter, mom, parseCsv, parseEurostat, parseFredCsv, parseFredJson, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
 
 describe("macro parsers", () => {
   it("parses quoted CSV fields", () => {
@@ -327,5 +327,12 @@ describe("rate decisions before they take effect", () => {
     // Same rate in the calendar and on the page, already updated: nothing to do.
     const same = { key: "rate" as const, source: "BIS", points: [{ period: "2026-12", value: 2.9 }] };
     expect(applyDecision(same, ds[0], undefined)).toEqual({ memo: null, applied: false });
+  });
+});
+
+describe("FRED API", () => {
+  it("reads observations and skips missing values", () => {
+    expect(parseFredJson({ observations: [{ date: "2026-10-01", value: "." }, { date: "2026-11-01", value: "4.4" }, { date: "bad", value: "1" }] })).toEqual([{ period: "2026-11-01", value: 4.4 }]);
+    expect(parseFredJson({ error_message: "Bad Request" })).toEqual([]);
   });
 });
