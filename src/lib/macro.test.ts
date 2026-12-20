@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANNOUNCED_RATES, applyReleases, keptRows, mergeKept, prevPeriod, releasePeriod, isoDay, officialFirst, parseDatedColumn, parseEcbRate, parseSnbPolicy, parseValet, diff, isStale, newer, nextPeriod, parseSdmxJson, toQuarter, mom, parseCsv, parseEurostat, parseFredCsv, parseFredJson, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
+import { ANNOUNCED_RATES, applyReleases, keptRows, mergeKept, prevPeriod, releasePeriod, isoDay, officialFirst, parseDatedColumn, parseEcbRate, parseSnbPolicy, parseValet, diff, isStale, newer, nextPeriod, parseSdmxJson, toQuarter, mom, parseCsv, parseEurostat, parseFredCsv, parseFredJson, parseEstatCpi, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
 
 describe("macro parsers", () => {
   it("parses quoted CSV fields", () => {
@@ -334,5 +334,38 @@ describe("FRED API", () => {
   it("reads observations and skips missing values", () => {
     expect(parseFredJson({ observations: [{ date: "2026-10-01", value: "." }, { date: "2026-11-01", value: "4.4" }, { date: "bad", value: "1" }] })).toEqual([{ period: "2026-11-01", value: 4.4 }]);
     expect(parseFredJson({ error_message: "Bad Request" })).toEqual([]);
+  });
+});
+
+describe("e-Stat Japan CPI", () => {
+  const body = (values: unknown, status = 0) => ({
+    GET_STATS_DATA: {
+      RESULT: { STATUS: status },
+      STATISTICAL_DATA: {
+        CLASS_INF: {
+          CLASS_OBJ: [
+            { "@id": "tab", CLASS: [{ "@code": "1", "@name": "指数" }, { "@code": "3", "@name": "前年同月比" }] },
+            { "@id": "cat01", CLASS: { "@code": "0001", "@name": "総合" } },
+            { "@id": "area", CLASS: [{ "@code": "00000", "@name": "全国" }] },
+            { "@id": "time", CLASS: [{ "@code": "2026001010", "@name": "2026年10月" }, { "@code": "2026001111", "@name": "2026年11月" }, { "@code": "2026000909", "@name": "2026年9月" }] },
+          ],
+        },
+        DATA_INF: { VALUE: values },
+      },
+    },
+  });
+  it("keeps the y/y figure for the whole country, in month order", () => {
+    const pts = parseEstatCpi(body([
+      { "@tab": "1", "@cat01": "0001", "@area": "00000", "@time": "2026001111", $: "103.4" },
+      { "@tab": "3", "@cat01": "0001", "@area": "00000", "@time": "2026001111", $: "2.5" },
+      { "@tab": "3", "@cat01": "0001", "@area": "00000", "@time": "2026001010", $: "2.3" },
+      { "@tab": "3", "@cat01": "0001", "@area": "00000", "@time": "2026000909", $: "-" },
+    ]));
+    expect(pts).toEqual([{ period: "2026-10", value: 2.3 }, { period: "2026-11", value: 2.5 }]);
+  });
+  it("gives nothing on an API error or a single value it can't place", () => {
+    expect(parseEstatCpi(body([], 100))).toEqual([]);
+    expect(parseEstatCpi(body({ "@tab": "3", "@cat01": "0001", "@area": "00000", "@time": "2026001111", $: "2.5" }))).toEqual([{ period: "2026-11", value: 2.5 }]);
+    expect(parseEstatCpi(null)).toEqual([]);
   });
 });

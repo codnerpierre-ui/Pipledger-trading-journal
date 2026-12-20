@@ -9,7 +9,7 @@ import {
   MACRO_CCYS,
   diff,
   mom,
-  parseFredCsv, parseFredJson,
+  parseFredCsv, parseFredJson, parseEstatCpi,
   parseSdmxCsv,
   parseSdmxJson,
   newer,
@@ -187,6 +187,25 @@ async function abs(flowKey: string, since: string): Promise<Point[]> {
 }
 
 /**
+ * Japan's CPI (all items, whole country, y/y) from the Statistics Bureau's e-Stat API, out the morning
+ * it's published (the BIS set runs two months behind and the calendar only lists core CPI).
+ * Needs a free e-Stat application ID in ESTAT_APP_ID. Table 0004052037 is the 2025-base CPI.
+ */
+async function estatJapanCpi(): Promise<Point[]> {
+  const appId = process.env.ESTAT_APP_ID;
+  if (!appId) throw new Error("needs ESTAT_APP_ID");
+  const q = new URLSearchParams({ appId, statsDataId: "0004052037", cdCat01: "0001", lvArea: "1", metaGetFlg: "Y", cntGetFlg: "N", sectionHeaderFlg: "1", replaceSpChars: "2" });
+  const res = await fetch(`https://api.e-stat.go.jp/rest/3.0/app/json/getStatsData?${q}`, { headers: { ...HEADERS, Accept: "application/json" }, signal: AbortSignal.timeout(15_000), cache: "no-store" });
+  if (!res.ok) throw new Error(`e-Stat ${res.status}`);
+  const j = (await res.json()) as { GET_STATS_DATA?: { RESULT?: { STATUS?: number; ERROR_MSG?: string } } };
+  const status = Number(j.GET_STATS_DATA?.RESULT?.STATUS ?? -1);
+  if (status !== 0) throw new Error(`e-Stat status ${status}: ${String(j.GET_STATS_DATA?.RESULT?.ERROR_MSG ?? "").slice(0, 80)}`);
+  const pts = parseEstatCpi(j);
+  if (!pts.length) throw new Error("e-Stat CPI empty");
+  return pts;
+}
+
+/**
  * A FRED series. With FRED_API_KEY, St. Louis Fed's API (the graph CSV refuses servers: 403); without it,
  * or if the API fails, the graph CSV.
  */
@@ -304,7 +323,7 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   const official = officialRates();
   const stored = safe("Stored releases", storedReleases());
   const keptP = safe("Kept figures", db.macroPoint.findMany() as Promise<KeptPoint[]>);
-  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usPpi, usUnemp, usGdp, usRate, euUnemp, euHicp, euGdp, ukUnemp, ukGdp, ca, auUnemp, auGdp, jpUnemp, jpGdp, chUnemp, chGdp, nzUnemp, auCpi, euMro] = await Promise.all([
+  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usPpi, usUnemp, usGdp, usRate, euUnemp, euHicp, euGdp, ukUnemp, ukGdp, ca, auUnemp, auGdp, jpUnemp, jpGdp, chUnemp, chGdp, nzUnemp, auCpi, euMro, jpCpi] = await Promise.all([
     safe("BIS policy rates", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/M.${bisAreas}/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
     safe("BIS policy rates (daily)", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${bisAreas}/all?lastNObservations=1&format=csv`).then(parseSdmxCsv)),
     safe("BIS CPI", text(`https://stats.bis.org/api/v1/data/WS_LONG_CPI/M.${bisAreas}.771/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
@@ -350,6 +369,7 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
     safe("FRED New Zealand unemployment", fred("LRHUTTTTNZQ156S", `${Number(start.slice(0, 4)) - 1}-01-01`)),
     safe("ABS monthly CPI", absMonthlyCpi(start)),
     safe("ECB main refinancing rate", ecbMainRate(`${start}-01`)),
+    safe("e-Stat Japan CPI", estatJapanCpi()),
   ]);
 
   const data = Object.fromEntries(MACRO_CCYS.map((c) => [c, {}])) as MacroData;
@@ -391,6 +411,13 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
     if (best && best !== data[c][key]?.points) put(c, key, best, source);
   };
   prefer("AUD", "gdp", (auGdp ? tail(auGdp, 12) : undefined), "Australian Bureau of Statistics");
+  // Japan's CPI from the Statistics Bureau beats the BIS set, which runs two months behind.
+  if (jpCpi?.length && jpCpi.at(-1)!.period >= (data.JPY.cpi?.points.at(-1)?.period ?? "")) {
+    // Keep the BIS months before the e-Stat table starts, so the chart's history stays whole.
+    const first = jpCpi[0].period;
+    const merged = [...(data.JPY.cpi?.points ?? []).filter((p) => p.period < first), ...jpCpi.filter((p) => p.period >= start)];
+    put("JPY", "cpi", tail(merged, 25), "Statistics Bureau of Japan via e-Stat");
+  }
   prefer("JPY", "unemployment", jpUnemp?.map((p) => ({ period: p.period.slice(0, 7), value: p.value })), "OECD harmonised rate via FRED");
   prefer("JPY", "gdp", jpGdp ? tail(qoq(jpGdp), 12) : undefined, "Cabinet Office via FRED");
   prefer("CHF", "unemployment", chUnemp?.map((p) => ({ period: toQuarter(p.period), value: p.value })), "OECD harmonised rate via FRED");
