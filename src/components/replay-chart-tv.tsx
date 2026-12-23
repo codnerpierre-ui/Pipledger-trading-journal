@@ -2815,7 +2815,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
               </span>
             )}</>
           )}
-          {manageable.length >= 2 && tradeActions && (
+          {manageable.length >= 2 && tradeActions && tLook.view !== "lines" && (
             <>{!quickTrade && <i className="pl-tvc-quick-br" aria-hidden />}<span className="pl-tvc-posbtn">
               <button type="button" className={posMenu ? "is-open" : ""} aria-expanded={posMenu} onClick={() => setPosMenu((m) => !m)}>
                 <svg viewBox="0 0 14 14" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><path d="M2 4h10M2 7h10M2 10h10" /></svg>
