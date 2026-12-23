@@ -321,9 +321,31 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
       };
     });
   }, [paper.data, symbol, levelEdits, candles, lotScale]);
+  const [replay, setReplay] = useState<{ picking: boolean; t: number | null; playing: boolean; speed: 1 | 2 | 4 | 8 } | null>(null);
+  const candlesRef = useRef(candles);
+  candlesRef.current = candles;
+  const replayStep = (n: number) => setReplay((r) => {
+    if (!r || r.t == null) return r;
+    const cs = candlesRef.current;
+    let i = cs.length - 1;
+    while (i > 0 && cs[i].t > r.t) i--;
+    const j = Math.min(cs.length - 1, Math.max(1, i + n));
+    return { ...r, t: cs[j].t, playing: j >= cs.length - 1 ? false : r.playing };
+  });
+  useEffect(() => {
+    if (!replay?.playing) return;
+    const id = setInterval(() => replayStep(1), 1000 / replay.speed);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replay?.playing, replay?.speed]);
+  // A new market or timeframe ends the replay.
+  useEffect(() => { const id = setTimeout(() => setReplay(null), 0); return () => clearTimeout(id); }, [symbol, tf]);
   const chartTrades = useMemo(() => [...(showTrades ? mine.map((t) => toChartTrade(t, inst.pip)) : []), ...paperTrades], [showTrades, mine, inst.pip, paperTrades]);
 
   const ci = candles.length - 1;
+  // Bar replay: pick a past candle, then step or play forward; the bars after it stay hidden.
+  const rci = replay?.t != null ? Math.max(1, (() => { let i = ci; while (i > 0 && candles[i].t > replay.t!) i--; return i; })()) : ci;
+  const inReplay = !!replay && replay.t != null;
   const last = candles[ci];
   const prev = candles[ci - 1];
   const stale = last ? Date.now() / 1000 - last.t > Math.max(3 * BT_TIMEFRAMES[tf].seconds, 15 * 60) + BT_TIMEFRAMES[tf].seconds : false;
@@ -369,6 +391,21 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
     setTradeOpen(true);
   };
 
+  const replayBar = replay && (
+    <div className="pl-bt-controls is-floating pl-live-replay" role="toolbar" aria-label={tr("Bar replay")}>
+      {replay.picking ? (
+        <span className="pl-live-replay-hint">⟲ {tr(replay.t == null ? "Tap a candle to start the replay" : "Tap a candle to start again from it")}</span>
+      ) : <>
+        <button type="button" className="pl-bt-ctl" onClick={() => setReplay((r) => r && { ...r, picking: true, playing: false })} title={tr("Pick another start")} aria-label={tr("Pick another start")}>⟲</button>
+        <button type="button" className="pl-bt-ctl" onClick={() => replayStep(-1)} disabled={rci <= 1} title={tr("One bar back")} aria-label={tr("One bar back")}>−1</button>
+        <button type="button" className={`pl-bt-play ${replay.playing ? "is-on" : ""}`} disabled={rci >= ci} onClick={() => setReplay((r) => r && { ...r, playing: !r.playing })} aria-label={replay.playing ? tr("Pause") : tr("Play")}>{replay.playing ? "❚❚" : "▶"}</button>
+        <button type="button" className="pl-bt-ctl" onClick={() => replayStep(1)} disabled={rci >= ci} title={`+1 ${tr("bar")}`} aria-label={`+1 ${tr("bar")}`}>+1</button>
+        <button type="button" className="pl-bt-ctl" onClick={() => replayStep(10)} disabled={rci >= ci}>+10</button>
+        <button type="button" className="pl-bt-ctl pl-bt-speed" onClick={() => setReplay((r) => r && { ...r, speed: r.speed === 1 ? 2 : r.speed === 2 ? 4 : r.speed === 4 ? 8 : 1 })} title={tr("Speed")} aria-label={`${tr("Speed")} ${replay.speed}×`}>{replay.speed}×</button>
+      </>}
+      <button type="button" className="pl-bt-ctl pl-live-replay-x" onClick={() => setReplay(null)} title={tr("Back to live")} aria-label={tr("Back to live")}>✕ {tr("Live")}</button>
+    </div>
+  );
   const controls = (
     <div className="pl-live-bar">
       <MarketButton inst={inst} onClick={() => setSearchOpen(true)} />
@@ -384,6 +421,10 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
           <span aria-hidden>⚑</span> <T>{"Events"}</T>
         </button>
       )}
+      <button type="button" className={`pl-live-toggle ${replay ? "is-on" : ""}`} aria-pressed={!!replay} title={tr("Bar replay: pick a past candle and play the market forward")}
+        onClick={() => setReplay((r) => (r ? null : { picking: true, t: null, playing: false, speed: 1 }))}>
+        <span aria-hidden>⏮</span> <T>{"Replay"}</T>
+      </button>
       <span className={`pl-live-status ${err ? "is-error" : waiting ? "is-wait" : stale ? "is-closed" : "is-live"}`}>
         {err ? <T>{err}</T>
           : !last ? <T>{"Loading…"}</T>
@@ -452,12 +493,14 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
             }>
               <ReplayChartTV
                 key={`${symbol}:${tf}`}
-                candles={candles} ci={ci} trades={chartTrades} inst={inst} tf={tf} startT={0}
+                candles={candles} ci={rci} trades={inReplay ? chartTrades.filter((t) => t.openT <= candles[rci].t) : chartTrades} inst={inst} tf={tf} startT={0}
+                pickBar={replay?.picking ? { active: true, onPick: (t) => setReplay((r) => ({ picking: false, t, playing: false, speed: r?.speed ?? 1 })) } : undefined}
+                overlay={replay ? replayBar : undefined}
                 drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
                 fill={full} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
                 events={showEvents ? events : undefined}
                 onHover={wpTab === "data" ? setHoverBar : undefined}
-                countdown={!stale} onLevel={onLevel} onPlaceOrder={onPlaceOrder} tradeActions={tradeActions}
+                countdown={!stale && !inReplay} onLevel={inReplay ? undefined : onLevel} onPlaceOrder={inReplay ? undefined : onPlaceOrder} tradeActions={inReplay ? undefined : tradeActions}
                 clock
                 onRange={(r) => {
                   // A date-range button: the timeframe that fits, history back to the range's start, then frame it.

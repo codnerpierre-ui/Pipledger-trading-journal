@@ -432,6 +432,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const [menuOpen, setMenuOpen] = useState(false);
   const [tradeSel, setTradeSel] = useState<string | null>(null);
   const [closeMenu, setCloseMenu] = useState(false);
+  // ✕ on a position pill asks once more before closing.
+  const [closeArm, setCloseArm] = useState<string | null>(null);
   // How open trades show: entry + stop/target lines (default) or the full position box; which label parts show.
   const [lookRaw, setLookRaw] = useState<TradeLook>({});
   const [lookMenu, setLookMenu] = useState(false);
@@ -1150,6 +1152,26 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const kind = el.getAttribute("data-hit");
     const id = el.getAttribute("data-id") ?? "";
     const which = el.getAttribute("data-which") ?? "";
+    if (kind === "tradebtn") {
+      const t = open.find((q) => q.id === id);
+      const act = el.getAttribute("data-act");
+      if (!t || !tradeActions) return;
+      const long = t.side === "buy";
+      const dir = long ? 1 : -1;
+      const round = (v: number) => +v.toFixed(inst.digits);
+      if (act === "close") {
+        if (closeArm === id) { setCloseArm(null); tradeActions.close(id); }
+        else { setCloseArm(id); setTimeout(() => setCloseArm((c) => (c === id ? null : c)), 3000); }
+      } else if (act === "addtp") {
+        const d = t.noStop ? t.entry * 0.004 : Math.abs(t.entry - t.sl) * 2;
+        tradeActions.setLevel(id, "tp", round(t.entry + dir * d));
+      } else if (act === "addsl") {
+        const d = t.tp != null ? Math.abs(t.tp - t.entry) / 2 : t.entry * 0.004;
+        tradeActions.setLevel(id, "sl", round(t.entry - dir * d));
+      } else if (act === "rmtp") tradeActions.setLevel(id, "tp", null);
+      else if (act === "rmsl") tradeActions.setLevel(id, "sl", null);
+      return;
+    }
     if (kind === "level") {
       // Several positions can share a stop or target line: move the selected one's if it is there.
       const here = hitsAt(e.clientX, e.clientY, "level");
@@ -1192,6 +1214,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const tol = compact ? 9 : 6;
     const rank = (el: Element): [number, number] => {
       const kind = el.getAttribute("data-hit");
+      if (kind === "tradebtn") return [-1, 0];
       if (kind === "handle") return [0, 0];
       if (kind === "level") return [1, 0];
       if (kind === "trade") return [2, 0];
@@ -2139,47 +2162,88 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const midH = mid.length * lh + 6;
     const midUp = t.usd != null ? t.usd >= 0 : rNow >= 0;
     if (tLook.view === "lines") {
-      // MT5 / TradingView style: an entry line, and stop and target lines that can be dragged.
-      const fs = st.fs;
-      const lab = (lines: string[]) => Math.max(...lines.map((q) => q.length), 4) * fs * 0.58 + 14;
-      const sideTxt = t.pending ? `${long ? "Buy" : "Sell"} ${t.pending}` : long ? "Buy" : "Sell";
-      const pnlTxt = t.pending ? null : t.usd != null ? `${t.usd >= 0 ? "+" : ""}${money2(t.usd)} (${pipsNow})` : money ? `${pnl >= 0 ? "+" : ""}${money2(pnl)} (${rNow >= 0 ? "+" : ""}${rNow.toFixed(2)}R)` : `${pipsNow} (${rNow >= 0 ? "+" : ""}${rNow.toFixed(2)}R)`;
-      const lots = t.lots != null ? t.lots.toFixed(2) : qty != null ? String(qty) : null;
-      const entryTxt = [sideTxt, tLook.lots && lots ? lots : "", tLook.pnl && pnlTxt ? pnlTxt : ""].filter(Boolean).join(" · ");
-      const ew = lab([entryTxt]);
-      const ox = x(barPos(times, t.openT, step));
-      const ecx = Math.min(Math.max(ox + ew / 2 + 8, ew / 2 + 8), Math.max(ew / 2 + 8, w * 0.55));
-      const lvX = (txt: string) => Math.max(lab([txt]) / 2 + 4, w - 40 - lab([txt]) / 2);
-      const tpTxt = yt != null ? levelText("tp", { price: fmt(t.tp!), pips: pips(reward!), pct: pct(t.tp!), amount: money ? `$${money2(t.risk * rr!)}` : null }, tLook) : "";
-      const slTxt = !t.noStop ? levelText("sl", { price: fmt(t.sl), pips: pips(Math.abs(t.entry - t.sl)), pct: pct(t.sl), amount: money ? (slMoney < 0 ? `-$${money2(-slMoney)}` : `+$${money2(slMoney)}`) : null }, tLook) : "";
-      const showLv = tLook.labels && st.labels !== "never" && (st.labels !== "selected" || isSel);
-      const lvTag = (which: "sl" | "tp", yy: number, txt: string, color: string) => {
-        const cx = lvX(txt);
-        const lw2 = lab([txt]);
+      // Position pills on the entry, stop and target lines (as on the big charting sites, in PipLedger's
+      // colours): the side and size, the open P&L, buttons to add a missing stop or target, and ✕.
+      const fs = Math.max(10, st.pfs);
+      const ch = fs * 0.62;
+      const PH = fs + 11;
+      const segW = (txt: string, pad = 9) => txt.length * ch + pad * 2;
+      const canEdit = editable && tool === "cursor" && !!tradeActions;
+      const right = Math.max(120, w - 14);
+      type Seg = { txt: string; bg: string; fg: string; act?: string; hit?: "trade" | "level"; which?: "sl" | "tp"; pad?: number; bold?: boolean };
+      const pill = (key: string, yy: number, segs: Seg[], border: string, sel = false) => {
+        const widths = segs.map((sg) => segW(sg.txt, sg.pad));
+        const total = widths.reduce((a, b) => a + b, 0);
+        const x0 = Math.max(4, right - total);
+        let xx = x0;
+        const top = yy - PH / 2;
         return (
-          <g key={`lv-${which}`}>
-            {tag(cx, yy, [txt], color, st.txt, undefined, fs)}
-            {onLevel && tool === "cursor" && (
-              <rect x={cx - lw2 / 2} y={yy - fs / 2 - 5} width={lw2} height={fs + 10} fill="transparent" pointerEvents="all" data-hit="level" data-id={t.id} data-which={which} style={{ cursor: "ns-resize" }} />
-            )}
+          <g key={key} className="pl-tvc-pill">
+            <rect x={x0} y={top} width={total} height={PH} rx={6} fill={hexA("#0b0f14", 0.92)} />
+            {segs.map((sg, i) => {
+              const sx = xx;
+              xx += widths[i];
+              return (
+                <g key={i}>
+                  {sg.bg !== "none" && <rect x={sx} y={top} width={widths[i]} height={PH} rx={i === 0 || i === segs.length - 1 ? 6 : 0} fill={sg.bg} />}
+                  <text x={sx + widths[i] / 2} y={yy + fs * 0.36} textAnchor="middle" className="pl-tvc-pilltext" fill={sg.fg} style={{ fontSize: fs, fontWeight: sg.bold === false ? 500 : 700 }}>{sg.txt}</text>
+                  {i > 0 && <line x1={sx} x2={sx} y1={top + 4} y2={top + PH - 4} stroke={hexA(border, 0.35)} strokeWidth={1} />}
+                  {sg.act && canEdit && <rect x={sx} y={top} width={widths[i]} height={PH} fill="transparent" pointerEvents="all" data-hit="tradebtn" data-id={t.id} data-act={sg.act} style={{ cursor: "pointer" }}><title>{sg.act}</title></rect>}
+                  {!sg.act && sg.hit === "level" && onLevel && tool === "cursor" && <rect x={sx} y={top} width={widths[i]} height={PH} fill="transparent" pointerEvents="all" data-hit="level" data-id={t.id} data-which={sg.which} style={{ cursor: "ns-resize" }} />}
+                  {!sg.act && sg.hit === "trade" && canEdit && <rect x={sx} y={top} width={widths[i]} height={PH} fill="transparent" pointerEvents="all" data-hit="trade" data-id={t.id} style={{ cursor: "pointer" }} />}
+                </g>
+              );
+            })}
+            <rect x={x0 + 0.5} y={top + 0.5} width={total - 1} height={PH - 1} rx={6} fill="none" stroke={sel ? "#fff" : border} strokeWidth={sel ? 1.6 : 1.1} />
           </g>
         );
       };
+      const sideCol = long ? "#38bdf8" : "#fb923c";
+      const upCol = "#10b981", downCol = "#f43f5e";
+      const lots = t.lots != null ? t.lots.toFixed(2).replace(/\.?0+$/, "") : qty != null ? String(qty) : null;
+      const sideTxt = `${t.pending ? `${long ? "BUY" : "SELL"} ${t.pending.toUpperCase()}` : long ? "LONG" : "SHORT"}${tLook.lots && lots ? ` ${lots}` : ""}`;
+      const pnlVal = t.usd != null ? t.usd : money ? pnl : null;
+      const pctNow = ((long ? live.c - t.entry : t.entry - live.c) / t.entry) * 100;
+      const pnlTxt = t.pending ? `@ ${fmt(t.entry)}`
+        : pnlVal != null ? `${pnlVal >= 0 ? "+" : "-"}$${money2(Math.abs(pnlVal))} ${pctNow >= 0 ? "+" : ""}${pctNow.toFixed(2)}%`
+        : `${pipsNow} ${rNow >= 0 ? "+" : ""}${rNow.toFixed(2)}R`;
+      const entrySegs: Seg[] = [
+        { txt: sideTxt, bg: "none", fg: sideCol, hit: "trade" },
+        ...(tLook.pnl || t.pending ? [{ txt: pnlTxt, bg: t.pending ? hexA(st.idle, 0.9) : midUp ? upCol : downCol, fg: "#fff", hit: "trade" as const }] : []),
+        ...(canEdit && t.tp == null ? [{ txt: "TP", bg: "none", fg: upCol, act: "addtp", pad: 7 }] : []),
+        ...(canEdit && t.noStop ? [{ txt: "SL", bg: "none", fg: downCol, act: "addsl", pad: 7 }] : []),
+        ...(canEdit ? [{ txt: closeArm === t.id ? "✓?" : "✕", bg: closeArm === t.id ? downCol : "none", fg: closeArm === t.id ? "#fff" : "#cbd5e1", act: "close", pad: 7 }] : []),
+      ];
+      const lvBody = (which: "sl" | "tp") => {
+        const v = which === "tp" ? t.tp! : t.sl;
+        const amt = which === "tp" ? (money && rr != null ? t.risk * rr : null) : money ? slMoney : null;
+        return [
+          tLook.amount && amt != null ? `${amt >= 0 ? "+" : "-"}$${money2(Math.abs(amt))}` : "",
+          tLook.price ? fmt(v) : "",
+          tLook.pips ? `${pips(Math.abs(v - t.entry))} pips` : "",
+          tLook.pct ? pct(v) : "",
+          which === "tp" && rr != null && !t.noStop ? `${rr.toFixed(1)}R` : "",
+        ].filter(Boolean).join(" · ") || fmt(v);
+      };
+      const showLv = tLook.labels && st.labels !== "never" && (st.labels !== "selected" || isSel);
+      const lvPill = (which: "sl" | "tp", yy: number) => {
+        const col = which === "tp" ? upCol : t.sl === t.entry ? "#787b86" : downCol;
+        const segs: Seg[] = [
+          { txt: which === "tp" ? "TP" : "SL", bg: col, fg: "#fff", hit: "level", which, pad: 8 },
+          { txt: lvBody(which), bg: "none", fg: col, hit: "level", which, bold: false },
+          ...(canEdit && (which === "tp" || !tradeActions?.keepStop) ? [{ txt: "✕", bg: "none", fg: "#cbd5e1", act: which === "tp" ? "rmtp" : "rmsl", pad: 7 }] : []),
+        ];
+        return pill(`lv-${which}`, yy, segs, col);
+      };
       return (
         <g key={t.id} className={`pl-tvc-pos is-trade is-lines ${t.pending ? "is-pending" : ""} ${isSel ? "is-sel" : ""}`} pointerEvents="none">
-          {yt != null && <line x1={0} x2={w} y1={yt} y2={yt} stroke={st.tp} strokeWidth={isSel ? 1.6 : 1.1} strokeDasharray="6 4" />}
-          {!t.noStop && <line x1={0} x2={w} y1={ys} y2={ys} stroke={t.sl === t.entry ? "#787b86" : st.sl} strokeWidth={isSel ? 1.6 : 1.1} strokeDasharray="6 4" />}
-          <line x1={0} x2={w} y1={ya} y2={ya} stroke={long ? "#2962ff" : "#f23645"} strokeWidth={isSel ? 1.8 : 1.3} strokeDasharray={t.pending ? "5 4" : undefined} />
-          {showLv && yt != null && lvTag("tp", yt, tpTxt, hexA(st.tp, st.tagOp))}
-          {showLv && !t.noStop && lvTag("sl", ys, slTxt, t.sl === t.entry ? "#787b86" : hexA(st.sl, st.tagOp))}
-          {tag(ecx, ya, [entryTxt], hexA(t.pending ? st.idle : midUp ? st.win : st.loss, st.pop), st.ptxt, undefined, st.pfs)}
-          {isSel && <rect x={ecx - ew / 2 - 2} y={ya - (st.pfs + 9) / 2 - 2} width={ew + 4} height={st.pfs + 13} rx={5} fill="none" stroke="#fff" strokeWidth={1.5} />}
-          {editable && tool === "cursor" && (
-            <g pointerEvents="all">
-              <rect x={0} width={w} y={ya - 6} height={12} fill="transparent" data-hit="trade" data-id={t.id} style={{ cursor: "pointer" }} />
-              <rect x={ecx - ew / 2} y={ya - (st.pfs + 9) / 2} width={ew} height={st.pfs + 9} fill="transparent" data-hit="trade" data-id={t.id} style={{ cursor: "pointer" }} />
-            </g>
-          )}
+          {yt != null && <line x1={0} x2={w} y1={yt} y2={yt} stroke={upCol} strokeOpacity={0.75} strokeWidth={isSel ? 1.6 : 1.1} strokeDasharray="6 4" />}
+          {!t.noStop && <line x1={0} x2={w} y1={ys} y2={ys} stroke={t.sl === t.entry ? "#787b86" : downCol} strokeOpacity={0.75} strokeWidth={isSel ? 1.6 : 1.1} strokeDasharray="6 4" />}
+          <line x1={0} x2={w} y1={ya} y2={ya} stroke={midUp || t.pending ? upCol : downCol} strokeOpacity={0.8} strokeWidth={isSel ? 1.8 : 1.2} strokeDasharray={t.pending ? "5 4" : undefined} />
+          {canEdit && <rect x={0} width={w} y={ya - 6} height={12} fill="transparent" pointerEvents="all" data-hit="trade" data-id={t.id} style={{ cursor: "pointer" }} />}
+          {showLv && yt != null && lvPill("tp", yt)}
+          {showLv && !t.noStop && lvPill("sl", ys)}
+          {pill("entry", ya, entrySegs, t.pending ? st.idle : midUp ? upCol : downCol, isSel)}
         </g>
       );
     }
