@@ -3495,7 +3495,6 @@ html.light .pl-ix-zoom .pl-ix-auto.is-on { color: #1e53e5; }
 .pl-live-replay-x { color: #fda4af; }
 
 /* Live chart: multi-chart layouts */
-.pl-multi-off, .pl-multi-solo { display: contents; }
 .pl-multi { display: grid; gap: 8px; min-width: 0; height: 780px; }
 .pl-multi.is-l2v { grid-template-columns: 1fr 1fr; height: 600px; }
 .pl-multi.is-l2h { grid-template-rows: 1fr 1fr; }
