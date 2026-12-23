@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BT_INSTRUMENTS, BT_TIMEFRAMES, TF_LABEL, orderKind, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
 import { rangeStart, rangeTf, type RangeId } from "@/lib/chart-range";
+import { LAYOUTS, LAYOUT_LABEL, cleanMulti, paneCount, swapWithMain, type Layout, type MultiState } from "@/lib/multi-chart";
+import { MultiChartPane } from "./multi-chart-pane";
 import type { Drawing } from "@/lib/drawings";
 import { LIVE_TF, chartInstrument, historyFrom, keepLive, mergeTick, pickTimeframe, sessionOpen, toChartTrade, type JournalTradeLite } from "@/lib/live-chart";
 import { lotsForRisk, pnlUsd } from "@/lib/paper";
@@ -321,6 +323,21 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
       };
     });
   }, [paper.data, symbol, levelEdits, candles, lotScale]);
+  // Multi-chart layouts: the main chart plus up to three side charts, kept on this device.
+  const [multi, setMultiState] = useState<MultiState>(() => cleanMulti(null, initialTf));
+  const [layoutOpen, setLayoutOpen] = useState(false);
+  useEffect(() => {
+    let v: MultiState | null = null;
+    try { v = cleanMulti(JSON.parse(localStorage.getItem("pl-multi") ?? "null"), initialTf); } catch {}
+    if (!v) return;
+    const id = setTimeout(() => setMultiState(v), 0);
+    return () => clearTimeout(id);
+  }, [initialTf]);
+  const setMulti = (next: MultiState) => {
+    setMultiState(next);
+    try { localStorage.setItem("pl-multi", JSON.stringify(next)); } catch {}
+  };
+  const multiOn = multi.layout !== "1";
   const [replay, setReplay] = useState<{ picking: boolean; t: number | null; playing: boolean; speed: 1 | 2 | 4 | 8 } | null>(null);
   const candlesRef = useRef(candles);
   candlesRef.current = candles;
@@ -425,6 +442,22 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
         onClick={() => setReplay((r) => (r ? null : { picking: true, t: null, playing: false, speed: 1 }))}>
         <span aria-hidden>⏮</span> <T>{"Replay"}</T>
       </button>
+      <span className="pl-multi-pick">
+        <button type="button" className={`pl-live-toggle ${multiOn ? "is-on" : ""}`} aria-expanded={layoutOpen} title={tr("Chart layout")} onClick={() => setLayoutOpen((o) => !o)}>
+          <LayoutIcon layout={multi.layout} /> <T>{"Layout"}</T>
+        </button>
+        {layoutOpen && <>
+          <div className="pl-tvc-fly-back" onClick={() => setLayoutOpen(false)} />
+          <div className="pl-multi-menu" role="menu" aria-label={tr("Chart layout")}>
+            {LAYOUTS.map((l) => (
+              <button key={l} type="button" role="menuitemradio" aria-checked={multi.layout === l} className={multi.layout === l ? "is-on" : ""}
+                onClick={() => { setMulti({ ...multi, layout: l }); setLayoutOpen(false); }}>
+                <LayoutIcon layout={l} /><span><T>{LAYOUT_LABEL[l]}</T></span>
+              </button>
+            ))}
+          </div>
+        </>}
+      </span>
       <span className={`pl-live-status ${err ? "is-error" : waiting ? "is-wait" : stale ? "is-closed" : "is-live"}`}>
         {err ? <T>{err}</T>
           : !last ? <T>{"Loading…"}</T>
@@ -482,13 +515,15 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
         ) : (
           <div className={`pl-live-split ${wpTab ? "has-panel" : ""} ${full ? "is-full" : ""}`}>
           <div className={full ? "pl-bt-fs-chart" : "pl-live-chartcol"}>
+            <div className={multiOn ? `pl-multi is-l${multi.layout} ${full ? "is-full" : ""}` : "pl-multi-off"}>
+            <div className={multiOn ? "pl-multi-cell is-main" : "pl-multi-solo"}>
             {/* The same TradingView-style chart as the backtest; the classic chart takes over if it fails. */}
             <ChartBoundary fallback={
               <ReplayChart
                 key={`${symbol}:${tf}`}
                 candles={candles} ci={ci} trades={chartTrades} inst={inst} tf={tf} startT={0}
                 drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
-                fill={full} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
+                fill={full || multiOn} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
               />
             }>
               <ReplayChartTV
@@ -497,7 +532,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
                 pickBar={replay?.picking ? { active: true, onPick: (t) => setReplay((r) => ({ picking: false, t, playing: false, speed: r?.speed ?? 1 })) } : undefined}
                 overlay={replay ? replayBar : undefined}
                 drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
-                fill={full} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
+                fill={full || multiOn} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
                 events={showEvents ? events : undefined}
                 onHover={wpTab === "data" ? setHoverBar : undefined}
                 countdown={!stale && !inReplay} onLevel={inReplay ? undefined : onLevel} onPlaceOrder={inReplay ? undefined : onPlaceOrder} tradeActions={inReplay ? undefined : tradeActions}
@@ -522,6 +557,24 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
                 accountSize={paper.data?.summary.balance} riskAmount={paper.data ? Math.round(paper.data.summary.balance) / 100 : undefined}
               />
             </ChartBoundary>
+            </div>
+            {multiOn && multi.panes.slice(0, paneCount(multi.layout) - 1).map((p, i) => (
+              <div key={i} className="pl-multi-cell">
+                <MultiChartPane symbol={p.symbol} tf={p.tf} brokerFeed={useBrokerFeed} timeZone={tz} extras={extraPairs}
+                  onSymbol={(sym) => setMulti({ ...multi, panes: multi.panes.map((q, k) => (k === i ? { ...q, symbol: sym } : q)) })}
+                  onTf={(t) => setMulti({ ...multi, panes: multi.panes.map((q, k) => (k === i ? { ...q, tf: t } : q)) })}
+                  onMain={() => {
+                    const r = swapWithMain(multi, i, { symbol, tf });
+                    setMulti(r.state);
+                    setCandles([]);
+                    setFocus(null);
+                    setReach(null);
+                    setSymbol(r.main.symbol);
+                    setTf(r.main.tf);
+                  }} />
+              </div>
+            ))}
+            </div>
           </div>
           <WatchPanel initial={watchlists} current={symbol} livePrice={last && !stale ? last.c : null} extras={extraPairs} onPick={changeMarket} tab={wpTab} onTab={setWpTab}
             drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings} candles={candles} dataIndex={hoverBar ?? ci} inst={inst} tf={tf} timeZone={tz} currencies={sides ? [sides[0], sides[1]] : evCcys} />
@@ -578,4 +631,17 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
       )}
     </div>
   );
+}
+
+/** A small picture of a chart layout. */
+function LayoutIcon({ layout }: { layout: Layout }) {
+  const r = (x: number, y: number, w: number, h: number, k: number) => <rect key={k} x={x} y={y} width={w} height={h} rx={1.5} />;
+  const cells: Record<Layout, [number, number, number, number][]> = {
+    "1": [[2, 3, 16, 14]],
+    "2v": [[2, 3, 7.5, 14], [10.5, 3, 7.5, 14]],
+    "2h": [[2, 3, 16, 6.5], [2, 10.5, 16, 6.5]],
+    "3": [[2, 3, 9, 14], [12, 3, 6, 6.5], [12, 10.5, 6, 6.5]],
+    "4": [[2, 3, 7.5, 6.5], [10.5, 3, 7.5, 6.5], [2, 10.5, 7.5, 6.5], [10.5, 10.5, 7.5, 6.5]],
+  };
+  return <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>{cells[layout].map((c, k) => r(c[0], c[1], c[2], c[3], k))}</svg>;
 }
