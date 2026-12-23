@@ -326,6 +326,13 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   // Multi-chart layouts: the main chart plus up to three side charts, kept on this device.
   const [multi, setMultiState] = useState<MultiState>(() => cleanMulti(null, initialTf));
   const [layoutOpen, setLayoutOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  // Where the bar's menus open (fixed on the page: the bar scrolls sideways and would clip them).
+  const [menuAt, setMenuAt] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const placeMenu = (el: HTMLElement, w = 258) => {
+    const r = el.getBoundingClientRect();
+    setMenuAt({ top: r.bottom + 6, left: Math.max(8, Math.min(r.left, window.innerWidth - w)) });
+  };
   useEffect(() => {
     let v: MultiState | null = null;
     try { v = cleanMulti(JSON.parse(localStorage.getItem("pl-multi") ?? "null"), initialTf); } catch {}
@@ -473,45 +480,62 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
       {mode === "tv" ? (
         <button type="button" className="pl-btn pl-live-fs" onClick={() => setFull((f) => !f)} aria-label={full ? tr("Exit full screen") : tr("Full screen")}>{full ? "✕" : "⤢"}</button>
       ) : <>
-      <button type="button" className={`pl-live-toggle ${showTrades ? "is-on" : ""}`} aria-pressed={showTrades} onClick={() => setShowTrades((v) => !v)}>
-        <span aria-hidden>◆</span> <T>{"My trades"}</T>{mine.length ? ` (${mine.length})` : ""}
-      </button>
-      {evCcys.length > 0 && (
-        <button type="button" className={`pl-live-toggle ${showEvents ? "is-on" : ""}`} aria-pressed={showEvents} onClick={() => setShowEvents((v) => !v)}>
-          <span aria-hidden>⚑</span> <T>{"Events"}</T>
+      <span className="pl-live-icons" role="toolbar" aria-label={tr("Chart tools")}>
+        <button type="button" className={`pl-live-ico ${replay ? "is-on" : ""}`} aria-pressed={!!replay} title={tr("Bar replay: pick a past candle and play the market forward")} aria-label={tr("Bar replay")}
+          onClick={() => setReplay((r) => (r ? null : { picking: true, t: null, playing: false, speed: 1 }))}>
+          <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 4v12" /><path d="M15.5 4.5L8 10l7.5 5.5z" /></svg>
         </button>
-      )}
-      <button type="button" className={`pl-live-toggle ${replay ? "is-on" : ""}`} aria-pressed={!!replay} title={tr("Bar replay: pick a past candle and play the market forward")}
-        onClick={() => setReplay((r) => (r ? null : { picking: true, t: null, playing: false, speed: 1 }))}>
-        <span aria-hidden>⏮</span> <T>{"Replay"}</T>
-      </button>
-      <span className="pl-multi-pick">
-        <button type="button" className={`pl-live-toggle ${multiOn ? "is-on" : ""}`} aria-expanded={layoutOpen} title={tr("Chart layout")} onClick={() => setLayoutOpen((o) => !o)}>
-          <LayoutIcon layout={multi.layout} /> <T>{"Layout"}</T>
-        </button>
-        {layoutOpen && <>
-          <div className="pl-tvc-fly-back" onClick={() => setLayoutOpen(false)} />
-          <div className="pl-multi-menu" role="menu" aria-label={tr("Chart layout")}>
-            {LAYOUTS.map((l) => (
-              <button key={l} type="button" role="menuitemradio" aria-checked={multi.layout === l} className={multi.layout === l ? "is-on" : ""}
-                onClick={() => { setMulti({ ...multi, layout: l }); setLayoutOpen(false); }}>
-                <LayoutIcon layout={l} /><span><T>{LAYOUT_LABEL[l]}</T></span>
+        <span className="pl-multi-pick">
+          <button type="button" className={`pl-live-ico ${multiOn ? "is-on" : ""}`} aria-expanded={layoutOpen} title={tr("Chart layout")} aria-label={tr("Chart layout")} onClick={(e) => { placeMenu(e.currentTarget, 238); setLayoutOpen((o) => !o); setMoreOpen(false); }}>
+            <LayoutIcon layout={multi.layout} />{multiOn && <small>{paneCount(multi.layout)}</small>}
+          </button>
+          {layoutOpen && <>
+            <div className="pl-tvc-fly-back" onClick={() => setLayoutOpen(false)} />
+            <div className="pl-multi-menu" style={menuAt} role="menu" aria-label={tr("Chart layout")}>
+              {LAYOUTS.map((l) => (
+                <button key={l} type="button" role="menuitemradio" aria-checked={multi.layout === l} className={multi.layout === l ? "is-on" : ""}
+                  onClick={() => { setMulti({ ...multi, layout: l }); setLayoutOpen(false); }}>
+                  <LayoutIcon layout={l} /><span><T>{LAYOUT_LABEL[l]}</T></span>
+                </button>
+              ))}
+            </div>
+          </>}
+        </span>
+        <span className="pl-multi-pick">
+          <button type="button" className={`pl-live-ico ${moreOpen ? "is-on" : ""}`} aria-expanded={moreOpen} title={tr("More")} aria-label={tr("More")} onClick={(e) => { placeMenu(e.currentTarget); setMoreOpen((o) => !o); setLayoutOpen(false); }}>
+            <svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor" aria-hidden><circle cx="4.5" cy="10" r="1.6" /><circle cx="10" cy="10" r="1.6" /><circle cx="15.5" cy="10" r="1.6" /></svg>
+          </button>
+          {moreOpen && <>
+            <div className="pl-tvc-fly-back" onClick={() => setMoreOpen(false)} />
+            <div className="pl-multi-menu pl-live-more" style={menuAt} role="menu" aria-label={tr("More")}>
+              <button type="button" role="menuitemcheckbox" aria-checked={showTrades} className={showTrades ? "is-on" : ""} onClick={() => setShowTrades((v) => !v)}>
+                <span className="pl-live-more-ic" aria-hidden>◆</span><span><T>{"My trades"}</T>{mine.length ? ` (${mine.length})` : ""}</span><i>{showTrades ? "✓" : ""}</i>
               </button>
-            ))}
-          </div>
-        </>}
+              {evCcys.length > 0 && (
+                <button type="button" role="menuitemcheckbox" aria-checked={showEvents} className={showEvents ? "is-on" : ""} onClick={() => setShowEvents((v) => !v)}>
+                  <span className="pl-live-more-ic" aria-hidden>⚑</span><span><T>{"Events"}</T></span><i>{showEvents ? "✓" : ""}</i>
+                </button>
+              )}
+              <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setBrokerOpen(true); }}>
+                <span className="pl-live-more-ic" aria-hidden>{feed ? "⛓" : "◎"}</span><span>{tr("Price feed")}: {feed ?? tr("Yahoo Finance")}</span><i />
+              </button>
+              <button type="button" role="menuitem" onClick={() => { setMoreOpen(false); setMode("tv"); }}>
+                <span className="pl-live-more-ic" aria-hidden>↗</span><span><T>{"TradingView chart"}</T></span><i />
+              </button>
+            </div>
+          </>}
+        </span>
       </span>
-      <span className={`pl-live-status ${err ? "is-error" : waiting ? "is-wait" : stale ? "is-closed" : "is-live"}`}>
-        {err ? <T>{err}</T>
+      <span className="pl-live-spacer" />
+      <span className={`pl-live-status is-compact ${err ? "is-error" : waiting ? "is-wait" : stale ? "is-closed" : "is-live"}`}
+        title={err ? tr(err) : !last ? tr("Loading…") : waiting ? `${tr("Market open · waiting for prices from")} ${feed ?? "Yahoo"}` : stale ? `${tr("Market closed")} · ${tr("last candle")} ${when(last.t, tf, false, tz)}` : `${tr(ticking ? "Live ticks" : "Live")} · ${feed ?? tr("Yahoo Finance")}`}>
+        {err ? <T>{"Prices unavailable"}</T>
           : !last ? <T>{"Loading…"}</T>
-          : waiting ? <><i aria-hidden /> {tr("Market open · waiting for prices from")} {feed ?? "Yahoo"}</>
-          : stale ? <>{tr("Market closed")} · {tr("last candle")} {when(last.t, tf, false, tz)}</>
-          : <><i aria-hidden /> <T>{ticking ? "Live ticks" : "Live"}</T>{updated ? ` · ${new Date(updated).toLocaleTimeString("en-GB", { timeZone: tz })}` : ""}</>}
+          : waiting ? <><i aria-hidden /> <T>{"Waiting"}</T></>
+          : stale ? <T>{"Market closed"}</T>
+          : <><i aria-hidden />{updated ? new Date(updated).toLocaleTimeString("en-GB", { timeZone: tz }) : tr("Live")}</>}
       </span>
       {save === "error" && <span className="pl-live-status is-error"><T>{"Drawings not saved"}</T></span>}
-      <button type="button" className={`pl-live-feed ${feed ? "is-broker" : ""}`} onClick={() => setBrokerOpen(true)} title={tr("Price feed")}>
-        <span aria-hidden>{feed ? "⛓" : "◎"}</span> {feed ?? tr("Yahoo Finance")}
-      </button>
       </>}
       {mode === "pl" && (
         <button type="button" className={`pl-live-wlbtn ${wpTab ? "is-on" : ""}`} aria-pressed={!!wpTab} onClick={() => setWpTab(wpTab ? null : "watch")} aria-label={tr("Watchlist")}>
@@ -531,7 +555,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   return (
     <div className={`pl-live ${full ? "has-full" : ""}`}>
       {!full && (
-        <header className="pl-live-head">
+        <header className={`pl-live-head ${mode === "pl" ? "is-pl" : ""}`}>
           <div>
             <div className="pl-eyebrow"><T>{"PipLedger · Live chart"}</T></div>
             <h1>{inst.id} <small><T>{inst.label}</T></small></h1>

@@ -2510,5 +2510,8 @@
  "3 charts": "3 gráficos",
  "4 charts": "4 gráficos",
  "Make this the main chart (trading, watchlist, replay)": "Hacerlo el gráfico principal (trading, watchlist, replay)",
- "This chart couldn't be drawn.": "Este gráfico no se pudo dibujar."
+ "This chart couldn't be drawn.": "Este gráfico no se pudo dibujar.",
+ "Chart tools": "Herramientas del gráfico",
+ "TradingView chart": "Gráfico de TradingView",
+ "Prices unavailable": "Precios no disponibles"
 }
