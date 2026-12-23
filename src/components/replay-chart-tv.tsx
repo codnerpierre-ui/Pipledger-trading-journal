@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent as ReactPointerEvent, type ReactNode, type SetStateAction } from "react";
 import {
-  BarSeries, CandlestickSeries, HistogramSeries, LineSeries, createChart, createSeriesMarkers, createTextWatermark,
+  AreaSeries, BarSeries, BaselineSeries, CandlestickSeries, HistogramSeries, LineSeries, createChart, createSeriesMarkers, createTextWatermark,
   type IChartApi, type IPriceLine, type ISeriesApi, type MouseEventParams, type SeriesMarker, type SeriesType, type Time, type UTCTimestamp,
 } from "lightweight-charts";
 import { BT_TIMEFRAMES, TF_LABEL, isDayTf, orderKind, rMultiple, type BtInstrument, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
@@ -227,7 +227,10 @@ const POS_KEY = "pl-pos-style";
 /** Drawings that mark one price, so an alert can sit on them. */
 const ALERTABLE = new Set<string>(["hline", "hray", "pricelabel", "cross"]);
 
-export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions, quickTrade, pickBar, overlay, onHover, onAlert, onRange, onGoTo, clock = false }: {
+export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions, quickTrade, pickBar, overlay, onHover, onAlert, onRange, onGoTo, clock = false, chartStyle, onChartStyle }: {
+  /** The chart type chosen outside the chart (live chart top bar); the chart's own pickers then report changes. */
+  chartStyle?: ChartStyle;
+  onChartStyle?: (s: ChartStyle) => void;
   /** Live chart: a date-range button switches the timeframe and loads the span (the chart then shows it). */
   onRange?: (r: RangeId) => void;
   /** Live chart: go to a date before the loaded candles (the page loads them). */
@@ -439,14 +442,14 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const [lookMenu, setLookMenu] = useState(false);
   useEffect(() => {
     let v: TradeLook = {};
-    try { v = cleanTradeLook(JSON.parse(localStorage.getItem("pl-trade-look") ?? "{}")); } catch {}
+    try { v = cleanTradeLook(JSON.parse(localStorage.getItem("pl-trade-look-2") ?? "{}")); } catch {}
     const id = setTimeout(() => setLookRaw(v), 0);
     return () => clearTimeout(id);
   }, []);
   const tLook = fullTradeLook(lookRaw);
   const setTLook = (patch: TradeLook) => setLookRaw((l) => {
     const next = cleanTradeLook({ ...l, ...patch });
-    try { localStorage.setItem("pl-trade-look", JSON.stringify(next)); } catch {}
+    try { localStorage.setItem("pl-trade-look-2", JSON.stringify(next)); } catch {}
     return next;
   });
   const [posMenu, setPosMenu] = useState(false); // the list of positions on the chart
@@ -514,7 +517,9 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     for (let i = shown.length - n; i < shown.length; i++) if (shown[i].h === shown[i].l) flat++;
     return n >= 20 && flat / n > 0.6;
   }, [shown]);
-  const style: ChartStyle = flatFeed ? "line" : studies.style;
+  const curStyle: ChartStyle = chartStyle ?? studies.style;
+  const setStyle = (st: ChartStyle) => (onChartStyle ? onChartStyle(st) : setStudies((x) => ({ ...x, style: st })));
+  const style: ChartStyle = flatFeed ? "line" : curStyle;
   const display = useMemo(() => (style === "heikin" ? heikinAshi(shown) : shown), [shown, style]);
   const live = candles[ci];
   const open = trades.filter((t) => t.exit == null);
@@ -694,7 +699,10 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const m = mainRef.current;
     if (!m) return;
     const last = { lastValueVisible: look.lastLabel, priceLineVisible: look.lastLine, priceLineStyle: lineStyleOf(look.lastStyle) };
-    if (style === "candles" || style === "heikin")
+    if (style === "hollow")
+      // Hollow candles: rising bodies empty (outline only), falling ones filled.
+      m.applyOptions({ ...last, upColor: "rgba(0,0,0,0)", downColor: look.downBody, borderVisible: true, borderUpColor: look.upBody, borderDownColor: look.downBody, wickVisible: look.wickOn, wickUpColor: look.upWick, wickDownColor: look.downWick } as never);
+    else if (style === "candles" || style === "heikin")
       m.applyOptions({
         ...last,
         upColor: look.bodyOn ? look.upBody : "rgba(0,0,0,0)", downColor: look.bodyOn ? look.downBody : "rgba(0,0,0,0)",
@@ -731,6 +739,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const priceFormat = { type: "price" as const, precision: inst.digits, minMove: Math.pow(10, -inst.digits) };
     const main =
       style === "line" ? chart.addSeries(LineSeries, { color: "#2962ff", lineWidth: 2, priceFormat })
+        : style === "area" ? chart.addSeries(AreaSeries, { lineColor: "#38bdf8", topColor: "rgba(56,189,248,0.35)", bottomColor: "rgba(56,189,248,0.02)", lineWidth: 2, priceFormat })
+        : style === "baseline" ? chart.addSeries(BaselineSeries, { baseValue: { type: "price", price: shown.length ? shown[Math.max(0, shown.length - 120)].c : 0 }, topLineColor: UP, bottomLineColor: DOWN, topFillColor1: "rgba(8,153,129,0.28)", topFillColor2: "rgba(8,153,129,0.03)", bottomFillColor1: "rgba(242,54,69,0.03)", bottomFillColor2: "rgba(242,54,69,0.28)", lineWidth: 2, priceFormat })
         : style === "bars" ? chart.addSeries(BarSeries, { upColor: UP, downColor: DOWN, thinBars: false, priceFormat })
         : chart.addSeries(CandlestickSeries, { upColor: UP, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, priceFormat });
     mainRef.current = main as ISeriesApi<SeriesType>;
@@ -787,7 +797,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   useEffect(() => {
     const main = mainRef.current;
     if (!main || display.length === 0) return;
-    const asBar = (k: Candle) => (style === "line" ? { time: utc(k.t), value: k.c } : { time: utc(k.t), open: k.o, high: k.h, low: k.l, close: k.c });
+    const asBar = (k: Candle) => (style === "line" || style === "area" || style === "baseline" ? { time: utc(k.t), value: k.c } : { time: utc(k.t), open: k.o, high: k.h, low: k.l, close: k.c });
     const sameStart = dataFirst.current === display[0].t;
     if (dataLen.current >= 0 && sameStart && (display.length === dataLen.current + 1 || display.length === dataLen.current)) main.update(asBar(display[display.length - 1]) as never);
     else main.setData(display.map(asBar) as never);
@@ -2998,7 +3008,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
           );
         })()}
         {settingsOpen && (
-          <ChartSettings look={look} setLook={setLook} style={studies.style} setStyle={(st) => setStudies((x) => ({ ...x, style: st }))} dark={dark}
+          <ChartSettings look={look} setLook={setLook} style={curStyle} setStyle={setStyle} dark={dark}
             hasEvents={!!events} templates={templates}
             onSaveTemplate={(name) => setTemplates(saveTemplate(templates, name, look))}
             onDeleteTemplate={(name) => setTemplates(templates.filter((t) => t.name !== name))}
@@ -3007,7 +3017,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         {menuOpen && (
           <ChartMenu canUndo={hist.current.past.length > 0 || pendingSnap.current != null} canRedo={hist.current.future.length > 0} onUndo={undo} onRedo={redo}
             onShot={() => { setMenuOpen(false); void screenshot(); }}
-            style={studies.style} setStyle={(st) => setStudies((x) => ({ ...x, style: st }))}
+            style={curStyle} setStyle={setStyle}
             onClose={() => setMenuOpen(false)}
             items={[
               { label: "Indicators", icon: <span className="pl-tvc-menu-fx">ƒx</span>, onClick: () => { setMenuOpen(false); setStudiesOpen(true); } },
@@ -3455,7 +3465,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
           <div className="pl-rc-studies" role="dialog" aria-label={tr("Indicators")}>
             <div className="pl-rc-studies-head"><b>{tr("Chart type")}</b><button type="button" onClick={() => setStudiesOpen(false)} aria-label={tr("Close")}>✕</button></div>
             <div className="pl-rc-styles">
-              {STYLES.map((st) => <button key={st.id} type="button" className={studies.style === st.id ? "is-on" : ""} aria-pressed={studies.style === st.id} onClick={() => setStudies((s) => ({ ...s, style: st.id }))}>{tr(st.label)}</button>)}
+              {STYLES.map((st) => <button key={st.id} type="button" className={curStyle === st.id ? "is-on" : ""} aria-pressed={curStyle === st.id} onClick={() => setStyle(st.id)}>{tr(st.label)}</button>)}
             </div>
             <b>{tr("On the price")}</b>
             {studyRow("ema1", "EMA", true)}

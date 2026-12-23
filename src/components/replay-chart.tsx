@@ -51,9 +51,12 @@ export const STUDIES_KEY = "pl-chart-studies";
 export const STUDY_COLORS = { ema1: "#f59e0b", ema2: "#a78bfa", sma: "#38bdf8", bb: "#94a3b8", rsi: "#a78bfa", macd: "#38bdf8", signal: "#f59e0b", stochK: "#38bdf8", stochD: "#f59e0b", atr: "#f472b6" };
 export const STYLES: { id: ChartStyle; label: string }[] = [
   { id: "candles", label: "Candles" },
+  { id: "hollow", label: "Hollow candles" },
   { id: "heikin", label: "Heikin Ashi" },
   { id: "bars", label: "Bars" },
   { id: "line", label: "Line" },
+  { id: "area", label: "Area" },
+  { id: "baseline", label: "Baseline" },
 ];
 type PaneId = "rsi" | "macd" | "stoch" | "atr";
 
@@ -165,7 +168,8 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings: a
     for (let i = shown.length - n; i < shown.length; i++) if (shown[i].h === shown[i].l) flat++;
     return n >= 20 && flat / n > 0.6;
   }, [shown]);
-  const style: ChartStyle = flatFeed ? "line" : studies.style;
+  // The classic chart draws candles or a line: the other styles fall back to the nearest of the two.
+  const style: ChartStyle = flatFeed || studies.style === "area" || studies.style === "baseline" ? "line" : studies.style;
   const display = useMemo(() => (style === "heikin" ? heikinAshi(shown) : shown), [shown, style]);
   const view = first <= lastIdx ? display.slice(first, lastIdx + 1) : [];
   const live = candles[ci];
