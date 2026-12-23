@@ -2485,5 +2485,15 @@
  "Percentage": "Pourcentage",
  "Amount": "Montant",
  "Entry label": "Étiquette d'entrée",
- "Drag a stop or target line, or its label, to move it.": "Glissez une ligne de stop ou d'objectif, ou son étiquette, pour la déplacer."
+ "Drag a stop or target line, or its label, to move it.": "Glissez une ligne de stop ou d'objectif, ou son étiquette, pour la déplacer.",
+ "Reset the chart view": "Réinitialiser la vue",
+ "Actions at this price": "Actions à ce prix",
+ "Copy price": "Copier le prix",
+ "Copied": "Copié",
+ "Chart range and scale": "Période et échelle du graphique",
+ "Show the last": "Afficher les derniers",
+ "Go to a date": "Aller à une date",
+ "Date and time": "Date et heure",
+ "Percent scale": "Échelle en %",
+ "Logarithmic scale": "Échelle logarithmique"
 }

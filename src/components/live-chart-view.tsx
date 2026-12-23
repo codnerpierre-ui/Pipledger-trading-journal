@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BT_INSTRUMENTS, BT_TIMEFRAMES, TF_LABEL, orderKind, type BtTimeframe, type BtTrade, type Candle } from "@/lib/backtest";
+import { rangeStart, rangeTf, type RangeId } from "@/lib/chart-range";
 import type { Drawing } from "@/lib/drawings";
 import { LIVE_TF, chartInstrument, historyFrom, keepLive, mergeTick, pickTimeframe, sessionOpen, toChartTrade, type JournalTradeLite } from "@/lib/live-chart";
 import { lotsForRisk, pnlUsd } from "@/lib/paper";
@@ -25,7 +26,8 @@ const sec = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 const money = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const tone = (v: number | null) => (v == null ? "" : v > 0 ? "pl-up" : v < 0 ? "pl-down" : "");
 
-type Focus = { key: string; t0: number; t1: number };
+/** soft: show the chart without waiting for history back to t0 (a feed may not reach that far). */
+type Focus = { key: string; t0: number; t1: number; range?: RangeId; soft?: boolean };
 
 export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initialDrawings, premium = false, watchlists }: {
   watchlists: Watchlists;
@@ -327,7 +329,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const stale = last ? Date.now() / 1000 - last.t > Math.max(3 * BT_TIMEFRAMES[tf].seconds, 15 * 60) + BT_TIMEFRAMES[tf].seconds : false;
   // Trading hours say open but the feed has nothing new yet (Yahoo is often late after the weekly open).
   const waiting = stale && sessionOpen(inst, Date.now() / 1000) === true;
-  const ready = candles.length > 1 && (!focus || candles[0].t <= focus.t0);
+  const ready = candles.length > 1 && (!focus || !!focus.range || !!focus.soft || candles[0].t <= focus.t0);
   // Drag a practice position's stop or target on the chart; saved once the drag settles.
   const saveLevel = (pid: string, which: "sl" | "tp", price: number | null) => paper.act({ action: "modify", id: pid, [which]: price }).then((e) => {
     setLevelEdits((m) => { const n = { ...m }; delete n[pid]; return n; });
@@ -456,6 +458,19 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
                 events={showEvents ? events : undefined}
                 onHover={wpTab === "data" ? setHoverBar : undefined}
                 countdown={!stale} onLevel={onLevel} onPlaceOrder={onPlaceOrder} tradeActions={tradeActions}
+                clock
+                onRange={(r) => {
+                  // A date-range button: the timeframe that fits, history back to the range's start, then frame it.
+                  const now = Math.floor(Date.now() / 1000);
+                  const next = rangeTf(r);
+                  if (next !== tf) { setCandles([]); setTf(next); }
+                  setReach(rangeStart(r, now) - 7 * 86_400);
+                  setFocus({ key: `range:${r}:${Date.now()}`, t0: rangeStart(r, now), t1: now, range: r });
+                }}
+                onGoTo={(t) => {
+                  setReach(t - 3 * 86_400);
+                  setFocus({ key: `goto:${t}:${Date.now()}`, t0: t, t1: t, soft: true });
+                }}
                 onAlert={async (price) => {
                   const r = await fetch("/api/alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol, price: +price.toFixed(inst.digits) }) });
                   const j = (await r.json().catch(() => ({}))) as { error?: string };
