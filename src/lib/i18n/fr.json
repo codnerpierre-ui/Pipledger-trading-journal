@@ -2513,5 +2513,9 @@
  "This chart couldn't be drawn.": "Ce graphique n'a pas pu être affiché.",
  "Chart tools": "Outils du graphique",
  "TradingView chart": "Graphique TradingView",
- "Prices unavailable": "Prix indisponibles"
+ "Prices unavailable": "Prix indisponibles",
+ "Hollow candles": "Bougies creuses",
+ "Area": "Aire",
+ "Baseline": "Ligne de base",
+ "Tap ★ to keep a chart type on the bar": "Touchez ★ pour garder un type sur la barre"
 }

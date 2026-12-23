@@ -129,7 +129,9 @@ export function heikinAshi(c: Candle[]): Candle[] {
 
 /* ── Settings shared by the live and backtest charts ─────────────────── */
 
-export type ChartStyle = "candles" | "heikin" | "bars" | "line";
+export type ChartStyle = "candles" | "hollow" | "heikin" | "bars" | "line" | "area" | "baseline";
+export const CHART_STYLES: ChartStyle[] = ["candles", "hollow", "heikin", "bars", "line", "area", "baseline"];
+export const isChartStyle = (v: unknown): v is ChartStyle => typeof v === "string" && (CHART_STYLES as string[]).includes(v);
 export interface Studies {
   style: ChartStyle;
   ema1: { on: boolean; n: number };
@@ -162,7 +164,7 @@ export function cleanStudies(raw: unknown): Studies {
   const on = (k: keyof Studies) => r[k]?.on === true;
   const style = (raw as { style?: unknown } | null)?.style;
   return {
-    style: style === "heikin" || style === "bars" || style === "line" ? style : "candles",
+    style: isChartStyle(style) ? style : "candles",
     ema1: { on: on("ema1"), n: int(r.ema1?.n, 2, 500, 20) },
     ema2: { on: on("ema2"), n: int(r.ema2?.n, 2, 500, 50) },
     sma: { on: on("sma"), n: int(r.sma?.n, 2, 500, 200) },

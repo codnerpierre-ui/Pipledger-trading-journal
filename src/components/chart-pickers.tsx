@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { TF_LABEL, type BtInstrument, type BtTimeframe } from "@/lib/backtest";
+import { CHART_STYLES, type ChartStyle } from "@/lib/indicators";
 import { T, useT } from "./prefs";
 import { Portal } from "./portal";
 
@@ -109,6 +110,84 @@ export function TimeframePicker({ value, onChange, unavailable }: {
         </Portal>
       )}
     </div>
+  );
+}
+
+/* ── Chart types ────────────────────────────────────────────────────── */
+
+const STYLE_NAME: Record<ChartStyle, string> = { candles: "Candles", hollow: "Hollow candles", heikin: "Heikin Ashi", bars: "Bars", line: "Line", area: "Area", baseline: "Baseline" };
+export function ChartStyleIcon({ style }: { style: ChartStyle }) {
+  const p = { fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  const body = (() => {
+    switch (style) {
+      case "candles": return <><path d="M6 3v14M14 4v12" {...p} /><rect x="4" y="6" width="4" height="7" rx="0.8" fill="currentColor" /><rect x="12" y="7" width="4" height="6" rx="0.8" {...p} /></>;
+      case "hollow": return <><path d="M6 3v3M6 13v4M14 4v3M14 13v3" {...p} /><rect x="4" y="6" width="4" height="7" rx="0.8" {...p} /><rect x="12" y="7" width="4" height="6" rx="0.8" {...p} /></>;
+      case "heikin": return <><path d="M6 3v14M14 4v12" {...p} /><rect x="4" y="5" width="4" height="8" rx="2" fill="currentColor" /><rect x="12" y="7" width="4" height="7" rx="2" fill="currentColor" opacity="0.55" /></>;
+      case "bars": return <path d="M6 3v14M3.5 6H6M6 13h2.5M14 4v12M11.5 12H14M14 7h2.5" {...p} />;
+      case "line": return <path d="M3 14l4.5-5 3.5 3 6-7" {...p} />;
+      case "area": return <><path d="M3 14l4.5-5 3.5 3 6-7V17H3z" fill="currentColor" opacity="0.25" /><path d="M3 14l4.5-5 3.5 3 6-7" {...p} /></>;
+      case "baseline": return <><path d="M2.5 10.5h15" {...p} strokeDasharray="2 2" opacity="0.6" /><path d="M3 13l4-6 4 5 6-8" {...p} /></>;
+    }
+  })();
+  return <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden>{body}</svg>;
+}
+
+const STYLE_FAV_KEY = "pl-style-favs";
+/** The chart type: favourite types as icons on the bar, every type one tap away (★ pins one). */
+export function ChartStylePicker({ value, onChange }: { value: ChartStyle; onChange: (s: ChartStyle) => void }) {
+  const tr = useT();
+  const [open, setOpen] = useState(false);
+  const [favs, setFavsState] = useState<ChartStyle[]>(["candles"]);
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const box = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(STYLE_FAV_KEY) ?? "null");
+      if (Array.isArray(v)) { const ok = CHART_STYLES.filter((t) => v.includes(t)); const id = setTimeout(() => setFavsState(ok), 0); return () => clearTimeout(id); }
+    } catch { /* defaults */ }
+  }, []);
+  const setFavs = (list: ChartStyle[]) => {
+    const ordered = CHART_STYLES.filter((t) => list.includes(t));
+    setFavsState(ordered);
+    try { localStorage.setItem(STYLE_FAV_KEY, JSON.stringify(ordered)); } catch { /* private mode */ }
+  };
+  const chips = favs.includes(value) ? favs : CHART_STYLES.filter((t) => favs.includes(t) || t === value);
+  return (
+    <span className="pl-csp" ref={box}>
+      {chips.map((st) => (
+        <button key={st} type="button" className={`pl-live-ico ${st === value ? "is-on" : ""}`} aria-pressed={st === value} title={tr(STYLE_NAME[st])} aria-label={tr(STYLE_NAME[st])} onClick={() => onChange(st)}>
+          <ChartStyleIcon style={st} />
+        </button>
+      ))}
+      <button type="button" className={`pl-live-ico pl-csp-more ${open ? "is-on" : ""}`} aria-expanded={open} title={tr("Chart type")} aria-label={tr("Chart type")}
+        onClick={() => {
+          const r = box.current?.getBoundingClientRect();
+          if (r) setAt({ top: r.bottom + 8, left: Math.max(8, Math.min(r.left, window.innerWidth - 250)) });
+          setOpen((o) => !o);
+        }}>
+        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+      {open && (
+        <Portal>
+          <div className="pl-tvc-fly-back" onClick={() => setOpen(false)} />
+          <div className="pl-csp-pop" role="menu" aria-label={tr("Chart type")} style={at ?? undefined}>
+            <small><T>{"Tap ★ to keep a chart type on the bar"}</T></small>
+            {CHART_STYLES.map((st) => {
+              const fav = favs.includes(st);
+              return (
+                <div key={st} className={`pl-csp-item ${st === value ? "is-on" : ""}`}>
+                  <button type="button" role="menuitemradio" aria-checked={st === value} onClick={() => { onChange(st); setOpen(false); }}>
+                    <ChartStyleIcon style={st} /><span><T>{STYLE_NAME[st]}</T></span>
+                  </button>
+                  <button type="button" className={`pl-tfp-star ${fav ? "is-fav" : ""}`} aria-pressed={fav} aria-label={tr(fav ? "Unpin from the bar" : "Pin to the bar")}
+                    onClick={() => setFavs(fav ? favs.filter((x) => x !== st) : [...favs, st])}>★</button>
+                </div>
+              );
+            })}
+          </div>
+        </Portal>
+      )}
+    </span>
   );
 }
 

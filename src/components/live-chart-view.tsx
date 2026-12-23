@@ -12,8 +12,9 @@ import { PaperTradePanel, usePaper, type PaperPrefill } from "./paper-trade";
 import { BrokerDialog, useBroker } from "./broker-connect";
 import { useBrokerTrade } from "./broker-trade";
 import { instrument as instrumentInfo } from "@/lib/instruments";
-import { MarketButton, MarketSearch, TimeframePicker } from "./chart-pickers";
-import { ReplayChart, when } from "./replay-chart";
+import { ChartStylePicker, MarketButton, MarketSearch, TimeframePicker } from "./chart-pickers";
+import { cleanStudies, type ChartStyle } from "@/lib/indicators";
+import { ReplayChart, STUDIES_KEY, when } from "./replay-chart";
 import { ReplayChartTV } from "./replay-chart-tv";
 import { ChartBoundary } from "./chart-boundary";
 import { PairMacroPanel } from "./pair-macro-panel";
@@ -327,6 +328,18 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const [multi, setMultiState] = useState<MultiState>(() => cleanMulti(null, initialTf));
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  // Chart type (candles, hollow, Heikin Ashi, bars, line, area, baseline), shared by every chart on the page.
+  const [chartStyle, setChartStyleState] = useState<ChartStyle>("candles");
+  useEffect(() => {
+    let v: ChartStyle = "candles";
+    try { v = cleanStudies(JSON.parse(localStorage.getItem(STUDIES_KEY) ?? "null")).style; } catch {}
+    const id = setTimeout(() => setChartStyleState(v), 0);
+    return () => clearTimeout(id);
+  }, []);
+  const setChartStyle = (st: ChartStyle) => {
+    setChartStyleState(st);
+    try { const cur = JSON.parse(localStorage.getItem(STUDIES_KEY) ?? "{}"); localStorage.setItem(STUDIES_KEY, JSON.stringify({ ...cur, style: st })); } catch {}
+  };
   // Where the bar's menus open (fixed on the page: the bar scrolls sideways and would clip them).
   const [menuAt, setMenuAt] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const placeMenu = (el: HTMLElement, w = 258) => {
@@ -433,6 +446,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
                 overlay={replay ? replayBar : undefined}
                 drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
                 fill={full || multiOn} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
+                chartStyle={chartStyle} onChartStyle={setChartStyle}
                 events={showEvents ? events : undefined}
                 onHover={wpTab === "data" ? setHoverBar : undefined}
                 countdown={!stale && !inReplay} onLevel={inReplay ? undefined : onLevel} onPlaceOrder={inReplay ? undefined : onPlaceOrder} tradeActions={inReplay ? undefined : tradeActions}
@@ -480,6 +494,9 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
       {mode === "tv" ? (
         <button type="button" className="pl-btn pl-live-fs" onClick={() => setFull((f) => !f)} aria-label={full ? tr("Exit full screen") : tr("Full screen")}>{full ? "✕" : "⤢"}</button>
       ) : <>
+      <span className="pl-live-icons" role="toolbar" aria-label={tr("Chart type")}>
+        <ChartStylePicker value={chartStyle} onChange={setChartStyle} />
+      </span>
       <span className="pl-live-icons" role="toolbar" aria-label={tr("Chart tools")}>
         <button type="button" className={`pl-live-ico ${replay ? "is-on" : ""}`} aria-pressed={!!replay} title={tr("Bar replay: pick a past candle and play the market forward")} aria-label={tr("Bar replay")}
           onClick={() => setReplay((r) => (r ? null : { picking: true, t: null, playing: false, speed: 1 }))}>
@@ -587,7 +604,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
                 <div className="pl-multi-cell is-main">{renderMain()}</div>
             {multiOn && multi.panes.slice(0, paneCount(multi.layout) - 1).map((p, i) => (
               <div key={i} className="pl-multi-cell">
-                <MultiChartPane symbol={p.symbol} tf={p.tf} brokerFeed={useBrokerFeed} timeZone={tz} extras={extraPairs}
+                <MultiChartPane symbol={p.symbol} tf={p.tf} chartStyle={chartStyle} onChartStyle={setChartStyle} brokerFeed={useBrokerFeed} timeZone={tz} extras={extraPairs}
                   onSymbol={(sym) => setMulti({ ...multi, panes: multi.panes.map((q, k) => (k === i ? { ...q, symbol: sym } : q)) })}
                   onTf={(t) => setMulti({ ...multi, panes: multi.panes.map((q, k) => (k === i ? { ...q, tf: t } : q)) })}
                   onMain={() => {

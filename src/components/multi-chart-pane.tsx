@@ -7,13 +7,16 @@
 import { useEffect, useRef, useState } from "react";
 import { BT_INSTRUMENTS, BT_TIMEFRAMES, type BtTimeframe, type Candle } from "@/lib/backtest";
 import type { Drawing } from "@/lib/drawings";
+import type { ChartStyle } from "@/lib/indicators";
 import { LIVE_TF, chartInstrument, keepLive, mergeTick } from "@/lib/live-chart";
 import { MarketButton, MarketSearch, TimeframePicker } from "./chart-pickers";
 import { ReplayChartTV } from "./replay-chart-tv";
 import { ChartBoundary } from "./chart-boundary";
 import { T, useT } from "./prefs";
 
-export function MultiChartPane({ symbol, tf, onSymbol, onTf, onMain, brokerFeed, timeZone, extras }: {
+export function MultiChartPane({ symbol, tf, onSymbol, onTf, onMain, brokerFeed, timeZone, extras, chartStyle, onChartStyle }: {
+  chartStyle?: ChartStyle;
+  onChartStyle?: (s: ChartStyle) => void;
   symbol: string;
   tf: BtTimeframe;
   onSymbol: (s: string) => void;
@@ -133,7 +136,7 @@ export function MultiChartPane({ symbol, tf, onSymbol, onTf, onMain, brokerFeed,
               key={`${symbol}:${tf}`}
               candles={candles} ci={ci} trades={[]} inst={inst} tf={tf} startT={0}
               drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
-              fill timeZone={timeZone} countdown
+              fill timeZone={timeZone} countdown chartStyle={chartStyle} onChartStyle={onChartStyle}
             />
           </ChartBoundary>
         ) : err ? <div className="pl-live-empty"><T>{err}</T></div> : <div className="pl-shimmer" style={{ height: "100%", borderRadius: 12 }} />}

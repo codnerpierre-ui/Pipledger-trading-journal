@@ -2513,5 +2513,9 @@
  "This chart couldn't be drawn.": "Este gráfico no se pudo dibujar.",
  "Chart tools": "Herramientas del gráfico",
  "TradingView chart": "Gráfico de TradingView",
- "Prices unavailable": "Precios no disponibles"
+ "Prices unavailable": "Precios no disponibles",
+ "Hollow candles": "Velas huecas",
+ "Area": "Área",
+ "Baseline": "Línea base",
+ "Tap ★ to keep a chart type on the bar": "Toca ★ para dejar un tipo en la barra"
 }
