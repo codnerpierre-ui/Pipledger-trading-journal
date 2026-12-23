@@ -3490,7 +3490,8 @@ html.light .pl-ix-zoom .pl-ix-auto.is-on { color: #1e53e5; }
 .pl-tfp-pop.is-fixed { position: fixed; z-index: 1200; max-height: calc(100dvh - 24px); overflow-y: auto; }
 @media (max-width: 640px) { .pl-tfp-pop.is-fixed { top: auto !important; left: 8px !important; right: 8px; bottom: 8px; } }
 /* Live chart bar replay */
-.pl-bt-controls.is-floating.pl-live-replay { left: 50%; bottom: 92px; transform: translateX(-50%); }
+.pl-bt-controls.is-floating.pl-live-replay { touch-action: none; }
+.pl-live-replay .pl-bt-grip { cursor: grab; touch-action: none; }
 .pl-live-replay-hint { padding: 0 8px; font-size: 12.5px; font-weight: 600; color: var(--pl-strong); white-space: nowrap; }
 .pl-live-replay-x { color: #fda4af; }
 

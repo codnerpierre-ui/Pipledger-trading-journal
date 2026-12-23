@@ -53,8 +53,18 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   const [candles, setCandles] = useState<Candle[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [updated, setUpdated] = useState<number | null>(null);
-  const [showTrades, setShowTrades] = useState(true);
-  const [showEvents, setShowEvents] = useState(true);
+  // Journal trades and economic events show on the chart only once turned on (⋯ menu); the choice is kept.
+  const [showTrades, setShowTradesState] = useState(false);
+  const [showEvents, setShowEventsState] = useState(false);
+  useEffect(() => {
+    let t = false, e = false;
+    try { t = localStorage.getItem("pl-live-show-trades") === "1"; e = localStorage.getItem("pl-live-show-events") === "1"; } catch {}
+    if (focusId) t = true; // opened from a journal trade: show it
+    const id = setTimeout(() => { setShowTradesState(t); setShowEventsState(e); }, 0);
+    return () => clearTimeout(id);
+  }, [focusId]);
+  const setShowTrades = (f: (v: boolean) => boolean) => setShowTradesState((v) => { const n = f(v); try { localStorage.setItem("pl-live-show-trades", n ? "1" : "0"); } catch {} return n; });
+  const setShowEvents = (f: (v: boolean) => boolean) => setShowEventsState((v) => { const n = f(v); try { localStorage.setItem("pl-live-show-events", n ? "1" : "0"); } catch {} return n; });
   const [events, setEvents] = useState<ChartEvent[]>([]);
   const [full, setFull] = useState(false);
   const [mode, setMode] = useState<"pl" | "tv">("pl");
@@ -290,7 +300,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
     if (t.pair !== symbol) { setCandles([]); setSymbol(chartInstrument(t.pair)?.id ?? symbol); }
     setTf(next);
     setReach(t0);
-    setShowTrades(true);
+    setShowTrades(() => true);
     setFocus({ key: `${t.id}:${Date.now()}`, t0, t1 });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -359,6 +369,27 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   };
   const multiOn = multi.layout !== "1";
   const [replay, setReplay] = useState<{ picking: boolean; t: number | null; playing: boolean; speed: 1 | 2 | 4 | 8 } | null>(null);
+  // The replay buttons float over the chart: drag the grip to move them (kept on this device).
+  const [rpPos, setRpPos] = useState<{ x: number; y: number }>({ x: 0.5, y: 0.85 });
+  const rpRef = useRef<HTMLDivElement | null>(null);
+  const rpDrag = useRef<{ dx: number; dy: number } | null>(null);
+  useEffect(() => {
+    let v: { x: number; y: number } | null = null;
+    try { const j = JSON.parse(localStorage.getItem("pl-live-replay-pos") ?? "null"); if (j && typeof j.x === "number" && typeof j.y === "number") v = { x: Math.min(1, Math.max(0, j.x)), y: Math.min(1, Math.max(0, j.y)) }; } catch {}
+    if (!v) return;
+    const id = setTimeout(() => setRpPos(v), 0);
+    return () => clearTimeout(id);
+  }, []);
+  const placeRp = (cx: number, cy: number) => {
+    const host = rpRef.current?.offsetParent as HTMLElement | null;
+    const card = host?.getBoundingClientRect();
+    const box = rpRef.current?.getBoundingClientRect();
+    const d = rpDrag.current;
+    if (!card || !box || !d) return null;
+    const maxX = Math.max(1, card.width - box.width);
+    const maxY = Math.max(1, card.height - box.height);
+    return { x: Math.min(maxX, Math.max(0, cx - card.left - d.dx)) / maxX, y: Math.min(maxY, Math.max(0, cy - card.top - d.dy)) / maxY };
+  };
   const candlesRef = useRef(candles);
   candlesRef.current = candles;
   const replayStep = (n: number) => setReplay((r) => {
@@ -473,7 +504,24 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
             </ChartBoundary>
   );
   const replayBar = replay && (
-    <div className="pl-bt-controls is-floating pl-live-replay" role="toolbar" aria-label={tr("Bar replay")}>
+    <div ref={rpRef} className="pl-bt-controls is-floating pl-live-replay" role="toolbar" aria-label={tr("Bar replay")}
+      style={{ left: `${rpPos.x * 100}%`, top: `${rpPos.y * 100}%`, transform: `translate(${-rpPos.x * 100}%, ${-rpPos.y * 100}%)` }}>
+      <span className="pl-bt-grip" role="button" tabIndex={0} aria-label={tr("Drag to move the replay buttons")} title={tr("Drag to move the replay buttons")}
+        onPointerDown={(e) => {
+          const box = rpRef.current?.getBoundingClientRect();
+          if (!box) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          rpDrag.current = { dx: e.clientX - box.left, dy: e.clientY - box.top };
+        }}
+        onPointerMove={(e) => { if (!rpDrag.current) return; const p = placeRp(e.clientX, e.clientY); if (p) setRpPos(p); }}
+        onPointerUp={(e) => {
+          const p = placeRp(e.clientX, e.clientY);
+          rpDrag.current = null;
+          if (p) { setRpPos(p); try { localStorage.setItem("pl-live-replay-pos", JSON.stringify(p)); } catch {} }
+        }}
+        onPointerCancel={() => { rpDrag.current = null; }}>
+        <svg viewBox="0 0 12 20" width="10" height="18" aria-hidden><g fill="currentColor"><circle cx="3" cy="4" r="1.6" /><circle cx="9" cy="4" r="1.6" /><circle cx="3" cy="10" r="1.6" /><circle cx="9" cy="10" r="1.6" /><circle cx="3" cy="16" r="1.6" /><circle cx="9" cy="16" r="1.6" /></g></svg>
+      </span>
       {replay.picking ? (
         <span className="pl-live-replay-hint">⟲ {tr(replay.t == null ? "Tap a candle to start the replay" : "Tap a candle to start again from it")}</span>
       ) : <>
