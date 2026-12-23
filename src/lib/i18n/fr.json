@@ -2501,5 +2501,14 @@
  "Tap a candle to start the replay": "Touchez une bougie pour lancer le replay",
  "Tap a candle to start again from it": "Touchez une bougie pour recommencer à partir d'elle",
  "Pick another start": "Choisir un autre départ",
- "Back to live": "Retour au direct"
+ "Back to live": "Retour au direct",
+ "Layout": "Disposition",
+ "Chart layout": "Disposition des graphiques",
+ "1 chart": "1 graphique",
+ "2 charts side by side": "2 graphiques côte à côte",
+ "2 charts stacked": "2 graphiques empilés",
+ "3 charts": "3 graphiques",
+ "4 charts": "4 graphiques",
+ "Make this the main chart (trading, watchlist, replay)": "En faire le graphique principal (trading, watchlist, replay)",
+ "This chart couldn't be drawn.": "Ce graphique n'a pas pu être affiché."
 }
