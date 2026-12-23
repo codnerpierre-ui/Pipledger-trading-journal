@@ -34,6 +34,15 @@ export function TimeframePicker({ value, onChange, unavailable }: {
   const [open, setOpen] = useState(false);
   const [favs, setFavsState] = useState<BtTimeframe[]>(DEFAULT_FAVS);
   const box = useRef<HTMLDivElement | null>(null);
+  const popRef = useRef<HTMLDivElement | null>(null);
+  // The list opens on the page (fixed), so a scrolling or full-screen toolbar can't clip it.
+  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const toggle = () => {
+    if (open) { setOpen(false); return; }
+    const r = box.current?.getBoundingClientRect();
+    if (r) setAt({ top: r.bottom + 8, left: Math.max(8, Math.min(r.left, window.innerWidth - 338)) });
+    setOpen(true);
+  };
   useEffect(() => {
     try {
       const v = JSON.parse(localStorage.getItem(FAV_KEY) ?? "null");
@@ -47,7 +56,11 @@ export function TimeframePicker({ value, onChange, unavailable }: {
   };
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent | TouchEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const close = (e: MouseEvent | TouchEvent) => {
+      const n = e.target as Node;
+      if (box.current?.contains(n) || popRef.current?.contains(n)) return;
+      setOpen(false);
+    };
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     document.addEventListener("mousedown", close);
     document.addEventListener("touchstart", close);
@@ -62,12 +75,13 @@ export function TimeframePicker({ value, onChange, unavailable }: {
         {chips.map((t) => (
           <button key={t} type="button" role="tab" aria-selected={t === value} className={t === value ? "is-on" : ""} disabled={t !== value && !!unavailable?.(t)} title={(t !== value && unavailable?.(t)) || undefined} onClick={() => onChange(t)}>{TF_LABEL[t]}</button>
         ))}
-        <button type="button" className={`pl-tfp-more ${open ? "is-open" : ""}`} aria-expanded={open} aria-label={tr("All timeframes")} title={tr("All timeframes")} onClick={() => setOpen((o) => !o)}>
+        <button type="button" className={`pl-tfp-more ${open ? "is-open" : ""}`} aria-expanded={open} aria-label={tr("All timeframes")} title={tr("All timeframes")} onClick={toggle}>
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
       </div>
       {open && (
-        <div className="pl-tfp-pop" role="dialog" aria-label={tr("Timeframes")}>
+        <Portal>
+        <div ref={popRef} className="pl-tfp-pop is-fixed" style={at ? { top: at.top, left: at.left } : undefined} role="dialog" aria-label={tr("Timeframes")}>
           <div className="pl-tfp-head">
             <b><T>{"Timeframes"}</T></b>
             <small><T>{"Tap ★ to pin a timeframe to the bar"}</T></small>
@@ -92,6 +106,7 @@ export function TimeframePicker({ value, onChange, unavailable }: {
             </section>
           ))}
         </div>
+        </Portal>
       )}
     </div>
   );

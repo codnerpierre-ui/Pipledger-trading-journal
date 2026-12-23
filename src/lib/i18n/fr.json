@@ -2495,5 +2495,11 @@
  "Go to a date": "Aller à une date",
  "Date and time": "Date et heure",
  "Percent scale": "Échelle en %",
- "Logarithmic scale": "Échelle logarithmique"
+ "Logarithmic scale": "Échelle logarithmique",
+ "Bar replay": "Replay des bougies",
+ "Bar replay: pick a past candle and play the market forward": "Replay : choisissez une bougie passée et rejouez le marché",
+ "Tap a candle to start the replay": "Touchez une bougie pour lancer le replay",
+ "Tap a candle to start again from it": "Touchez une bougie pour recommencer à partir d'elle",
+ "Pick another start": "Choisir un autre départ",
+ "Back to live": "Retour au direct"
 }

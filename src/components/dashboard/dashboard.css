@@ -3483,3 +3483,13 @@ html.light .pl-ix-zoom .pl-ix-auto.is-on { color: #1e53e5; }
 .pl-tvc-gotobox > div { display: flex; justify-content: flex-end; gap: 6px; }
 .pl-tvc-gotobox .pl-btn { padding: 6px 12px; font-size: 12.5px; }
 @media (max-width: 560px) { .pl-tvc-clock { display: none; } .pl-tvc-bottom button { padding: 0 5px; min-width: 24px; } }
+/* Position pills on the entry / stop / target lines */
+.pl-tvc-pilltext { font-family: var(--pl-mono, ui-monospace), ui-monospace, monospace; letter-spacing: 0.01em; pointer-events: none; }
+.pl-tvc-pill { filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45)); }
+/* Timeframe list: on the page, above the full-screen chart too */
+.pl-tfp-pop.is-fixed { position: fixed; z-index: 1200; max-height: calc(100dvh - 24px); overflow-y: auto; }
+@media (max-width: 640px) { .pl-tfp-pop.is-fixed { top: auto !important; left: 8px !important; right: 8px; bottom: 8px; } }
+/* Live chart bar replay */
+.pl-bt-controls.is-floating.pl-live-replay { left: 50%; bottom: 92px; transform: translateX(-50%); }
+.pl-live-replay-hint { padding: 0 8px; font-size: 12.5px; font-weight: 600; color: var(--pl-strong); white-space: nowrap; }
+.pl-live-replay-x { color: #fda4af; }
