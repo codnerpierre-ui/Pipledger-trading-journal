@@ -23,6 +23,9 @@ import { ChartMenu, ChartSettings } from "./chart-settings";
 import { Portal } from "./portal";
 import { STUDIES_KEY, STUDY_COLORS, STYLES, ic, newId, when, type HandleId, type Level, type PlannedOrder, type Tool } from "./replay-chart";
 import type { ChartEvent } from "@/lib/pair-macro";
+import { RANGES, cleanScaleMode, rangeStart, rangeTf, utcOffsetLabel, type RangeId, type ScaleMode } from "@/lib/chart-range";
+/** Height of the bar under the chart (date ranges, go to date, clock, price scale modes). */
+const BOTTOM_H = 30;
 
 type Drag =
   | { kind: "draft"; x0: number; y0: number }
@@ -224,7 +227,13 @@ const POS_KEY = "pl-pos-style";
 /** Drawings that mark one price, so an alert can sit on them. */
 const ALERTABLE = new Set<string>(["hline", "hray", "pricelabel", "cross"]);
 
-export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions, quickTrade, pickBar, overlay, onHover, onAlert }: {
+export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings, setDrawings: setDrawingsRaw, onLevel, onPlaceOrder, fill = false, onFullscreen, focus, timeZone: tzProp = "UTC", riskAmount, accountSize, events, countdown = false, tradeActions, quickTrade, pickBar, overlay, onHover, onAlert, onRange, onGoTo, clock = false }: {
+  /** Live chart: a date-range button switches the timeframe and loads the span (the chart then shows it). */
+  onRange?: (r: RangeId) => void;
+  /** Live chart: go to a date before the loaded candles (the page loads them). */
+  onGoTo?: (t: number) => void;
+  /** Show a clock with the UTC offset under the chart (live chart). */
+  clock?: boolean;
   onHover?: (index: number | null) => void; // the bar under the crosshair (data window)
   /** Live chart: set a price alert at a level drawn on the chart. Resolves to the message to show. */
   onAlert?: (price: number) => Promise<string>;
@@ -240,7 +249,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   onPlaceOrder?: (o: PlannedOrder) => void;
   fill?: boolean;
   onFullscreen?: () => void;
-  focus?: { key: string; t0: number; t1: number } | null;
+  focus?: { key: string; t0: number; t1: number; range?: RangeId } | null;
   timeZone?: string;
   /** $ the session risks per trade, for the position tools' amounts. */
   riskAmount?: number;
@@ -315,6 +324,15 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState<Drawing | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  // The crosshair's height, kept a moment after it leaves so the "+" beside the price scale can be tapped.
+  const [crossY, setCrossY] = useState<number | null>(null);
+  const crossTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [plusMenu, setPlusMenu] = useState<{ price: number; y: number } | null>(null);
+  const [scaleMode, setScaleModeState] = useState<ScaleMode>("normal");
+  const [activeRange, setActiveRange] = useState<RangeId | null>(null);
+  const [dateOpen, setDateOpen] = useState(false);
+  const [dateVal, setDateVal] = useState("");
+  const [nowMs, setNowMs] = useState(0);
   const onHoverRef = useRef(onHover);
   useEffect(() => { onHoverRef.current = onHover; });
   useEffect(() => { onHoverRef.current?.(hoverIdx); }, [hoverIdx]);
@@ -508,6 +526,29 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
   /* ── The chart itself ─────────────────────────────────────────────── */
 
   const [seriesVersion, setSeriesVersion] = useState(0);
+  // Price scale mode (normal / log / %), kept per device.
+  useEffect(() => {
+    let v: ScaleMode = "normal";
+    try { v = cleanScaleMode(localStorage.getItem("pl-chart-scale")); } catch {}
+    const id = setTimeout(() => setScaleModeState(v), 0);
+    return () => clearTimeout(id);
+  }, []);
+  const setScaleMode = (m: ScaleMode) => {
+    setScaleModeState(m);
+    try { localStorage.setItem("pl-chart-scale", m); } catch {}
+  };
+  useEffect(() => {
+    // PriceScaleMode: 0 normal, 1 logarithmic, 2 percentage.
+    chartRef.current?.priceScale("right").applyOptions({ mode: scaleMode === "log" ? 1 : scaleMode === "pct" ? 2 : 0 } as never);
+  }, [scaleMode, seriesVersion]);
+  // The clock under the chart.
+  useEffect(() => {
+    if (!clock) return;
+    const tick = () => setNowMs(Date.now());
+    const first = setTimeout(tick, 0);
+    const id = setInterval(tick, 1000);
+    return () => { clearTimeout(first); clearInterval(id); };
+  }, [clock]);
   const dataLen = useRef(-1);
   const dataFirst = useRef<number | null>(null);
 
@@ -535,7 +576,12 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     });
     chartRef.current = chart;
     if (process.env.NODE_ENV !== "production") (window as unknown as { __plChart?: IChartApi }).__plChart = chart;
-    const onCross = (p: MouseEventParams<Time>) => setHoverIdx(p.logical == null ? null : Math.round(p.logical));
+    const onCross = (p: MouseEventParams<Time>) => {
+      setHoverIdx(p.logical == null ? null : Math.round(p.logical));
+      if (crossTimer.current) clearTimeout(crossTimer.current);
+      if (p.point) setCrossY(p.point.y);
+      else crossTimer.current = setTimeout(() => setCrossY(null), 2500);
+    };
     chart.subscribeCrosshairMove(onCross);
     const onClick = (p: MouseEventParams<Time>) => { if (!p.hoveredObjectId) { setSelected(null); setTradeSel(null); } };
     chart.subscribeClick(onClick);
@@ -802,6 +848,13 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     const chart = chartRef.current;
     if (!chart || !focus || !focusKey || focusDone.current === focusKey || times.length === 0) return;
     focusDone.current = focusKey;
+    if (focus.range) {
+      // A date-range button: from the range's start to the latest bar.
+      const last = Math.min(ci, times.length - 1);
+      const q0 = barPos(times, rangeStart(focus.range, times[last]), step);
+      chart.timeScale().setVisibleLogicalRange({ from: Math.max(q0, -5), to: last + 5 } as never);
+      return;
+    }
     const p0 = barPos(times, focus.t0, step);
     const p1 = barPos(times, focus.t1, step);
     const span = Math.max(40, (p1 - p0) * 3);
@@ -868,6 +921,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     c.priceScale("right").applyOptions({ autoScale: true });
     c.timeScale().applyOptions({ barSpacing: look.spacing, rightOffset: look.right });
     c.timeScale().scrollToRealTime();
+    setActiveRange(null);
   };
 
   /** A PNG of the chart with its drawings and a title line, downloaded to the device. */
@@ -1222,6 +1276,30 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     }
   };
 
+  /** A date-range button: the live page changes the timeframe and loads the span; elsewhere it frames the loaded bars. */
+  const pickRange = (r: RangeId) => {
+    setActiveRange(r);
+    if (onRange) { onRange(r); if (rangeTf(r) !== tf) return; }
+    const c = chartRef.current;
+    if (!c || !times.length) return;
+    const last = Math.min(ci, times.length - 1);
+    const q0 = barPos(times, rangeStart(r, times[last]), step);
+    c.timeScale().setVisibleLogicalRange({ from: Math.max(q0, -5), to: last + 5 } as never);
+    c.priceScale("right").applyOptions({ autoScale: true });
+  };
+  /** Go to a date: centre it (never past the replay's current bar); the live page loads older bars first. */
+  const goToDate = () => {
+    const t = fromZonedInput(dateVal, tzProp);
+    setDateOpen(false);
+    if (t == null || !times.length) return;
+    const last = Math.min(ci, times.length - 1);
+    if (onGoTo && t < times[0]) { onGoTo(t); return; }
+    const p = barPos(times, Math.min(t, times[last]), step);
+    const r = chartRef.current?.timeScale().getVisibleLogicalRange();
+    const span = r ? Math.max(30, r.to - r.from) : 80;
+    chartRef.current?.timeScale().setVisibleLogicalRange({ from: p - span / 2, to: p + span / 2 } as never);
+    setActiveRange(null);
+  };
   const zoom = (f: number) => {
     const ts = chartRef.current?.timeScale();
     const r = ts?.getVisibleLogicalRange();
@@ -2641,8 +2719,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         </button>
       </div>
 
-      <div ref={ref} className="pl-chart pl-rc-chart pl-tvc-chart" style={fill ? undefined : { height }}>
-        <div ref={hostRef} className="pl-tvc-host" />
+      <div ref={ref} className="pl-chart pl-rc-chart pl-tvc-chart has-bottom" style={fill ? undefined : { height: height + BOTTOM_H }}>
+        <div ref={hostRef} className="pl-tvc-host" style={{ bottom: BOTTOM_H }} />
         <div className={`pl-bt-legend pl-tvc-legend ${look.slBg ? "has-bg" : ""} ${posMenu ? "is-raised" : ""}`}>
           {look.slSymbol && <><b>{inst.id}</b><span>{TF_LABEL[tf]}</span></>}
           {look.slChange && <>
@@ -3327,10 +3405,15 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             {studyRow("atr", "ATR", true)}
           </div>
         )}
-        <div className="pl-rc-zoom pl-tvc-zoom" style={{ right: Math.max(8, size.width - w + 8), bottom: Math.max(8, ((size.height > 0 ? size.height : height)) - h + 8) }}>
-          <button type="button" onClick={() => zoom(1.25)} aria-label={tr("Zoom out")}>−</button>
-          <button type="button" onClick={() => zoom(0.8)} aria-label={tr("Zoom in")}>+</button>
-          <button type="button" className={`pl-tvc-auto ${autoFit ? "is-on" : ""}`} aria-pressed={autoFit} onClick={() => chartRef.current?.priceScale("right").applyOptions({ autoScale: true })} title={tr("Fit prices to the screen")} aria-label={tr("Fit prices to the screen")}>A</button>
+        {/* Bottom centre, as on most charting sites; at the right when the replay buttons sit in the middle. */}
+        <div className={`pl-rc-zoom pl-tvc-zoom ${overlay ? "" : "is-center"}`} style={overlay
+          ? { right: Math.max(8, size.width - w + 8), bottom: Math.max(8, ((size.height > 0 ? size.height : height + BOTTOM_H)) - h + 8) }
+          : { left: Math.max(60, w / 2), bottom: Math.max(8, ((size.height > 0 ? size.height : height + BOTTOM_H)) - h + 8) }}>
+          <button type="button" onClick={() => zoom(1.25)} aria-label={tr("Zoom out")} title={tr("Zoom out")}>−</button>
+          <button type="button" onClick={() => zoom(0.8)} aria-label={tr("Zoom in")} title={tr("Zoom in")}>+</button>
+          <button type="button" onClick={resetView} aria-label={tr("Reset the chart view")} title={tr("Reset the chart view")}>
+            <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4.5 10a5.5 5.5 0 1 0 1.7-4" /><path d="M4 3.5v3.2h3.2" /></svg>
+          </button>
           {scrolledBack && <button type="button" className="is-latest" onClick={() => chartRef.current?.timeScale().scrollToRealTime()} aria-label={tr("Go to the latest candle")}>⇥</button>}
           {onFullscreen && (
             <button type="button" onClick={onFullscreen} aria-label={fill ? tr("Exit full screen") : tr("Full screen")} title={fill ? tr("Exit full screen") : tr("Full screen")}>
@@ -3339,6 +3422,68 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
                 : <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5" /></svg>}
             </button>
           )}
+        </div>
+        {crossY != null && crossY > 12 && crossY < h - 6 && tool === "cursor" && !plusMenu && mainRef.current && (
+          <button type="button" className="pl-tvc-plus" style={{ left: w - 30, top: crossY - 12 }} title={tr("Actions at this price")} aria-label={tr("Actions at this price")}
+            onPointerDown={(e) => { e.stopPropagation(); const p = mainRef.current?.coordinateToPrice(crossY); if (p != null) setPlusMenu({ price: Number(p), y: crossY }); }}>+</button>
+        )}
+        {plusMenu && <>
+          <div className="pl-tvc-fly-back" onPointerDown={() => setPlusMenu(null)} />
+          <div className="pl-tvc-plusmenu" role="menu" aria-label={tr("Actions at this price")} style={{ right: Math.max(8, size.width - w + 6), top: Math.min(Math.max(8, plusMenu.y - 10), Math.max(8, h - 150)) }}>
+            <small>{fmt(plusMenu.price)}</small>
+            {onAlert && (
+              <button type="button" role="menuitem" onClick={() => {
+                const price = plusMenu.price;
+                setPlusMenu(null);
+                onAlert(price).then((m) => setShotMsg(m), () => setShotMsg(tr("The alert could not be saved."))).finally(() => setTimeout(() => setShotMsg(null), 3000));
+              }}>🔔 {tr("Add price alert")}</button>
+            )}
+            <button type="button" role="menuitem" onClick={() => {
+              const price = plusMenu.price;
+              setPlusMenu(null);
+              finish({ id: newId(), type: "hline", a: { t: times[Math.min(ci, times.length - 1)], p: price }, color });
+            }}>— {tr("Horizontal line")}</button>
+            <button type="button" role="menuitem" onClick={() => {
+              const txt = fmt(plusMenu.price);
+              setPlusMenu(null);
+              navigator.clipboard?.writeText(txt).then(() => { setShotMsg(`${tr("Copied")} ${txt}`); setTimeout(() => setShotMsg(null), 2000); }, () => {});
+            }}>⧉ {tr("Copy price")}</button>
+          </div>
+        </>}
+        <div className="pl-tvc-bottom" role="toolbar" aria-label={tr("Chart range and scale")}>
+          <div className="pl-tvc-ranges">
+            {RANGES.map((r) => (
+              <button key={r} type="button" className={(activeRange ?? focus?.range) === r ? "is-on" : ""} aria-pressed={(activeRange ?? focus?.range) === r} onClick={() => pickRange(r)} title={tr("Show the last")+ " " + r}>{r}</button>
+            ))}
+          </div>
+          <i className="pl-tvc-bsep" />
+          <span className="pl-tvc-goto">
+            <button type="button" className={dateOpen ? "is-on" : ""} aria-expanded={dateOpen} title={tr("Go to a date")} aria-label={tr("Go to a date")} onClick={() => setDateOpen((o) => !o)}>
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden><rect x="3" y="4.5" width="14" height="12" rx="2" /><path d="M3 8.5h14M7 3v3M13 3v3M10 11.5v2.5h2" /></svg>
+            </button>
+            {dateOpen && (
+              <form className="pl-tvc-gotobox" onSubmit={(e) => { e.preventDefault(); goToDate(); }}>
+                <b>{tr("Go to a date")}</b>
+                <input type="datetime-local" value={dateVal} onChange={(e) => setDateVal(e.target.value)} aria-label={tr("Date and time")} />
+                <div>
+                  <button type="button" className="pl-btn" onClick={() => setDateOpen(false)}>{tr("Cancel")}</button>
+                  <button type="submit" className="pl-btn pl-btn-primary" disabled={!dateVal}>{tr("Go")}</button>
+                </div>
+              </form>
+            )}
+          </span>
+          <button type="button" title={tr("Undo") + " (Ctrl+Z)"} aria-label={tr("Undo")} onClick={() => undo()}>
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7.5 5L4 8.5 7.5 12" /><path d="M4 8.5h8a4 4 0 0 1 0 8H9" /></svg>
+          </button>
+          <button type="button" title={tr("Redo") + " (Ctrl+Y)"} aria-label={tr("Redo")} onClick={() => redo()}>
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M12.5 5L16 8.5 12.5 12" /><path d="M16 8.5H8a4 4 0 0 0 0 8h3" /></svg>
+          </button>
+          <span className="pl-tvc-bfill" />
+          {clock && nowMs > 0 && <span className="pl-tvc-clock" title={tzProp}>{new Date(nowMs).toLocaleTimeString("en-GB", { timeZone: tzProp })} {utcOffsetLabel(tzProp, new Date(nowMs))}</span>}
+          <i className="pl-tvc-bsep" />
+          <button type="button" className={scaleMode === "pct" ? "is-on" : ""} aria-pressed={scaleMode === "pct"} title={tr("Percent scale")} aria-label={tr("Percent scale")} onClick={() => setScaleMode(scaleMode === "pct" ? "normal" : "pct")}>%</button>
+          <button type="button" className={scaleMode === "log" ? "is-on" : ""} aria-pressed={scaleMode === "log"} title={tr("Logarithmic scale")} aria-label={tr("Logarithmic scale")} onClick={() => setScaleMode(scaleMode === "log" ? "normal" : "log")}>log</button>
+          <button type="button" className={autoFit ? "is-on" : ""} aria-pressed={autoFit} title={tr("Fit prices to the screen")} aria-label={tr("Fit prices to the screen")} onClick={() => chartRef.current?.priceScale("right").applyOptions({ autoScale: !autoFit })}>auto</button>
         </div>
         {overlay}
       </div>
