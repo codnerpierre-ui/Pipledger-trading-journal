@@ -408,6 +408,49 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
     setTradeOpen(true);
   };
 
+  // The main chart (also the first cell of a multi-chart layout).
+  // The same TradingView-style chart as the backtest; the classic chart takes over if it fails.
+  const renderMain = () => (
+            <ChartBoundary fallback={
+              <ReplayChart
+                key={`${symbol}:${tf}`}
+                candles={candles} ci={ci} trades={chartTrades} inst={inst} tf={tf} startT={0}
+                drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
+                fill={full || multiOn} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
+              />
+            }>
+              <ReplayChartTV
+                key={`${symbol}:${tf}`}
+                candles={candles} ci={rci} trades={inReplay ? chartTrades.filter((t) => t.openT <= candles[rci].t) : chartTrades} inst={inst} tf={tf} startT={0}
+                pickBar={replay?.picking ? { active: true, onPick: (t) => setReplay((r) => ({ picking: false, t, playing: false, speed: r?.speed ?? 1 })) } : undefined}
+                overlay={replay ? replayBar : undefined}
+                drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
+                fill={full || multiOn} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
+                events={showEvents ? events : undefined}
+                onHover={wpTab === "data" ? setHoverBar : undefined}
+                countdown={!stale && !inReplay} onLevel={inReplay ? undefined : onLevel} onPlaceOrder={inReplay ? undefined : onPlaceOrder} tradeActions={inReplay ? undefined : tradeActions}
+                clock
+                onRange={(r) => {
+                  // A date-range button: the timeframe that fits, history back to the range's start, then frame it.
+                  const now = Math.floor(Date.now() / 1000);
+                  const next = rangeTf(r);
+                  if (next !== tf) { setCandles([]); setTf(next); }
+                  setReach(rangeStart(r, now) - 7 * 86_400);
+                  setFocus({ key: `range:${r}:${Date.now()}`, t0: rangeStart(r, now), t1: now, range: r });
+                }}
+                onGoTo={(t) => {
+                  setReach(t - 3 * 86_400);
+                  setFocus({ key: `goto:${t}:${Date.now()}`, t0: t, t1: t, soft: true });
+                }}
+                onAlert={async (price) => {
+                  const r = await fetch("/api/alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol, price: +price.toFixed(inst.digits) }) });
+                  const j = (await r.json().catch(() => ({}))) as { error?: string };
+                  return r.ok ? `${tr("Alert set at")} ${price.toFixed(inst.digits)}` : tr(j.error ?? "The alert could not be saved.");
+                }}
+                accountSize={paper.data?.summary.balance} riskAmount={paper.data ? Math.round(paper.data.summary.balance) / 100 : undefined}
+              />
+            </ChartBoundary>
+  );
   const replayBar = replay && (
     <div className="pl-bt-controls is-floating pl-live-replay" role="toolbar" aria-label={tr("Bar replay")}>
       {replay.picking ? (
@@ -515,49 +558,9 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
         ) : (
           <div className={`pl-live-split ${wpTab ? "has-panel" : ""} ${full ? "is-full" : ""}`}>
           <div className={full ? "pl-bt-fs-chart" : "pl-live-chartcol"}>
-            <div className={multiOn ? `pl-multi is-l${multi.layout} ${full ? "is-full" : ""}` : "pl-multi-off"}>
-            <div className={multiOn ? "pl-multi-cell is-main" : "pl-multi-solo"}>
-            {/* The same TradingView-style chart as the backtest; the classic chart takes over if it fails. */}
-            <ChartBoundary fallback={
-              <ReplayChart
-                key={`${symbol}:${tf}`}
-                candles={candles} ci={ci} trades={chartTrades} inst={inst} tf={tf} startT={0}
-                drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
-                fill={full || multiOn} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
-              />
-            }>
-              <ReplayChartTV
-                key={`${symbol}:${tf}`}
-                candles={candles} ci={rci} trades={inReplay ? chartTrades.filter((t) => t.openT <= candles[rci].t) : chartTrades} inst={inst} tf={tf} startT={0}
-                pickBar={replay?.picking ? { active: true, onPick: (t) => setReplay((r) => ({ picking: false, t, playing: false, speed: r?.speed ?? 1 })) } : undefined}
-                overlay={replay ? replayBar : undefined}
-                drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings}
-                fill={full || multiOn} onFullscreen={() => setFull((f) => !f)} focus={focus} timeZone={tz}
-                events={showEvents ? events : undefined}
-                onHover={wpTab === "data" ? setHoverBar : undefined}
-                countdown={!stale && !inReplay} onLevel={inReplay ? undefined : onLevel} onPlaceOrder={inReplay ? undefined : onPlaceOrder} tradeActions={inReplay ? undefined : tradeActions}
-                clock
-                onRange={(r) => {
-                  // A date-range button: the timeframe that fits, history back to the range's start, then frame it.
-                  const now = Math.floor(Date.now() / 1000);
-                  const next = rangeTf(r);
-                  if (next !== tf) { setCandles([]); setTf(next); }
-                  setReach(rangeStart(r, now) - 7 * 86_400);
-                  setFocus({ key: `range:${r}:${Date.now()}`, t0: rangeStart(r, now), t1: now, range: r });
-                }}
-                onGoTo={(t) => {
-                  setReach(t - 3 * 86_400);
-                  setFocus({ key: `goto:${t}:${Date.now()}`, t0: t, t1: t, soft: true });
-                }}
-                onAlert={async (price) => {
-                  const r = await fetch("/api/alerts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ symbol, price: +price.toFixed(inst.digits) }) });
-                  const j = (await r.json().catch(() => ({}))) as { error?: string };
-                  return r.ok ? `${tr("Alert set at")} ${price.toFixed(inst.digits)}` : tr(j.error ?? "The alert could not be saved.");
-                }}
-                accountSize={paper.data?.summary.balance} riskAmount={paper.data ? Math.round(paper.data.summary.balance) / 100 : undefined}
-              />
-            </ChartBoundary>
-            </div>
+            {multiOn ? (
+              <div className={`pl-multi is-l${multi.layout} ${full ? "is-full" : ""}`}>
+                <div className="pl-multi-cell is-main">{renderMain()}</div>
             {multiOn && multi.panes.slice(0, paneCount(multi.layout) - 1).map((p, i) => (
               <div key={i} className="pl-multi-cell">
                 <MultiChartPane symbol={p.symbol} tf={p.tf} brokerFeed={useBrokerFeed} timeZone={tz} extras={extraPairs}
@@ -574,7 +577,8 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
                   }} />
               </div>
             ))}
-            </div>
+              </div>
+            ) : renderMain()}
           </div>
           <WatchPanel initial={watchlists} current={symbol} livePrice={last && !stale ? last.c : null} extras={extraPairs} onPick={changeMarket} tab={wpTab} onTab={setWpTab}
             drawings={drawingsFor === symbol ? drawings : []} setDrawings={setDrawings} candles={candles} dataIndex={hoverBar ?? ci} inst={inst} tf={tf} timeZone={tz} currencies={sides ? [sides[0], sides[1]] : evCcys} />
