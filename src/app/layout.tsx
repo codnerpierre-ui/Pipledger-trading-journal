@@ -4,6 +4,7 @@ import { Nav } from "@/components/nav";
 import { SiteFooter } from "@/components/site-footer";
 import { PREFS_SCRIPT } from "@/components/prefs";
 import { InstallBanner } from "@/components/install-app";
+import { NativePopups } from "@/components/native-popups";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -42,6 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         {children}
         <SiteFooter />
         <InstallBanner />
+        <NativePopups />
       </body>
     </html>
   );

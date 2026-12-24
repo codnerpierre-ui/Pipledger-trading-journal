@@ -24,6 +24,7 @@ import { T, useLang, useT, useTheme, useTimeZone } from "./prefs";
 import { TradingViewWidget } from "./tradingview-widget";
 import { WatchPanel, savedWatchTab, saveWatchTab, type WatchTab } from "./watch-panel";
 import type { Watchlists } from "@/lib/watchlists";
+import { askConfirm, tell } from "@/lib/popups";
 
 const sec = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 const money = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -423,7 +424,7 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   // Drag a practice position's stop or target on the chart; saved once the drag settles.
   const saveLevel = (pid: string, which: "sl" | "tp", price: number | null) => paper.act({ action: "modify", id: pid, [which]: price }).then((e) => {
     setLevelEdits((m) => { const n = { ...m }; delete n[pid]; return n; });
-    if (e) window.alert(tr(e));
+    if (e) void tell(tr(e));
   });
   const onLevel = (id: string, which: "sl" | "tp", price: number) => {
     if (!id.startsWith("paper:")) return;
@@ -435,18 +436,18 @@ export function LiveChartView({ trades, initialSymbol, initialTf, focusId, initi
   };
   const tradeActions = {
     editable: (id: string) => id.startsWith("paper:"),
-    close: (id: string) => {
+    close: async (id: string) => {
       const p = paper.data?.positions.find((q) => `paper:${q.id}` === id);
       if (!p) return;
-      if (realLive && !window.confirm(`${tr(p.status === "pending" ? "Cancel this order on your broker account?" : "Close this position on your broker account?")}\n${p.symbol} ${p.lots.toFixed(2)} ${tr("lots")}`)) return;
-      void paper.act({ action: p.status === "pending" ? "cancel" : "close", id: p.id }).then((e) => e && window.alert(tr(e)));
+      if (realLive && !(await askConfirm(`${tr(p.status === "pending" ? "Cancel this order on your broker account?" : "Close this position on your broker account?")}\n${p.symbol} ${p.lots.toFixed(2)} ${tr("lots")}`, { ok: p.status === "pending" ? "Cancel order" : "Close position", danger: true }))) return;
+      void paper.act({ action: p.status === "pending" ? "cancel" : "close", id: p.id }).then((e) => { if (e) void tell(tr(e)); });
     },
     setLevel: (id: string, which: "sl" | "tp", price: number | null) => { if (id.startsWith("paper:")) void saveLevel(id.slice(6), which, price); },
-    closeAll: () => { void paper.act({ action: "closeall", symbol: inst.id }).then((e) => e && window.alert(tr(e))); },
-    partial: (id: string, pct: number) => {
+    closeAll: () => { void paper.act({ action: "closeall", symbol: inst.id }).then((e) => { if (e) void tell(tr(e)); }); },
+    partial: async (id: string, pct: number) => {
       if (!id.startsWith("paper:")) return;
-      if (realLive && !window.confirm(`${tr("Close part of this position on your broker account?")} (${pct}%)`)) return;
-      void paper.act({ action: "close", id: id.slice(6), pct }).then((e) => e && window.alert(tr(e)));
+      if (realLive && !(await askConfirm(`${tr("Close part of this position on your broker account?")} (${pct}%)`, { ok: "Close position", danger: true }))) return;
+      void paper.act({ action: "close", id: id.slice(6), pct }).then((e) => { if (e) void tell(tr(e)); });
     },
   };
   // The long/short tool's order button fills the ticket.

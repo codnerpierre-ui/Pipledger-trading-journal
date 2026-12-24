@@ -24,6 +24,7 @@ import { Portal } from "./portal";
 import { STUDIES_KEY, STUDY_COLORS, STYLES, ic, newId, when, type HandleId, type Level, type PlannedOrder, type Tool } from "./replay-chart";
 import type { ChartEvent } from "@/lib/pair-macro";
 import { RANGES, cleanScaleMode, rangeStart, rangeTf, utcOffsetLabel, type RangeId, type ScaleMode } from "@/lib/chart-range";
+import { askConfirm, askText } from "@/lib/popups";
 /** Height of the bar under the chart (date ranges, go to date, clock, price scale modes). */
 const BOTTOM_H = 30;
 
@@ -1109,8 +1110,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       tp: rnd(p + dir * risk * 2),
     };
   };
-  const editNote = (d?: Drawing) => {
-    const text = window.prompt(tr("Note text"), d?.text ?? "");
+  const editNote = async (d?: Drawing) => {
+    const text = await askText(tr("Note text"), d?.text ?? "");
     if (text == null) return null;
     return text.trim().slice(0, 120);
   };
@@ -1301,8 +1302,8 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
     setDragging(false);
     if (d?.kind === "note") {
       const a = ptAt(d.x0, d.y0);
-      setTimeout(() => {
-        const text = editNote();
+      setTimeout(async () => {
+        const text = await editNote();
         if (text) finish({ id: newId(), type: "text", a, text, color });
         else setTool("cursor");
       }, 0);
@@ -2554,7 +2555,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
       )}
       {sel.type === "text" && (
         <button type="button" title={tr("Edit note")} aria-label={tr("Edit note")}
-          onClick={() => { const text = editNote(sel); if (text) restyle({ text }); }}>
+          onClick={async () => { const text = await editNote(sel); if (text) restyle({ text }); }}>
           {ic(<><path d="M4 16l1-4 8-8 3 3-8 8z" /><path d="M11.5 5.5l3 3" /></>)}
         </button>
       )}
@@ -2585,7 +2586,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
         </>}
         {pop === "text" && <>
           {sel.type !== "text" && canHaveText(sel.type) && (
-            <button type="button" className="pl-btn pl-tvc-edittext" onClick={() => { const v = window.prompt(tr("Text"), sel.text ?? ""); if (v != null) restyle({ text: v.trim() ? v.trim().slice(0, 120) : undefined }); }}>
+            <button type="button" className="pl-btn pl-tvc-edittext" onClick={async () => { const v = await askText(tr("Text"), sel.text ?? ""); if (v != null) restyle({ text: v.trim() ? v.trim().slice(0, 120) : undefined }); }}>
               ✎ {tr(sel.text ? "Edit text" : "Add text")}
             </button>
           )}
@@ -2845,9 +2846,9 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
                     );
                   })}
                   {tradeActions.closeAll && (
-                    <button type="button" className="pl-tvc-posmenu-all" onClick={() => {
+                    <button type="button" className="pl-tvc-posmenu-all" onClick={async () => {
                       const n = manageable.length;
-                      if (!window.confirm(tr("Close all {n} positions and orders on this chart?").replace("{n}", String(n)))) return;
+                      if (!(await askConfirm(tr("Close all {n} positions and orders on this chart?").replace("{n}", String(n)), { ok: "Close all", danger: true }))) return;
                       tradeActions.closeAll!();
                       setTradeSel(null);
                       setPosMenu(false);
@@ -3256,7 +3257,7 @@ export function ReplayChartTV({ candles, ci, trades, inst, tf, startT, drawings,
             <div className="pl-rc-studies pl-tvc-settings pl-tvc-posset pl-tvc-drawset" role="dialog" aria-label={tr("Drawing settings")}>
               <div className="pl-rc-studies-head">
                 <b className="pl-tvc-settitle">{ds.name ?? tr(TOOL_LABEL[d.type as Tool] ?? "Drawing")}
-                  <button type="button" className="pl-tvc-rename" title={tr("Rename")} aria-label={tr("Rename")} onClick={() => { const n = window.prompt(tr("Name of this drawing"), ds.name ?? tr(TOOL_LABEL[d.type as Tool] ?? "")); if (n != null) updDs({ name: n.trim().slice(0, 40) || undefined }); }}>✎</button>
+                  <button type="button" className="pl-tvc-rename" title={tr("Rename")} aria-label={tr("Rename")} onClick={async () => { const n = await askText(tr("Name of this drawing"), ds.name ?? tr(TOOL_LABEL[d.type as Tool] ?? ""), 40); if (n != null) updDs({ name: n.trim().slice(0, 40) || undefined }); }}>✎</button>
                 </b>
                 <button type="button" onClick={() => closeSet(false)} aria-label={tr("Close")}>✕</button>
               </div>

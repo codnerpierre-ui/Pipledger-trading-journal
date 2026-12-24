@@ -11,6 +11,7 @@ import {
 } from "@/lib/watchlists";
 import { MarketIcon, MarketSearch } from "./chart-pickers";
 import { T, useT } from "./prefs";
+import { askConfirm, askText, tell } from "@/lib/popups";
 
 const SORT_KEY = "pl-wp-sort";
 const FOLD_KEY = "pl-wp-fold";
@@ -173,22 +174,22 @@ export function WatchlistTab({ initial, current, livePrice, extras, onPick, onCl
 
   const add = (id: string) => { if (!symbols.includes(id) && list.items.length < MAX_LIST_ITEMS) setItems([...list.items, id]); };
   const remove = (id: string) => setItems(list.items.filter((s) => s !== id));
-  const ask = (q: string, v = "") => { const a = window.prompt(tr(q), v); return a == null ? null : a.trim().slice(0, 40) || null; };
+  const ask = async (q: string, v = "") => { const a = await askText(tr(q), v, 40); return a == null ? null : a.trim().slice(0, 40) || null; };
   const newList = (name: string, items: string[] = []) => {
-    if (w.lists.length >= MAX_LISTS) { window.alert(tr(`You can keep up to ${MAX_LISTS} watchlists.`)); return; }
+    if (w.lists.length >= MAX_LISTS) { void tell(tr(`You can keep up to ${MAX_LISTS} watchlists.`)); return; }
     const id = newId();
     save({ lists: [...w.lists, { id, name, items }], active: id });
   };
   const listActions = {
-    create: () => { const n = ask("Name of the new list", `Watchlist ${w.lists.length + 1}`); if (n) newList(n); setMenu(null); },
-    rename: () => { const n = ask("New name for this list", list.name); if (n) save({ ...w, lists: w.lists.map((l) => (l.id === list.id ? { ...l, name: n } : l)) }); setMenu(null); },
-    remove: () => {
+    create: async () => { setMenu(null); const n = await ask("Name of the new list", `Watchlist ${w.lists.length + 1}`); if (n) newList(n); },
+    rename: async () => { setMenu(null); const n = await ask("New name for this list", list.name); if (n) save({ ...w, lists: w.lists.map((l) => (l.id === list.id ? { ...l, name: n } : l)) }); },
+    remove: async () => {
       setMenu(null);
-      if (w.lists.length < 2 || !window.confirm(`${tr("Delete this list?")} ${list.name}`)) return;
+      if (w.lists.length < 2 || !(await askConfirm(`${tr("Delete this list?")} ${list.name}`, { ok: "Delete", danger: true }))) return;
       const rest = w.lists.filter((l) => l.id !== list.id);
       save({ lists: rest, active: rest[0].id });
     },
-    section: () => { const n = ask("Name of the new section", `${tr("Section")} ${list.items.filter(isSection).length + 1}`); if (n) setItems([...list.items, SECTION + n]); setMenu(null); },
+    section: async () => { setMenu(null); const n = await ask("Name of the new section", `${tr("Section")} ${list.items.filter(isSection).length + 1}`); if (n) setItems([...list.items, SECTION + n]); },
     exportTxt: () => {
       setMenu(null);
       const blob = new Blob([listToText(list)], { type: "text/plain" });
@@ -204,7 +205,7 @@ export function WatchlistTab({ initial, current, livePrice, extras, onPick, onCl
   const onFile = async (f: File | undefined) => {
     if (!f) return;
     const items = parseListFile(await f.text());
-    if (!items.some((x) => !isSection(x))) { window.alert(tr("No markets found in that file.")); return; }
+    if (!items.some((x) => !isSection(x))) { void tell(tr("No markets found in that file.")); return; }
     newList(f.name.replace(/\.[^.]+$/, "").slice(0, 40) || tr("Imported list"), items);
   };
 
@@ -289,7 +290,7 @@ export function WatchlistTab({ initial, current, livePrice, extras, onPick, onCl
                 </button>
                 {edit && own && g.at >= 0 && (
                   <span className="pl-wp-edit">
-                    <button type="button" aria-label={`${tr("Rename section")} ${g.name}`} onClick={() => { const n = ask("New name for this section", g.name ?? ""); if (n) setItems(list.items.map((it, i) => (i === g.at ? SECTION + n : it))); }}>✎</button>
+                    <button type="button" aria-label={`${tr("Rename section")} ${g.name}`} onClick={async () => { const n = await ask("New name for this section", g.name ?? ""); if (n) setItems(list.items.map((it, i) => (i === g.at ? SECTION + n : it))); }}>✎</button>
                     <button type="button" aria-label={`${tr("Move up")} ${g.name}`} onClick={() => setItems(moveItem(list.items, g.at, -1))}>↑</button>
                     <button type="button" className="is-danger" aria-label={`${tr("Delete section")} ${g.name}`} onClick={() => setItems(list.items.filter((_, i) => i !== g.at))}>✕</button>
                   </span>

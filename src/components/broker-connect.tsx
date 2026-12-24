@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { T, useT } from "./prefs";
 import { Portal } from "./portal";
+import { askConfirm } from "@/lib/popups";
 
 export interface BrokerAccount { id: number; live: boolean; login: number | null; broker: string }
 export interface BrokerStatus {
@@ -106,14 +107,18 @@ export function BrokerDialog({ onClose }: { onClose: () => void }) {
                     </span>
                     {!s.canTrade && (
                       <a className="pl-btn pl-btn-primary" href={`/api/broker/ctrader/connect?scope=trading&next=${encodeURIComponent(next)}`}
-                        onClick={(e) => { if (!window.confirm(tr("Allow PipLedger to place and close trades on your cTrader account? You'll confirm it on cTrader, and every order still asks you first."))) e.preventDefault(); }}>
+                        onClick={(e) => {
+                          e.preventDefault();
+                          const href = e.currentTarget.href;
+                          void askConfirm(tr("Allow PipLedger to place and close trades on your cTrader account? You'll confirm it on cTrader, and every order still asks you first."), { ok: "Allow trading" }).then((ok) => { if (ok) window.location.assign(href); });
+                        }}>
                         <T>{"Allow trading"}</T>
                       </a>
                     )}
                   </div>
                   <div className="pl-bk-act">
                     <a className="pl-btn" href={`/api/broker/ctrader/connect?${s.canTrade ? "scope=trading&" : ""}next=${encodeURIComponent(next)}`}><T>{"Reconnect"}</T></a>
-                    <button type="button" className="pl-btn" disabled={busy} onClick={() => { if (window.confirm(tr("Disconnect cTrader? The chart goes back to the public price feed."))) void post({ action: "disconnect" }); }}><T>{"Disconnect"}</T></button>
+                    <button type="button" className="pl-btn" disabled={busy} onClick={() => { void askConfirm(tr("Disconnect cTrader? The chart goes back to the public price feed."), { ok: "Disconnect", danger: true }).then((ok) => { if (ok) void post({ action: "disconnect" }); }); }}><T>{"Disconnect"}</T></button>
                   </div>
                 </div>
               )}

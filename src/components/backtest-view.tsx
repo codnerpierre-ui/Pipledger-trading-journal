@@ -16,6 +16,7 @@ import type { Drawing } from "@/lib/drawings";
 import { WatchPanel, savedWatchTab, saveWatchTab, type WatchTab } from "./watch-panel";
 import type { CalEvent } from "@/lib/econ-calendar";
 import { eventCurrencies, type ChartEvent } from "@/lib/pair-macro";
+import { askConfirm } from "@/lib/popups";
 
 // The replay's side panel: tools that don't look at today's markets.
 const BT_TABS: WatchTab[] = ["tree", "data", "calendar"];
@@ -450,15 +451,15 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
   const [picking, setPicking] = useState(false);
   const [rewindDate, setRewindDate] = useState("");
   const [rewindMsg, setRewindMsg] = useState<string | null>(null);
-  const rewindTo = (t: number, ask = true): boolean => {
+  const rewindTo = async (t: number): Promise<boolean> => {
     let idx = -1;
     for (let i = 0; i < candles.length; i++) if (candles[i].t <= t) idx = i;
     if (idx < 0 || idx >= ci) return false;
     const target = candles[idx].t;
     const removed = trades.filter((x) => x.openT > target).length;
     const reopened = trades.filter((x) => x.openT <= target && x.closeT != null && x.closeT > target).length;
-    if (ask && (removed || reopened) && !window.confirm(tr("Go back to {when}? {n} trade(s) taken after it will be removed and {m} will be open again.").replace("{when}", when(target, tf, true)).replace("{n}", String(removed)).replace("{m}", String(reopened)))) return false;
-    setPlaying(false);
+    setPlaying(false); // the replay waits while the question is open
+    if ((removed || reopened) && !(await askConfirm(tr("Go back to {when}? {n} trade(s) taken after it will be removed and {m} will be open again.").replace("{when}", when(target, tf, true)).replace("{n}", String(removed)).replace("{m}", String(reopened)), { ok: "Go back", danger: true }))) return false;
     setState((st) => ({
       ci: idx,
       trades: st.trades.filter((x) => x.openT <= target).map((x) => {
@@ -470,7 +471,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
     }));
     return true;
   };
-  const stepBack = (n = 1) => { if (ci > 0) rewindTo(candles[Math.max(0, ci - n)].t); };
+  const stepBack = (n = 1) => { if (ci > 0) void rewindTo(candles[Math.max(0, ci - n)].t); };
   const goToDate = async () => {
     if (!rewindDate) return;
     const t = Math.floor(new Date(`${rewindDate}T00:00:00Z`).getTime() / 1000);
@@ -489,8 +490,8 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
         for (let i = 0; i < all.length; i++) if (all[i].t <= t) idx = i;
         const target = all[Math.max(0, idx)].t;
         const removed = trades.filter((x) => x.openT > target).length;
-        if (removed && !window.confirm(tr("Go back to {when}? {n} trade(s) taken after it will be removed and {m} will be open again.").replace("{when}", when(target, tf, true)).replace("{n}", String(removed)).replace("{m}", "0"))) return;
         setPlaying(false);
+        if (removed && !(await askConfirm(tr("Go back to {when}? {n} trade(s) taken after it will be removed and {m} will be open again.").replace("{when}", when(target, tf, true)).replace("{n}", String(removed)).replace("{m}", "0"), { ok: "Go back", danger: true }))) return;
         setCandles(all);
         setState((st) => ({ ci: Math.max(0, idx), trades: st.trades.filter((x) => x.openT <= target) }));
         setPicking(false);
@@ -499,7 +500,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
       }
       return;
     }
-    if (rewindTo(t)) setPicking(false);
+    if (await rewindTo(t)) setPicking(false);
   };
   const step = useCallback((n = 1) => setState((s) => advance(candles, s.ci, s.trades, n)), [candles]);
 
@@ -768,7 +769,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                     onPlaceOrder={placeOrder} fill={full} onFullscreen={() => setFull((f) => !f)} riskAmount={riskAmount} accountSize={stats.balance}
                     overlay={floatCtl ? (ctlHidden ? showCtl : controls) : undefined}
                     onHover={panel === "data" ? setHoverBar : undefined} events={chartEvents}
-                    tradeActions={tradeActions} pickBar={{ active: picking, onPick: (t) => { if (rewindTo(t)) setPicking(false); } }} quickTrade={{ buy: () => place("buy"), sell: () => place("sell"), disabled: !bar || (!(slPips > 0) && !drawnPosition("buy") && !drawnPosition("sell")), note: `${riskPct}% · SL ${slPips}${useTp && tpPips > 0 ? ` · TP ${tpPips}` : ""}` }} />
+                    tradeActions={tradeActions} pickBar={{ active: picking, onPick: (t) => { void rewindTo(t).then((ok) => { if (ok) setPicking(false); }); } }} quickTrade={{ buy: () => place("buy"), sell: () => place("sell"), disabled: !bar || (!(slPips > 0) && !drawnPosition("buy") && !drawnPosition("sell")), note: `${riskPct}% · SL ${slPips}${useTp && tpPips > 0 ? ` · TP ${tpPips}` : ""}` }} />
                 </ChartBoundary>
                 </div>
                 <WatchPanel tabs={BT_TABS} tab={panel} onTab={setPanel} current={inst.id} livePrice={null} extras={[]} onPick={() => {}}
@@ -837,7 +838,7 @@ function Replay({ session, onExit }: { session: Session; onExit: () => void }) {
                   {tr("Open positions")} <b className={tone(floating)}>{money(floating, true)}</b>
                   {openTrades.length + pendingTrades.length >= 2 && (
                     <button type="button" className="pl-btn pl-bt-closeall" onClick={() => {
-                      if (window.confirm(tr("Close all {n} positions and orders on this chart?").replace("{n}", String(openTrades.length + pendingTrades.length)))) closeAll();
+                      void askConfirm(tr("Close all {n} positions and orders on this chart?").replace("{n}", String(openTrades.length + pendingTrades.length)), { ok: "Close all", danger: true }).then((ok) => { if (ok) closeAll(); });
                     }}>{tr("Close all")}</button>
                   )}
                 </div>
