@@ -13,7 +13,7 @@ import { refreshOutlook } from "@/lib/myfxbook";
  * The background jobs, for an outside scheduler to call every few minutes:
  * price alerts, paper trading orders and stops, actual figures for the economic calendar, news warnings for open trades,
  * bank views and trades from the headlines, moving old screenshots into object storage,
- * the Macro page figures (hourly) and the retail sentiment snapshot (every 30 minutes).
+ * the Macro page figures (every half hour) and the retail sentiment snapshot (every 30 minutes).
  * Public and safe to call often: each job skips itself if it ran moments ago.
  */
 async function run() {

@@ -298,27 +298,29 @@ export function isoDay(s: string): string | null {
 
 const lastOf = (pts: Point[]): Point | undefined => [...pts].sort((a, b) => a.period.localeCompare(b.period)).at(-1);
 
-/** Bank of Canada Valet JSON (series V39079, target for the overnight rate): the latest day. */
-export function parseValet(json: unknown, series = "V39079"): Point | undefined {
+/** Bank of Canada Valet JSON (series V39079, target for the overnight rate): every day given. */
+export function valetPoints(json: unknown, series = "V39079"): Point[] {
   const obs = (json as { observations?: Record<string, { v?: string } | string>[] } | null)?.observations ?? [];
-  const pts = obs.flatMap((o) => {
+  return obs.flatMap((o) => {
     const d = typeof o.d === "string" ? o.d : null;
     const cell = o[series];
     const v = typeof cell === "object" && cell ? Number(cell.v) : NaN;
     return d && Number.isFinite(v) ? [{ period: d, value: v }] : [];
   });
-  return lastOf(pts);
 }
+/** The latest day of the Bank of Canada series. */
+export const parseValet = (json: unknown, series = "V39079"): Point | undefined => lastOf(valetPoints(json, series));
 
-/** SNB data portal CSV (cube snbgwdzid): the latest SNB policy rate ("LZ"). */
-export function parseSnbPolicy(text: string): Point | undefined {
-  const pts = text.split(/\r?\n/).flatMap((line) => {
+/** SNB data portal CSV (cube snbgwdzid): the SNB policy rate ("LZ"), every day given. */
+export function snbPolicyPoints(text: string): Point[] {
+  return text.split(/\r?\n/).flatMap((line) => {
     const [d, k, v] = line.split(";").map((c) => c.trim().replace(/^"|"$/g, ""));
     const value = v === "" || v == null ? NaN : Number(v);
     return k === "LZ" && /^\d{4}-\d{2}-\d{2}$/.test(d ?? "") && Number.isFinite(value) ? [{ period: d, value }] : [];
   });
-  return lastOf(pts);
 }
+/** The latest SNB policy rate. */
+export const parseSnbPolicy = (text: string): Point | undefined => lastOf(snbPolicyPoints(text));
 
 /** ECB Data Portal CSV (deposit facility rate): the latest day. */
 export function parseEcbRate(text: string): Point | undefined {
@@ -337,20 +339,81 @@ export function parseEcbRate(text: string): Point | undefined {
  * A date-and-values CSV where one column is the series wanted (RBA statistical tables, where
  * the column is named by its "Series ID" row; Bank of England database exports, by the header).
  */
-export function parseDatedColumn(text: string, seriesId: string): Point | undefined {
+export function datedColumnPoints(text: string, seriesId: string): Point[] {
   const rows = parseCsv(text);
   let col = -1;
   for (const r of rows) {
     const i = r.findIndex((c) => c.trim() === seriesId);
     if (i > 0) { col = i; break; }
   }
-  if (col < 0) return undefined;
-  return lastOf(rows.flatMap((r) => {
+  if (col < 0) return [];
+  return rows.flatMap((r) => {
     const d = isoDay(r[0] ?? "");
     const raw = (r[col] ?? "").trim();
     const value = raw === "" ? NaN : Number(raw);
     return d && Number.isFinite(value) ? [{ period: d, value }] : [];
-  }));
+  });
+}
+/** The latest value of that column. */
+export const parseDatedColumn = (text: string, seriesId: string): Point | undefined => lastOf(datedColumnPoints(text, seriesId));
+
+/** The Reserve Bank of Australia's cash rate page: a table row per decision (effective date, change, target). */
+export function parseRbaCashRate(html: string): Point[] {
+  const out: Point[] = [];
+  for (const [, row] of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+    const cells = [...row.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((c) => c[1].replace(/<[^>]*>/g, " ").replace(/&nbsp;|\s+/g, " ").trim());
+    const day = isoDay(cells[0] ?? "");
+    const target = cells[2] ?? "";
+    if (day && /^\d{1,2}\.\d{2}$/.test(target)) out.push({ period: day, value: Number(target) });
+  }
+  return out.sort((a, b) => a.period.localeCompare(b.period));
+}
+
+/**
+ * Daily figures or a list of rate changes → one point per month (the rate at the end of the month),
+ * with the months between two changes filled in, from `from` ("YYYY-MM") to `to`.
+ */
+export function monthlySteps(points: Point[], from: string, to: string): Point[] {
+  const sorted = [...points].sort((a, b) => a.period.localeCompare(b.period));
+  const out: Point[] = [];
+  let i = 0;
+  let value: number | undefined;
+  for (let m: string | null = from; m && m <= to; m = nextPeriod(m)) {
+    while (i < sorted.length && sorted[i].period.slice(0, 7) <= m) value = sorted[i++].value;
+    if (value !== undefined) out.push({ period: m, value });
+  }
+  return out;
+}
+
+/** SNB data portal JSON (cube plkopr): Swiss consumer prices, change on a year earlier. */
+export function parseSnbCpi(json: unknown): Point[] {
+  const list = (json as { timeseries?: { metadata?: { key?: string }; values?: { date?: string; value?: number }[] }[] } | null)?.timeseries ?? [];
+  const yearly = list.find((t) => /\{VVP\}/.test(t.metadata?.key ?? ""));
+  return (yearly?.values ?? [])
+    .filter((v) => /^\d{4}-\d{2}$/.test(v.date ?? "") && typeof v.value === "number" && Number.isFinite(v.value))
+    .map((v) => ({ period: v.date!, value: Math.round(v.value! * 100) / 100 }))
+    .sort((a, b) => a.period.localeCompare(b.period));
+}
+
+/**
+ * Japan's Statistics Dashboard API (no key): monthly figures for the indicator codes given, the first
+ * code winning where two have the same month (the CPI is rebased every five years, each base has a code).
+ */
+export function parseJapanDashboard(json: unknown, codes: string[]): Point[] {
+  type Obj = { VALUE?: Record<string, string> };
+  const raw = (json as { GET_STATS?: { STATISTICAL_DATA?: { DATA_INF?: { DATA_OBJ?: Obj | Obj[] } } } } | null)?.GET_STATS?.STATISTICAL_DATA?.DATA_INF?.DATA_OBJ;
+  const list = raw == null ? [] : Array.isArray(raw) ? raw : [raw];
+  const best = new Map<string, { rank: number; value: number }>();
+  for (const { VALUE: v } of list) {
+    const t = /^(\d{4})(0[1-9]|1[0-2])00$/.exec(v?.["@time"] ?? "");
+    const rank = codes.indexOf(v?.["@indicator"] ?? "");
+    const text = String(v?.$ ?? "").trim();
+    if (!t || rank < 0 || !/^-?\d/.test(text) || !Number.isFinite(Number(text))) continue;
+    const period = `${t[1]}-${t[2]}`;
+    const old = best.get(period);
+    if (!old || rank < old.rank) best.set(period, { rank, value: Number(text) });
+  }
+  return [...best].sort(([a], [b]) => a.localeCompare(b)).map(([period, { value }]) => ({ period, value }));
 }
 
 /** The official latest rate, when it is at least as recent as what the BIS daily set has. */
@@ -368,6 +431,23 @@ export function officialFirst(bisDaily: Point | undefined, official: Point | und
  */
 export const ANNOUNCED_RATES: Partial<Record<MacroCcy, Point>> = {
   NZD: { period: "2026-12-09", value: 3 }, // RBNZ Monetary Policy Statement, 9 Dec 2026: OCR raised to 3.00%
+  JPY: { period: "2026-12-21", value: 1.5 }, // Bank of Japan, 18 Dec 2026: 1.25% → 1.50%, in effect from 21 Dec
+};
+
+/**
+ * Rate changes by month for the two banks with no open feed, for the chart while the BIS set is
+ * down. Later changes come from the BIS set and the economic calendar, and are kept once seen.
+ */
+export const RATE_CHANGES: Partial<Record<MacroCcy, Point[]>> = {
+  JPY: [
+    { period: "2024-03", value: 0.1 }, { period: "2024-07", value: 0.25 }, { period: "2025-01", value: 0.5 },
+    { period: "2025-12", value: 0.75 }, { period: "2026-06", value: 1 }, { period: "2026-09", value: 1.25 }, { period: "2026-12", value: 1.5 },
+  ],
+  NZD: [
+    { period: "2023-05", value: 5.5 }, { period: "2024-08", value: 5.25 }, { period: "2024-10", value: 4.75 }, { period: "2024-11", value: 4.25 },
+    { period: "2025-02", value: 3.75 }, { period: "2025-04", value: 3.5 }, { period: "2025-05", value: 3.25 }, { period: "2025-08", value: 3 },
+    { period: "2025-10", value: 2.5 }, { period: "2025-11", value: 2.25 }, { period: "2026-07", value: 2.5 }, { period: "2026-09", value: 2.75 }, { period: "2026-12", value: 3 },
+  ],
 };
 
 /** The period a release reports: the quarter that ended before it, or the month before it. */
@@ -595,17 +675,19 @@ export function mergeSeries(history: Point[] | undefined, latest: Point[] | unde
 export interface KeptPoint { ccy: string; key: string; period: string; value: number; source: string }
 const KEPT = " · kept from the last update";
 
+const shape = (p: string) => p.replace(/\d/g, "0");
+
 /**
- * Bring back newer figures saved by an earlier update when a source is down or behind today
- * (the OECD API failing, a calendar release that has dropped out of the feed). Official
- * figures win for any period they have. Policy rates are left to the BIS set and the
- * decisions stored from the calendar, which carry the date of each change.
+ * Bring back figures saved by earlier updates when a source is down or behind today (the BIS site
+ * failing, a calendar release that has dropped out of the feed): newer ones, and the past months the
+ * chart needs. Official figures win for any period they have. Returns the series whose latest
+ * figure comes from an earlier update.
  */
 export function mergeKept(data: MacroData, kept: KeptPoint[]): string[] {
   const changed: string[] = [];
   const groups = new Map<string, KeptPoint[]>();
   for (const k of kept) {
-    if (k.key === "rate" || !(MACRO_CCYS as readonly string[]).includes(k.ccy) || !(k.key in INDICATORS) || !Number.isFinite(k.value)) continue;
+    if (!(MACRO_CCYS as readonly string[]).includes(k.ccy) || !(k.key in INDICATORS) || !Number.isFinite(k.value)) continue;
     const id = `${k.ccy}|${k.key}`;
     groups.set(id, [...(groups.get(id) ?? []), k]);
   }
@@ -613,29 +695,46 @@ export function mergeKept(data: MacroData, kept: KeptPoint[]): string[] {
     const [ccy, key] = id.split("|") as [MacroCcy, IndicatorKey];
     const ind = data[ccy][key];
     const last = ind?.points.at(-1)?.period ?? "";
-    const newer = pts.filter((p) => p.period > last).sort((a, b) => a.period.localeCompare(b.period));
-    if (!newer.length) continue;
-    const add = newer.map((p) => ({ period: p.period, value: p.value }));
+    const have = new Set(ind?.points.map((p) => p.period));
+    pts.sort((a, b) => a.period.localeCompare(b.period));
+    // Never mix monthly and quarterly figures in one series.
+    const like = shape(last || pts.at(-1)!.period);
+    const add = pts.filter((p) => !have.has(p.period) && shape(p.period) === like);
+    if (!add.length) continue;
+    const points = [...(ind?.points ?? []), ...add.map((p) => ({ period: p.period, value: p.value }))].sort((a, b) => a.period.localeCompare(b.period));
+    const isNewer = add.at(-1)!.period > last;
     if (ind) {
-      ind.points = [...ind.points, ...add];
-      if (!ind.source.includes(KEPT)) ind.source += KEPT;
+      ind.points = points;
+      if (isNewer && !ind.source.includes(KEPT)) ind.source += KEPT;
     } else {
-      const src = newer.at(-1)!.source.replace(KEPT, "");
-      data[ccy][key] = { key, points: add, source: src + KEPT };
+      data[ccy][key] = { key, points, source: add.at(-1)!.source.replace(KEPT, "") + KEPT };
     }
-    changed.push(`${ccy} ${key}`);
+    if (isNewer) changed.push(`${ccy} ${key}`);
   }
   return changed;
 }
 
-/** The figures to keep after an update: the last few of every series except policy rates. */
-export function keptRows(data: MacroData, n = 3): KeptPoint[] {
+/** The figures to keep after an update: about three years of every series (a year of weekly ones). */
+export function keptRows(data: MacroData, n = 40): KeptPoint[] {
   const out: KeptPoint[] = [];
   for (const ccy of MACRO_CCYS) {
     for (const ind of Object.values(data[ccy])) {
-      if (!ind || ind.key === "rate") continue;
+      if (!ind) continue;
       for (const p of ind.points.slice(-n)) if (Number.isFinite(p.value)) out.push({ ccy, key: ind.key, period: p.period, value: p.value, source: ind.source.replace(KEPT, "") });
     }
   }
   return out;
+}
+
+/** Of the figures to keep, those that aren't saved yet or have been revised. */
+export function changedRows(rows: KeptPoint[], saved: KeptPoint[]): { added: KeptPoint[]; revised: KeptPoint[] } {
+  const old = new Map(saved.map((k) => [`${k.ccy}|${k.key}|${k.period}`, k.value]));
+  const added: KeptPoint[] = [];
+  const revised: KeptPoint[] = [];
+  for (const r of rows) {
+    const before = old.get(`${r.ccy}|${r.key}|${r.period}`);
+    if (before === undefined) added.push(r);
+    else if (before !== r.value) revised.push(r);
+  }
+  return { added, revised };
 }
