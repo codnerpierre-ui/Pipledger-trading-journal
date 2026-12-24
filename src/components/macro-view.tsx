@@ -307,7 +307,7 @@ export function MacroView({ favorites }: { favorites: string[] }) {
         <a href="https://ec.europa.eu/eurostat" target="_blank" rel="noopener noreferrer"><T>{"Eurostat"}</T></a><T>{", ONS, Statistics Canada, ABS and"}</T>{" "}
         <a href="https://data-explorer.oecd.org" target="_blank" rel="noopener noreferrer"><T>{"OECD"}</T></a> <T>{"(unemployment, GDP),"}</T>{" "}
         <a href="https://fred.stlouisfed.org" target="_blank" rel="noopener noreferrer"><T>{"FRED"}</T></a> <T>{"(US series)"}</T>
-        {load.sources.some((s) => !s.ok) && <T>{` · offline right now: ${load.sources.filter((s) => !s.ok).map((s) => s.name).join(", ")}`}</T>}<T>{". Official statistics are published with a lag of a few weeks. Not investment advice."}</T>
+        {load.sources.some((s) => !s.ok) && <T>{` · not answering right now (showing the last figures saved): ${load.sources.filter((s) => !s.ok).map((s) => s.name).join(", ")}`}</T>}<T>{". Updated"}</T>{" "}{new Date(load.fetchedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}<T>{". Official statistics are published with a lag of a few weeks. Not investment advice."}</T>
       </p>
     </>
   );

@@ -1,6 +1,15 @@
 import {
   ANNOUNCED_RATES,
   AREAS,
+  RATE_CHANGES,
+  changedRows,
+  datedColumnPoints,
+  monthlySteps,
+  parseJapanDashboard,
+  parseRbaCashRate,
+  parseSnbCpi,
+  snbPolicyPoints,
+  valetPoints,
   parseEurostat,
   parseOns,
   parseSingleSdmxCsv,
@@ -23,10 +32,7 @@ import {
   mergeKept,
   type KeptPoint,
   officialFirst,
-  parseDatedColumn,
   parseEcbRate,
-  parseSnbPolicy,
-  parseValet,
   yoy,
   type Indicator,
   type IndicatorKey,
@@ -39,10 +45,14 @@ import { db } from "./db";
 
 const HEADERS = { "User-Agent": "PipLedger/1.0 (+https://pipledger.app)", Accept: "text/csv, application/vnd.sdmx.data+csv, */*" };
 
-async function text(url: string): Promise<string> {
-  const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(12_000), cache: "no-store" });
-  if (!res.ok) throw new Error(`${new URL(url).host} ${res.status}`);
-  return res.text();
+async function text(url: string, accept = HEADERS.Accept): Promise<string> {
+  // A second try when the server is briefly unavailable (the BIS answers 503 now and then).
+  for (let tryNo = 1; ; tryNo++) {
+    const res = await fetch(url, { headers: { ...HEADERS, Accept: accept }, signal: AbortSignal.timeout(10_000), cache: "no-store" });
+    if (res.ok) return res.text();
+    if (res.status < 500 || tryNo === 2) throw new Error(`${new URL(url).host} ${res.status}`);
+    await new Promise((r) => setTimeout(r, 1000));
+  }
 }
 
 const since = (months: number) => {
@@ -55,14 +65,20 @@ const bisAreas = MACRO_CCYS.map((c) => AREAS[c].bis).join("+");
 
 const errors: Record<string, string> = {};
 
+/** The longest any one source may take, so a slow one can't use up the whole run and lose the others. */
+const SOURCE_LIMIT = 25_000;
+
 /** Each source on its own, so one being down only blanks its indicators. */
 async function safe<T>(name: string, p: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await p;
+    return await Promise.race([p, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error("took too long")), SOURCE_LIMIT); })]);
   } catch (e) {
     console.error(`macro source ${name} failed`, e);
     errors[name] = (e as Error).message.slice(0, 120);
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -78,17 +94,15 @@ async function oecd(flow: string, dataset: string, keys: string[], areaAt: numbe
   const [agency, id, version] = flow.split(",");
   const browser = "Mozilla/5.0 (compatible; PipLedger/1.0; +https://pipledger.app)";
   // The OECD API has answered some formats and headers with a 500, so try several,
-  // SDMX-JSON first. It can also take a while to answer.
+  // SDMX-JSON first. Short waits: the DBnomics copy below still has to fit in the time allowed.
   const attempts: { name: string; url: string; headers: Record<string, string>; json: boolean }[] = [
     { name: "json", url: `https://sdmx.oecd.org/public/rest/data/${flow}/${key}?startPeriod=${startPeriod}&dimensionAtObservation=AllDimensions&format=jsondata`, headers: { "User-Agent": browser, Accept: "application/json" }, json: true },
-    { name: "v2", url: `https://sdmx.oecd.org/public/rest/v2/data/dataflow/${agency}/${id}/${version}/${key}?c[TIME_PERIOD]=ge:${startPeriod}&dimensionAtObservation=AllDimensions&format=jsondata`, headers: { "User-Agent": browser, Accept: "application/json" }, json: true },
-    { name: "csv", url: `https://sdmx.oecd.org/public/rest/data/${flow}/${key}?startPeriod=${startPeriod}&format=csvfile`, headers: { "User-Agent": HEADERS["User-Agent"], Accept: "*/*" }, json: false },
     { name: "sdmx-csv", url: `https://sdmx.oecd.org/public/rest/data/${flow}/${key}?startPeriod=${startPeriod}`, headers: { "User-Agent": HEADERS["User-Agent"], Accept: "application/vnd.sdmx.data+csv;version=1.0.0" }, json: false },
   ];
   const tried: string[] = [];
   for (const a of attempts) {
     try {
-      const res = await fetch(a.url, { headers: a.headers, signal: AbortSignal.timeout(20_000), cache: "no-store" });
+      const res = await fetch(a.url, { headers: a.headers, signal: AbortSignal.timeout(5_000), cache: "no-store" });
       if (!res.ok) throw new Error(`${res.status}`);
       const map = a.json ? parseSdmxJson(await res.json()) : parseSdmxCsv(await res.text());
       if (map.size === 0) throw new Error("empty");
@@ -230,46 +244,90 @@ async function fred(id: string, from: string): Promise<Point[]> {
   return parseFredCsv(await text(`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${from}`));
 }
 
+/** Australia's cash rate target: the Reserve Bank's decisions page, or its daily table. */
+async function rbaCashRate(): Promise<Point[]> {
+  const tries: (() => Promise<Point[]>)[] = [
+    async () => parseRbaCashRate(await text("https://www.rba.gov.au/statistics/cash-rate/", "text/html, */*")),
+    async () => datedColumnPoints(await text("https://www.rba.gov.au/statistics/tables/csv/f1-data.csv"), "FIRMMCRTD"),
+  ];
+  const fails: string[] = [];
+  for (const t of tries) {
+    try {
+      const pts = await t();
+      if (pts.length) return pts;
+      fails.push("no rows");
+    } catch (e) {
+      fails.push(e instanceof Error ? e.message : "failed");
+    }
+  }
+  throw new Error(fails.join(" / "));
+}
+
+/** A series that must have figures: an empty answer counts as the source failing, so it shows in the errors. */
+const some = (pts: Point[]): Point[] => {
+  if (!pts.length) throw new Error("no figures");
+  return pts;
+};
+
 /**
  * Policy rates published by the central banks themselves, which have a new rate the day it
- * takes effect (the BIS set catches up about a week later). Each on its own: one failing
- * leaves that currency on the BIS figure. The Fed's comes from FRED; Japan and New Zealand
- * have no open feed, so the BIS set and the economic calendar cover them.
+ * takes effect (the BIS set catches up about a week later), with their past months, so the page
+ * doesn't depend on the BIS site. Each on its own: one failing leaves that currency on the BIS
+ * figure. The Fed's comes from FRED; Japan and New Zealand have no open feed, so the BIS set,
+ * the announced decisions and the economic calendar cover them.
  */
-async function officialRates(): Promise<Partial<Record<MacroCcy, Point>>> {
-  const from = new Date(Date.now() - 120 * 86_400_000).toISOString().slice(0, 10);
+async function officialRates(from: string): Promise<{ latest: Partial<Record<MacroCcy, Point>>; monthly: Partial<Record<MacroCcy, Point[]>> }> {
   // The Bank of England database wants "01/Sep/2026".
-  const boeFrom = (() => {
-    const d = new Date(Date.now() - 120 * 86_400_000);
-    const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()];
-    return `${String(d.getUTCDate()).padStart(2, "0")}/${mon}/${d.getUTCFullYear()}`;
-  })();
+  const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(from.slice(5, 7)) - 1];
+  const boeFrom = `01/${mon}/${from.slice(0, 4)}`;
+  const recent = new Date(Date.now() - 120 * 86_400_000).toISOString().slice(0, 10);
   const [cad, chf, eur, aud, gbp] = await Promise.all([
-    safe("Bank of Canada", (async () => {
-      const res = await fetch(`https://www.bankofcanada.ca/valet/observations/V39079/json?start_date=${from}`, { headers: { ...HEADERS, Accept: "application/json" }, signal: AbortSignal.timeout(12_000), cache: "no-store" });
-      if (!res.ok) throw new Error(`Bank of Canada ${res.status}`);
-      return parseValet(await res.json());
-    })()),
-    safe("SNB", text(`https://data.snb.ch/api/cube/snbgwdzid/data/csv/en?fromDate=${from}`).then(parseSnbPolicy)),
-    safe("ECB", text(`https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.DFR.LEV?startPeriod=${from}&format=csvdata`).then(parseEcbRate)),
-    safe("RBA", text("https://www.rba.gov.au/statistics/tables/csv/f1.1-data.csv").then((t) => parseDatedColumn(t, "FIRMMCRTD"))),
-    safe("Bank of England", text(`https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp?csv.x=yes&Datefrom=${boeFrom}&Dateto=now&SeriesCodes=IUDBEDR&CSVF=TN&UsingCodes=Y&VPD=Y&VFD=N`).then((t) => parseDatedColumn(t, "IUDBEDR"))),
+    safe("Bank of Canada", text(`https://www.bankofcanada.ca/valet/observations/V39079/json?start_date=${from}-01`, "application/json").then((t) => some(valetPoints(JSON.parse(t))))),
+    safe("SNB", text(`https://data.snb.ch/api/cube/snbgwdzid/data/csv/en?fromDate=${from}-01`).then((t) => some(snbPolicyPoints(t)))),
+    safe("ECB", text(`https://data-api.ecb.europa.eu/service/data/FM/D.U2.EUR.4F.KR.DFR.LEV?startPeriod=${recent}&format=csvdata`).then(parseEcbRate)),
+    safe("RBA", rbaCashRate()),
+    safe("Bank of England", text(`https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp?csv.x=yes&Datefrom=${boeFrom}&Dateto=now&SeriesCodes=IUDBEDR&CSVF=TN&UsingCodes=Y&VPD=Y&VFD=N`).then((t) => some(datedColumnPoints(t, "IUDBEDR")))),
   ]);
-  const out: Partial<Record<MacroCcy, Point>> = {};
-  if (cad) out.CAD = cad;
-  if (chf) out.CHF = chf;
-  if (eur) out.EUR = eur;
-  if (aud) out.AUD = aud;
-  if (gbp) out.GBP = gbp;
+  const latest: Partial<Record<MacroCcy, Point>> = {};
+  const monthly: Partial<Record<MacroCcy, Point[]>> = {};
+  const thisMonth = new Date().toISOString().slice(0, 7);
+  for (const [c, pts] of [["CAD", cad], ["CHF", chf], ["AUD", aud], ["GBP", gbp]] as const) {
+    if (!pts) continue;
+    latest[c] = [...pts].sort((a, b) => a.period.localeCompare(b.period)).at(-1);
+    monthly[c] = monthlySteps(pts, from, thisMonth);
+  }
+  if (eur) latest.EUR = eur;
+  for (const [c, pts] of Object.entries(RATE_CHANGES) as [MacroCcy, Point[]][]) {
+    monthly[c] = monthlySteps(pts, from > pts[0].period ? from : pts[0].period, pts.at(-1)!.period);
+  }
   // Banks with no open feed: their last announced decision, until the BIS set has it.
-  for (const [c, p] of Object.entries(ANNOUNCED_RATES) as [MacroCcy, Point][]) out[c] ??= p;
-  return out;
+  for (const [c, p] of Object.entries(ANNOUNCED_RATES) as [MacroCcy, Point][]) latest[c] ??= p;
+  return { latest, monthly };
 }
 
 const BANK_SOURCE: Partial<Record<MacroCcy, string>> = {
   CAD: "Bank of Canada", CHF: "Swiss National Bank", EUR: "European Central Bank (deposit facility rate)", AUD: "Reserve Bank of Australia", GBP: "Bank of England",
-  NZD: "Reserve Bank of New Zealand (announced decision)",
+  NZD: "Reserve Bank of New Zealand (announced decision)", JPY: "Bank of Japan (announced decision)",
 };
+
+/** Japan's CPI (all items, whole country, y/y) from the Statistics Dashboard API, which needs no key: 2025 base, then 2020 for earlier months. */
+async function japanCpi(from: string): Promise<Point[]> {
+  const codes = ["0703010601010030000", "0703010501010030000"];
+  const q = new URLSearchParams({ Lang: "EN", IndicatorCode: codes.join(","), Cycle: "1", RegionalRank: "2", IsSeasonalAdjustment: "1", TimeFrom: `${from.replace("-", "")}00` });
+  return some(parseJapanDashboard(JSON.parse(await text(`https://dashboard.e-stat.go.jp/api/1.0/Json/getData?${q}`, "application/json")), codes));
+}
+
+/** Japan's CPI: e-Stat when its application ID is set, otherwise (or if it fails) the Statistics Dashboard. */
+async function japanCpiAny(from: string): Promise<Point[]> {
+  if (process.env.ESTAT_APP_ID) {
+    try {
+      return await estatJapanCpi();
+    } catch (e) {
+      console.error("e-Stat Japan CPI failed, using the Statistics Dashboard", e);
+    }
+  }
+  return japanCpi(from);
+}
 
 /** The ECB's main refinancing rate by month (the month's last value; this month's is the latest day). */
 async function ecbMainRate(from: string): Promise<Point[]> {
@@ -280,7 +338,8 @@ async function ecbMainRate(from: string): Promise<Point[]> {
       const days = byArea.get("U2") ?? [...byArea.values()][0] ?? [];
       const month = new Map<string, number>();
       for (const p of days) month.set(p.period.slice(0, 7), p.value);
-      const out = [...month].map(([period, value]) => ({ period, value })).sort((a, b) => a.period.localeCompare(b.period));
+      // The series only has the days the rate changed: fill the months in between.
+      const out = monthlySteps([...month].map(([period, value]) => ({ period, value })), from.slice(0, 7), new Date().toISOString().slice(0, 7));
       if (out.length) return out;
       fails.push(`${freq}: no rows`);
     } catch (e) {
@@ -320,10 +379,10 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   const start = since(opts.months ?? 30);
   const tail = (pts: Point[], n: number) => (opts.history ? pts : pts.slice(-n));
   const calendar = safe("Economic calendar", loadCalendar());
-  const official = officialRates();
+  const official = officialRates(start);
   const stored = safe("Stored releases", storedReleases());
   const keptP = safe("Kept figures", db.macroPoint.findMany() as Promise<KeptPoint[]>);
-  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usPpi, usUnemp, usGdp, usRate, euUnemp, euHicp, euGdp, ukUnemp, ukGdp, ca, auUnemp, auGdp, jpUnemp, jpGdp, chUnemp, chGdp, nzUnemp, auCpi, euMro, jpCpi] = await Promise.all([
+  const [rateM, rateD, cpi, unemp, unempQ, gdp, usCpi, usCore, usPce, usNfp, usRetail, usClaims, usPpi, usUnemp, usGdp, usRate, euUnemp, euHicp, euGdp, ukUnemp, ukGdp, ca, auUnemp, auGdp, jpUnemp, jpGdp, chUnemp, chGdp, nzUnemp, auCpi, euMro, jpCpi, ukCpi, chCpi, auUnempFred] = await Promise.all([
     safe("BIS policy rates", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/M.${bisAreas}/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
     safe("BIS policy rates (daily)", text(`https://stats.bis.org/api/v1/data/WS_CBPOL/D.${bisAreas}/all?lastNObservations=1&format=csv`).then(parseSdmxCsv)),
     safe("BIS CPI", text(`https://stats.bis.org/api/v1/data/WS_LONG_CPI/M.${bisAreas}.771/all?startPeriod=${start}&format=csv`).then(parseSdmxCsv)),
@@ -369,7 +428,12 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
     safe("FRED New Zealand unemployment", fred("LRHUTTTTNZQ156S", `${Number(start.slice(0, 4)) - 1}-01-01`)),
     safe("ABS monthly CPI", absMonthlyCpi(start)),
     safe("ECB main refinancing rate", ecbMainRate(`${start}-01`)),
-    safe("e-Stat Japan CPI", estatJapanCpi()),
+    safe("Japan CPI", japanCpiAny(start)),
+    // Out the morning of the release, weeks before the BIS set: UK CPI (ONS) and Swiss CPI (SNB data portal).
+    safe("ONS CPI", ons("economy/inflationandpriceindices/timeseries/d7g7/mm23", "months", start)),
+    safe("SNB CPI", text(`https://data.snb.ch/api/cube/plkopr/data/json/en?fromDate=${start}`, "application/json").then((t) => some(parseSnbCpi(JSON.parse(t))))),
+    // Only used when the ABS is down.
+    safe("FRED Australia unemployment", fred("LRHUTTTTAUM156S", `${start}-01`)),
   ]);
 
   const data = Object.fromEntries(MACRO_CCYS.map((c) => [c, {}])) as MacroData;
@@ -381,9 +445,11 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   for (const c of MACRO_CCYS) {
     const { bis, oecd } = AREAS[c];
     const bisDay = rateD?.get(bis)?.at(-1);
-    const latest = officialFirst(bisDay, banks[c]);
-    const fromBank = latest != null && latest === banks[c] && (!bisDay || latest.value !== bisDay.value || latest.period > bisDay.period);
-    put(c, "rate", withLatest(rateM?.get(bis) ?? [], latest), fromBank ? `BIS central bank policy rates · latest from the ${BANK_SOURCE[c]}` : "BIS central bank policy rates");
+    const latest = officialFirst(bisDay, banks.latest[c]);
+    const fromBank = latest != null && latest === banks.latest[c] && (!bisDay || latest.value !== bisDay.value || latest.period > bisDay.period);
+    const bisMonths = rateM?.get(bis);
+    put(c, "rate", withLatest(bisMonths ?? banks.monthly[c] ?? [], latest),
+      !bisMonths && BANK_SOURCE[c] ? BANK_SOURCE[c]! : fromBank ? `BIS central bank policy rates · latest from the ${BANK_SOURCE[c]}` : "BIS central bank policy rates");
     if (c !== "USD") put(c, "cpi", cpi?.get(bis), "BIS consumer prices");
     if (c === "USD") continue;
     put(c, "unemployment", unemp?.get(oecd) ?? unempQ?.get(oecd), "OECD labour statistics");
@@ -416,8 +482,15 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
     // Keep the BIS months before the e-Stat table starts, so the chart's history stays whole.
     const first = jpCpi[0].period;
     const merged = [...(data.JPY.cpi?.points ?? []).filter((p) => p.period < first), ...jpCpi.filter((p) => p.period >= start)];
-    put("JPY", "cpi", tail(merged, 25), "Statistics Bureau of Japan via e-Stat");
+    put("JPY", "cpi", tail(merged, 25), "Statistics Bureau of Japan");
   }
+  // The same for the UK and Switzerland, straight from their statistics.
+  const cpiFirst = (c: MacroCcy, pts: Point[] | null, source: string) => {
+    if (pts?.length && pts.at(-1)!.period >= (data[c].cpi?.points.at(-1)?.period ?? "")) put(c, "cpi", tail(pts, 25), source);
+  };
+  cpiFirst("GBP", ukCpi, "Office for National Statistics");
+  cpiFirst("CHF", chCpi, "Swiss National Bank data portal (Federal Statistical Office)");
+  prefer("AUD", "unemployment", auUnempFred?.map((p) => ({ period: p.period.slice(0, 7), value: p.value })), "OECD harmonised rate via FRED");
   prefer("JPY", "unemployment", jpUnemp?.map((p) => ({ period: p.period.slice(0, 7), value: p.value })), "OECD harmonised rate via FRED");
   prefer("JPY", "gdp", jpGdp ? tail(qoq(jpGdp), 12) : undefined, "Cabinet Office via FRED");
   prefer("CHF", "unemployment", chUnemp?.map((p) => ({ period: toQuarter(p.period), value: p.value })), "OECD harmonised rate via FRED");
@@ -443,6 +516,10 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   put("USD", "ppi", usPpi ? tail(yoy(usPpi), 25) : undefined, "BLS via FRED (final demand)");
   put("USD", "retail", usRetail ? tail(mom(usRetail), 25) : undefined, "Census Bureau via FRED");
   put("USD", "claims", usClaims ? usClaims.map((p) => ({ period: p.period, value: p.value / 1000 })) : undefined, "Department of Labor via FRED");
+
+  // Figures saved by earlier updates, for any source that is down or behind today. Before the
+  // releases below, so those chain on from the latest figure known.
+  const kept = mergeKept(data, (await keptP) ?? []);
 
   // Releases and rate decisions the official series haven't caught up with yet.
   // Stored releases from past weeks come first, so a series that lags by a few months
@@ -477,8 +554,6 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
   } catch (e) {
     errors["Rate decisions"] = e instanceof Error ? e.message : "failed";
   }
-  // Newer figures from earlier updates, for any source that is down or behind today.
-  const kept = mergeKept(data, (await keptP) ?? []);
   if (kept.length) fresh.push(...kept.map((k) => `${k} (kept)`));
 
   const sources = [
@@ -487,9 +562,9 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
     { name: "Eurostat", ok: Boolean(euUnemp || euGdp || euHicp) },
     { name: "ONS", ok: Boolean(ukUnemp || ukGdp) },
     { name: "StatCan", ok: Boolean(ca) },
-    { name: "ABS", ok: Boolean(auUnemp) },
+    { name: "ABS", ok: Boolean(auUnemp || auGdp || auCpi) },
     { name: "FRED", ok: Boolean(usCpi || usNfp) },
-    { name: "Central banks", ok: Object.keys(banks).length > 0 },
+    { name: "Central banks", ok: Object.keys(banks.monthly).length > Object.keys(RATE_CHANGES).length },
     { name: "Economic calendar", ok: Boolean(feed) },
   ];
   const failed = { ...errors };
@@ -498,27 +573,67 @@ export async function macroData(opts: { months?: number; history?: boolean } = {
 }
 
 const DECISIONS_KEY = "macro-rate-decisions";
-let lastKeep = 0;
-/**
- * For the cron: refresh the Macro page figures about once an hour and keep the latest of each
- * series, so the page moves forward on its own (calendar releases, national offices) and
- * never falls back to older numbers when a source is down.
- */
-export async function keepMacro(): Promise<{ ran: boolean; series?: number; kept?: number; failed?: string[] }> {
-  if (Date.now() - lastKeep < 55 * 60_000) return { ran: false };
-  const latest = await db.macroPoint.findFirst({ orderBy: { updatedAt: "desc" }, select: { updatedAt: true } });
-  if (latest && Date.now() - latest.updatedAt.getTime() < 55 * 60_000) { lastKeep = Date.now(); return { ran: false }; }
-  lastKeep = Date.now();
-  const { data, errors } = await macroData();
-  const rows = keptRows(data);
-  if (!rows.length) return { ran: true, series: 0, kept: 0, failed: Object.keys(errors) };
-  await db.$transaction(rows.map((r) => db.macroPoint.upsert({
-    where: { ccy_key_period: { ccy: r.ccy, key: r.key, period: r.period } },
-    create: r,
-    update: { value: r.value, source: r.source },
-  })));
-  // Only the newest few per series are needed.
-  await db.macroPoint.deleteMany({ where: { updatedAt: { lt: new Date(Date.now() - 400 * 86_400_000) } } });
-  return { ran: true, series: new Set(rows.map((r) => `${r.ccy}|${r.key}`)).size, kept: rows.length, failed: Object.keys(errors) };
+const SNAPSHOT_KEY = "macro-snapshot";
+const CLAIM_KEY = "macro-refresh";
+const REFRESH_MS = 30 * 60_000;
+
+export interface MacroSnapshot { data: MacroData; sources: { name: string; ok: boolean }[]; errors: Record<string, string>; fresh: string[]; fetchedAt: string }
+
+/** The Macro page figures as last saved by keepMacro, with any release from the calendar since then added. */
+export async function savedMacro(): Promise<MacroSnapshot | null> {
+  try {
+    const row = await db.appSetting.findUnique({ where: { key: SNAPSHOT_KEY } });
+    if (!row) return null;
+    const snap = JSON.parse(row.value) as MacroSnapshot;
+    if (!snap?.data || !MACRO_CCYS.every((c) => snap.data[c])) return null;
+    try {
+      snap.fresh = [...new Set([...snap.fresh, ...applyReleases(snap.data, await storedReleases(10))])];
+    } catch (e) {
+      console.error("macro releases failed", e);
+    }
+    return snap;
+  } catch (e) {
+    console.error("macro snapshot failed", e);
+    return null;
+  }
 }
 
+/** Is it time for keepMacro to run again? */
+export const macroIsOld = (fetchedAt: string, now = Date.now()) => !(now - Date.parse(fetchedAt) < REFRESH_MS);
+
+let lastKeep = 0;
+/**
+ * Refresh the Macro page figures about every half hour: read every source, keep about three years
+ * of each series (policy rates included), and save the whole page ready to serve. The page then
+ * opens at once, moves forward on its own, and never loses a figure because a source is down.
+ * Run by the cron, and by the page itself when the saved figures are old.
+ */
+export async function keepMacro(): Promise<{ ran: boolean; series?: number; kept?: number; failed?: string[] }> {
+  const soon = REFRESH_MS - 5 * 60_000;
+  if (Date.now() - lastKeep < soon) return { ran: false };
+  const claim = await db.appSetting.findUnique({ where: { key: CLAIM_KEY }, select: { updatedAt: true } });
+  if (claim && Date.now() - claim.updatedAt.getTime() < soon) { lastKeep = claim.updatedAt.getTime(); return { ran: false }; }
+  lastKeep = Date.now();
+  const stamp = new Date().toISOString();
+  await db.appSetting.upsert({ where: { key: CLAIM_KEY }, create: { key: CLAIM_KEY, value: stamp }, update: { value: stamp } });
+
+  const result = await macroData();
+  const rows = keptRows(result.data);
+  if (!rows.length) return { ran: true, series: 0, kept: 0, failed: Object.keys(result.errors) };
+  const value = JSON.stringify({ ...result, fetchedAt: new Date().toISOString() } satisfies MacroSnapshot);
+  await db.appSetting.upsert({ where: { key: SNAPSHOT_KEY }, create: { key: SNAPSHOT_KEY, value }, update: { value } });
+
+  // Only write what is new or revised.
+  const saved = (await db.macroPoint.findMany()) as KeptPoint[];
+  const { added, revised } = changedRows(rows, saved);
+  if (added.length) await db.macroPoint.createMany({ data: added, skipDuplicates: true });
+  if (revised.length) {
+    await db.$transaction(revised.map((r) => db.macroPoint.update({
+      where: { ccy_key_period: { ccy: r.ccy, key: r.key, period: r.period } },
+      data: { value: r.value, source: r.source },
+    })));
+  }
+  // Older than the charts on the page need.
+  await db.macroPoint.deleteMany({ where: { period: { lt: since(66) } } });
+  return { ran: true, series: new Set(rows.map((r) => `${r.ccy}|${r.key}`)).size, kept: added.length + revised.length, failed: Object.keys(result.errors) };
+}

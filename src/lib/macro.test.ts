@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANNOUNCED_RATES, applyReleases, keptRows, mergeKept, prevPeriod, releasePeriod, isoDay, officialFirst, parseDatedColumn, parseEcbRate, parseSnbPolicy, parseValet, diff, isStale, newer, nextPeriod, parseSdmxJson, toQuarter, mom, parseCsv, parseEurostat, parseFredCsv, parseFredJson, parseEstatCpi, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
+import { ANNOUNCED_RATES, RATE_CHANGES, applyReleases, changedRows, monthlySteps, parseJapanDashboard, parseRbaCashRate, parseSnbCpi, keptRows, mergeKept, prevPeriod, releasePeriod, isoDay, officialFirst, parseDatedColumn, parseEcbRate, parseSnbPolicy, parseValet, diff, isStale, newer, nextPeriod, parseSdmxJson, toQuarter, mom, parseCsv, parseEurostat, parseFredCsv, parseFredJson, parseEstatCpi, parseOns, parseSdmxCsv, parseSingleSdmxCsv, parseStatcan, periodLabel, qoq, snapshot, withLatest, yoy, type MacroData } from "./macro";
 
 describe("macro parsers", () => {
   it("parses quoted CSV fields", () => {
@@ -283,24 +283,71 @@ describe("figures kept between updates", () => {
       { ccy: "NZD", key: "gdp", period: "2026-Q2", value: 0.2, source: "OECD · latest from the economic calendar" },
       { ccy: "NZD", key: "gdp", period: "2026-Q3", value: 0.3, source: "OECD · latest from the economic calendar" },
       { ccy: "NZD", key: "gdp", period: "2025-Q4", value: 9, source: "old" }, // official has this period
-      { ccy: "AUD", key: "cpi", period: "2026-09", value: 4.3, source: "ABS" }, // older
-      { ccy: "NZD", key: "rate", period: "2026-12", value: 3, source: "x" }, // rates aren't kept
+      { ccy: "AUD", key: "cpi", period: "2026-09", value: 4.3, source: "ABS" }, // fills the history
+      { ccy: "AUD", key: "cpi", period: "2026-Q3", value: 4.1, source: "old" }, // quarterly doesn't mix with monthly
+      { ccy: "NZD", key: "rate", period: "2026-12", value: 3, source: "BIS" }, // rates are kept too
       { ccy: "CHF", key: "unemployment", period: "2026-Q3", value: 2.9, source: "FRED" }, // source down today
     ]);
-    expect(changed).toEqual(["NZD gdp", "CHF unemployment"]);
+    expect(changed).toEqual(["NZD gdp", "NZD rate", "CHF unemployment"]);
     expect(d.NZD.gdp!.points.map((p) => p.value)).toEqual([0.25, 0.2, 0.3]);
     expect(d.NZD.gdp!.source).toContain("kept from the last update");
-    expect(d.AUD.cpi!.points.length).toBe(1);
-    expect(d.NZD.rate).toBe(undefined);
+    expect(d.AUD.cpi!.points).toEqual([{ period: "2026-09", value: 4.3 }, { period: "2026-10", value: 4.9 }]);
+    expect(d.AUD.cpi!.source).toBe("ABS");
+    expect(d.NZD.rate!.points).toEqual([{ period: "2026-12", value: 3 }]);
     expect(d.CHF.unemployment!.points).toEqual([{ period: "2026-Q3", value: 2.9 }]);
   });
-  it("keeps the last few figures of each series except rates", () => {
+  it("keeps the last figures of every series, rates included", () => {
     const d = empty();
     d.CAD.cpi = { key: "cpi", source: "StatCan · kept from the last update", points: [1, 2, 3, 4].map((v, i) => ({ period: `2026-0${i + 1}`, value: v })) };
     d.CAD.rate = { key: "rate", source: "BIS", points: [{ period: "2026-12", value: 2.75 }] };
-    const rows = keptRows(d);
-    expect(rows.map((r) => r.period)).toEqual(["2026-02", "2026-03", "2026-04"]);
-    expect(rows[0].source).toBe("StatCan");
+    const rows = keptRows(d, 3);
+    expect(rows.filter((r) => r.key === "cpi").map((r) => r.period)).toEqual(["2026-02", "2026-03", "2026-04"]);
+    expect(rows.find((r) => r.key === "cpi")!.source).toBe("StatCan");
+    expect(rows.find((r) => r.key === "rate")!.value).toBe(2.75);
+    // Only new or revised figures are written.
+    const { added, revised } = changedRows(rows, [{ ...rows[0] }, { ...rows[1], value: 9 }]);
+    expect(added.length).toBe(rows.length - 2);
+    expect(revised).toEqual([rows[1]]);
+  });
+  it("adds a rate decision from the calendar on top of a kept rate", () => {
+    const d = empty();
+    mergeKept(d, [{ ccy: "JPY", key: "rate", period: "2026-12", value: 1.5, source: "BIS" }]);
+    const fresh = applyReleases(d, [{ id: "j", title: "BOJ Policy Rate", currency: "JPY", time: "2027-01-22T03:00:00Z", previous: "1.50%", actual: "1.75%" }] as never, Date.parse("2027-01-23T00:00:00Z"));
+    expect(fresh).toEqual(["JPY rate"]);
+    expect(d.JPY.rate!.points.at(-1)).toEqual({ period: "2027-01", value: 1.75 });
+  });
+});
+
+describe("sources that don't depend on the BIS", () => {
+  it("reads the RBA's cash rate decisions", () => {
+    const html = `<table><thead><tr><th>Effective Date</th><th>Change<br>% points</th><th>Cash rate target<br>%</th><th>Related Documents</th></tr></thead><tbody>
+      <tr><th scope="row">9 Dec 2026</th><td>0.00</td><td>4.85</td><td><a href="/x">Statement</a></td></tr>
+      <tr class="a"><th scope="row">4 Nov 2026</th><td>+0.25</td><td>4.85</td><td></td></tr>
+      <tr><th scope="row">30 Sep 2026</th><td>+0.25</td><td>4.60</td><td></td></tr>
+      <tr><th scope="row">23 Jan 1990</th><td>-0.50 to -1.00</td><td>17.00 to 17.50</td><td></td></tr></tbody></table>`;
+    const pts = parseRbaCashRate(html);
+    expect(pts).toEqual([{ period: "2026-09-30", value: 4.6 }, { period: "2026-11-04", value: 4.85 }, { period: "2026-12-09", value: 4.85 }]);
+    expect(monthlySteps(pts, "2026-08", "2026-12").map((p) => p.value)).toEqual([4.6, 4.6, 4.85, 4.85]);
+    expect(parseRbaCashRate("<html></html>")).toEqual([]);
+  });
+  it("fills the months between rate changes", () => {
+    const jpy = monthlySteps(RATE_CHANGES.JPY!, "2026-05", "2026-12");
+    expect(jpy.map((p) => p.value)).toEqual([0.75, 1, 1, 1, 1.25, 1.25, 1.25, 1.5]);
+    for (const c of ["JPY", "NZD"] as const) expect(RATE_CHANGES[c]!.at(-1)!.value).toBe(ANNOUNCED_RATES[c]!.value);
+  });
+  it("reads Swiss CPI from the SNB data portal", () => {
+    const json = { timeseries: [
+      { metadata: { key: "PLKOPR@SNB.PLKOPR{LD2010100}" }, values: [{ date: "2026-11", value: 108 }] },
+      { metadata: { key: "PLKOPR@SNB.PLKOPR{VVP}" }, values: [{ date: "2026-10", value: 1.4561 }, { date: "2026-11", value: 1.3975 }] },
+    ] };
+    expect(parseSnbCpi(json)).toEqual([{ period: "2026-10", value: 1.46 }, { period: "2026-11", value: 1.4 }]);
+    expect(parseSnbCpi(null)).toEqual([]);
+  });
+  it("reads Japan's CPI from the Statistics Dashboard, the newer base first", () => {
+    const v = (indicator: string, time: string, value: string) => ({ VALUE: { "@indicator": indicator, "@time": time, $: value } });
+    const json = { GET_STATS: { STATISTICAL_DATA: { DATA_INF: { DATA_OBJ: [v("old", "20261100", "2.6"), v("old", "20260100", "1.9"), v("new", "20261100", "2.5"), v("new", "2026CY00", "2"), v("new", "20261000", "-")] } } } };
+    expect(parseJapanDashboard(json, ["new", "old"])).toEqual([{ period: "2026-01", value: 1.9 }, { period: "2026-11", value: 2.5 }]);
+    expect(parseJapanDashboard({}, ["new"])).toEqual([]);
   });
 });
 
