@@ -59,3 +59,14 @@ export function isPremium(user: PlanUser, adminEmails?: string): boolean {
 export function planForStatus(status: string | null | undefined): "premium" | "free" {
   return ACTIVE.has(status ?? "") ? "premium" : "free";
 }
+
+/**
+ * May this person start a subscription? Not when they already pay, have a gift or are the owner;
+ * yes on the free trial (it counts as Premium, but it's exactly when we want them to subscribe).
+ */
+export function canSubscribe(user: PlanUser, adminEmails?: string): boolean {
+  if (isAdmin(user.email, adminEmails)) return false;
+  if (user.plan === "premium" && ACTIVE.has(user.subscriptionStatus ?? "")) return false;
+  if (grantActive(user.grant) && user.grant?.kind !== "trial") return false;
+  return true;
+}

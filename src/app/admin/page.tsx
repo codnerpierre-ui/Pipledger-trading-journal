@@ -9,6 +9,7 @@ import { isAdmin, isPremium } from "@/lib/plan";
 import { daysLeft, grantActive, isTrial } from "@/lib/grants";
 import { extendGrant, revokeGrant } from "./actions";
 import { GrantForm } from "./grant-form";
+import { BUCKETS, ago, bucketOf, latest, tally, type Bucket } from "@/lib/conversion";
 import "@/components/dashboard/dashboard.css";
 
 export const metadata: Metadata = { title: "Admin · PipLedger", robots: { index: false } };
@@ -65,12 +66,54 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Record<str
     return { label: "Free", cls: "is-free" };
   };
 
+  // Why sign-ups haven't paid: every account that doesn't pay and has no gift, in one bucket.
+  const report = await conversion(now, byEmail);
+
   return (
     <div className="pl-admin">
       <section className="pl-admin-tiles">
         <div className="pl-card"><em><T>Users</T></em><b>{totalUsers}</b><span>+{newUsers} <T>this week</T></span></div>
         <div className="pl-card"><em><T>Paying</T></em><b className="pl-up">{paying}</b><span><T>{"Stripe"}</T></span></div>
         <div className="pl-card"><em><T>Gifted Premium</T></em><b className="pl-admin-gift">{active.length}</b><span>{expired.length} <T>expired</T></span></div>
+      </section>
+
+      <section className="pl-card" id="why">
+        <div className="pl-card-head"><div className="pl-card-title"><T>{"Why they haven't paid"}</T></div><span className="pl-perf-meta">{report.rows.length} <T>{"not paying"}</T></span></div>
+        <p className="pl-admin-help"><T>{"Every account that doesn't pay and has no gift. Price-page visits and checkout steps are recorded from today, so older accounts show only their visits and trades."}</T></p>
+        <div className="pl-why-tiles">
+          {report.tally.filter((t) => t.n > 0).map((t) => {
+            const b = BUCKETS.find((x) => x.id === t.id)!;
+            return (
+              <a key={t.id} href={`#why-${t.id}`} className={`pl-why-tile is-${t.id}`}>
+                <b>{t.n}</b><span><T>{b.label}</T></span><small><T>{b.hint}</T></small>
+              </a>
+            );
+          })}
+        </div>
+        <div className="pl-admin-table-wrap">
+          <table className="pl-admin-table pl-why-table">
+            <thead><tr><th><T>User</T></th><th><T>{"Why"}</T></th><th><T>Joined</T></th><th><T>{"Trial"}</T></th><th><T>{"Last seen"}</T></th><th><T>Trades</T></th><th><T>{"Toward paying"}</T></th></tr></thead>
+            <tbody>
+              {report.rows.map((r) => (
+                <tr key={r.id} id={`why-${r.bucket}`}>
+                  <td><b>{r.name ?? r.email}</b>{r.name && <small>{r.email}</small>}</td>
+                  <td><span className={`pl-admin-badge pl-why-badge is-${r.bucket}`}><T>{BUCKETS.find((b) => b.id === r.bucket)!.label}</T></span></td>
+                  <td>{day(r.createdAt)}</td>
+                  <td>{r.trialEnds ? (r.trialEnds > now ? <><T>{"ends"}</T> {day(r.trialEnds)}</> : <><T>{"ended"}</T> {day(r.trialEnds)}</>) : "—"}{r.trialNotice === "unseen" && <small><T>{"Didn't see the trial-ended notice"}</T></small>}</td>
+                  <td><T>{ago(r.lastActive, now)}</T>{!r.push && <small><T>{"No push notifications"}</T></small>}</td>
+                  <td>{r.trades}{r.backtests > 0 && <small>{r.backtests} <T>{"backtests"}</T></small>}</td>
+                  <td className="pl-why-steps">
+                    {r.pricing > 0 && <span>👁 {r.pricing}× <T>{"pricing"}</T></span>}
+                    {r.starts > 0 && <span>→ {r.starts}× <T>{"checkout"}</T></span>}
+                    {r.cancels > 0 && <span>↩ {r.cancels}× <T>{"cancelled"}</T></span>}
+                    {r.fails > 0 && <span className="pl-down" title={r.lastFail ?? ""}>✕ {r.fails}× <T>{"failed"}</T>{r.lastFail && <small>{r.lastFail}</small>}</span>}
+                    {r.pricing + r.starts + r.cancels + r.fails === 0 && "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       <section className="pl-card" id="give">
@@ -153,4 +196,62 @@ async function AdminContent({ searchParams }: { searchParams: Promise<Record<str
       </section>
     </div>
   );
+}
+
+type GrantRow = { email: string; expiresAt: Date | null; kind: string };
+
+/** Facts behind "why they haven't paid", read in a few grouped queries. */
+async function conversion(now: Date, byEmail: Map<string, GrantRow>) {
+  const users = await db.user.findMany({
+    where: { NOT: [{ plan: "premium", subscriptionStatus: { in: ["active", "trialing", "past_due"] } }] },
+    orderBy: { createdAt: "desc" },
+    take: 300,
+    select: { id: true, email: true, name: true, createdAt: true, lastSeenAt: true },
+  });
+  const candidates = users.filter((u) => {
+    if (isAdmin(u.email)) return false;
+    const g = byEmail.get(u.email.toLowerCase());
+    return !(g && g.kind !== "trial" && grantActive(g, now)); // gifts aren't asked to pay
+  });
+  const ids = candidates.map((u) => u.id);
+  const [sessions, trades, backtests, entries, pushes, notices, events] = await Promise.all([
+    db.session.groupBy({ by: ["userId"], where: { userId: { in: ids } }, _max: { createdAt: true } }),
+    db.trade.groupBy({ by: ["userId"], where: { userId: { in: ids } }, _count: { _all: true }, _max: { createdAt: true } }),
+    db.backtestSession.groupBy({ by: ["userId"], where: { userId: { in: ids } }, _count: { _all: true }, _max: { updatedAt: true } }),
+    db.journalEntry.groupBy({ by: ["userId"], where: { userId: { in: ids } }, _max: { updatedAt: true } }),
+    db.pushSubscription.groupBy({ by: ["userId"], where: { userId: { in: ids } }, _count: { _all: true } }),
+    db.notice.findMany({ where: { userId: { in: ids }, key: { startsWith: "trial-ended:" } }, select: { userId: true, seenAt: true } }),
+    db.checkoutEvent.findMany({ where: { userId: { in: ids } }, select: { userId: true, kind: true, detail: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
+  ]);
+  const by = <T extends { userId: string }>(rows: T[]) => new Map(rows.map((r) => [r.userId, r]));
+  const sMap = by(sessions), tMap = by(trades), bMap = by(backtests), eMap = by(entries), pMap = by(pushes), nMap = by(notices);
+  const rows = candidates.map((u) => {
+    const g = byEmail.get(u.email.toLowerCase());
+    const trialEnds = g && g.kind === "trial" ? g.expiresAt : null;
+    const ev = events.filter((e) => e.userId === u.id);
+    const after = (e: { createdAt: Date }) => !trialEnds || e.createdAt >= trialEnds;
+    const t = tMap.get(u.id), b = bMap.get(u.id);
+    const lastActive = latest(u.lastSeenAt, sMap.get(u.id)?._max.createdAt, t?._max.createdAt, b?._max.updatedAt, eMap.get(u.id)?._max.updatedAt);
+    const facts = {
+      createdAt: u.createdAt, lastActive, trialEnds,
+      trades: t?._count._all ?? 0,
+      pricingViews: ev.filter((e) => e.kind === "pricing" && after(e)).length,
+      starts: ev.filter((e) => e.kind === "start").length,
+      cancels: ev.filter((e) => e.kind === "cancel").length,
+      fails: ev.filter((e) => e.kind === "fail").length,
+      paid: ev.filter((e) => e.kind === "paid").length,
+    };
+    const n = nMap.get(u.id);
+    return {
+      id: u.id, email: u.email, name: u.name, createdAt: u.createdAt, trialEnds, lastActive,
+      trades: facts.trades, backtests: b?._count._all ?? 0, push: (pMap.get(u.id)?._count._all ?? 0) > 0,
+      pricing: ev.filter((e) => e.kind === "pricing").length, starts: facts.starts, cancels: facts.cancels, fails: facts.fails,
+      lastFail: ev.filter((e) => e.kind === "fail").at(-1)?.detail ?? null,
+      trialNotice: !n ? (trialEnds && trialEnds <= now ? "none" : null) : n.seenAt ? "seen" : "unseen",
+      bucket: bucketOf(facts, now) as Bucket,
+    };
+  });
+  const order = BUCKETS.map((b) => b.id);
+  rows.sort((a, b) => order.indexOf(a.bucket) - order.indexOf(b.bucket) || b.createdAt.getTime() - a.createdAt.getTime());
+  return { rows, tally: tally(rows.map((r) => r.bucket)) };
 }

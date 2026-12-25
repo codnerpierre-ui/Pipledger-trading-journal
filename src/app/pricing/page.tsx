@@ -10,6 +10,7 @@ import { PricingCards } from "@/components/pricing-cards";
 import { paypalConfigured, paypalPrice } from "@/lib/paypal";
 import { PaypalButton } from "@/components/paypal-button";
 import { openBillingPortal, startCheckout } from "./actions";
+import { logCheckout } from "@/lib/checkout-events";
 import "@/components/dashboard/dashboard.css";
 
 export const metadata: Metadata = { title: "Pricing · PipLedger" };
@@ -51,6 +52,11 @@ async function Plans({ searchParams }: { searchParams: Promise<Record<string, st
   const paypal = paypalConfigured();
   const price = stripePrice ?? paypalPrice();
   const premium = user ? isPremium(user) : false;
+  // For the owner's "why haven't they paid" report.
+  if (user && !isAdmin(user.email)) {
+    if (params.checkout === "cancelled") await logCheckout(user.id, "cancel");
+    else if (!premium || isTrial(user.grant)) await logCheckout(user.id, "pricing");
+  }
   const banner =
     params.locked ? BANNERS.locked : params.checkout === "cancelled" ? BANNERS.cancelled : typeof params.error === "string" && BANNERS[params.error] ? BANNERS[params.error] : null;
 
