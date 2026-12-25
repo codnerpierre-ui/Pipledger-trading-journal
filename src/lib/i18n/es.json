@@ -2517,5 +2517,16 @@
  "Hollow candles": "Velas huecas",
  "Area": "Área",
  "Baseline": "Línea base",
- "Tap ★ to keep a chart type on the bar": "Toca ★ para dejar un tipo en la barra"
+ "Tap ★ to keep a chart type on the bar": "Toca ★ para dejar un tipo en la barra",
+ "Search": "Buscar",
+ "No results": "Sin resultados",
+ "Suggestions": "Sugerencias",
+ "Previous year": "Año anterior",
+ "Next year": "Año siguiente",
+ "Hour": "Hora",
+ "Minute": "Minuto",
+ "Hue": "Tono",
+ "Colour code": "Código de color",
+ "Send order": "Enviar orden",
+ "Go back": "Volver"
 }

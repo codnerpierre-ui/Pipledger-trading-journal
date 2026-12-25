@@ -7,6 +7,7 @@ import { DEFAULT_STUDIES, atr, bollinger, cleanStudies, ema, heikinAshi, macd, r
 import { niceTicks } from "./dashboard/charts";
 import { useSize } from "./dashboard/ui";
 import { useT, T } from "./prefs";
+import { askText } from "@/lib/popups";
 
 /** "Oct 9 21:00" (or "Oct 9, 2025" on daily charts), in UTC unless a time zone is given. Daily bars are UTC days. */
 export function when(t: number, tf: BtTimeframe, withYear = false, timeZone = "UTC", hour12 = false) {
@@ -340,8 +341,8 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings: a
     };
   };
 
-  const editNote = (d?: Drawing) => {
-    const text = window.prompt(tr("Note text"), d?.text ?? "");
+  const editNote = async (d?: Drawing) => {
+    const text = await askText(tr("Note text"), d?.text ?? "");
     if (text == null) return null;
     return text.trim().slice(0, 120);
   };
@@ -473,8 +474,8 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings: a
     if (d?.kind === "note") {
       const a = ptAt(d.x0, d.y0);
       // Let the pointer finish before the dialog opens.
-      setTimeout(() => {
-        const text = editNote();
+      setTimeout(async () => {
+        const text = await editNote();
         if (text) finish({ id: newId(), type: "text", a, text, color });
         else setTool("cursor");
       }, 0);
@@ -728,7 +729,7 @@ export function ReplayChart({ candles, ci, trades, inst, tf, startT, drawings: a
         <span className="pl-rc-sep" />
         {sel?.type === "text" && (
           <button type="button" title={tr("Edit note")} aria-label={tr("Edit note")}
-            onClick={() => { const text = editNote(sel); if (text) setDrawings((ds) => ds.map((d) => (d.id === sel.id ? { ...d, text } : d))); }}>
+            onClick={async () => { const text = await editNote(sel); if (text) setDrawings((ds) => ds.map((d) => (d.id === sel.id ? { ...d, text } : d))); }}>
             {ic(<><path d="M4 16l1-4 8-8 3 3-8 8z" /><path d="M11.5 5.5l3 3" /></>)}
           </button>
         )}

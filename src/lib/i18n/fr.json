@@ -2517,5 +2517,16 @@
  "Hollow candles": "Bougies creuses",
  "Area": "Aire",
  "Baseline": "Ligne de base",
- "Tap ★ to keep a chart type on the bar": "Touchez ★ pour garder un type sur la barre"
+ "Tap ★ to keep a chart type on the bar": "Touchez ★ pour garder un type sur la barre",
+ "Search": "Rechercher",
+ "No results": "Aucun résultat",
+ "Suggestions": "Suggestions",
+ "Previous year": "Année précédente",
+ "Next year": "Année suivante",
+ "Hour": "Heure",
+ "Minute": "Minute",
+ "Hue": "Teinte",
+ "Colour code": "Code couleur",
+ "Send order": "Envoyer l'ordre",
+ "Go back": "Revenir"
 }

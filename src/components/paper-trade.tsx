@@ -11,6 +11,7 @@ import { Portal } from "./portal";
 import { BrokerDialog } from "./broker-connect";
 import { instrument } from "@/lib/instruments";
 import type { BrokerTrade } from "./broker-trade";
+import { askConfirm } from "@/lib/popups";
 
 export interface PaperAccountLite { id: string; name: string; startBalance: number; balance: number }
 export interface PaperState {
@@ -210,7 +211,7 @@ export function PaperTradePanel({ paper, broker = null, mode = "paper", onMode, 
       // Real money: say exactly what will be sent, and ask.
       const what = `${kindLabel(side, eff)} ${lots.toFixed(2)} ${tr("lots")} ${inst.id}${type === "market" ? ` ${tr("at market")}` : ` @ ${at != null ? fmt(at) : "—"}`}`;
       const levels = `${tr("Stop")} ${sl != null ? fmt(sl) : "—"} · ${tr("Target")} ${tp != null ? fmt(tp) : "—"}`;
-      if (!window.confirm(`${tr(binfo.account.live ? "REAL MONEY order" : "Order on your broker's demo account")}\n${binfo.account.label}\n\n${what}\n${levels}\n\n${tr("Send this order?")}`)) return;
+      if (!(await askConfirm(`${tr(binfo.account.live ? "REAL MONEY order" : "Order on your broker's demo account")}\n${binfo.account.label}\n\n${what}\n${levels}\n\n${tr("Send this order?")}`, { ok: "Send order", danger: binfo.account.live }))) return;
     }
     const e = await act({ action: "order", symbol: inst.id, side, type: eff, lots, price: type === "market" ? undefined : at, sl, tp, ...(isBroker ? { ref: price, real: true } : {}) });
     if (e) flash(false, tr(e));
@@ -271,13 +272,13 @@ export function PaperTradePanel({ paper, broker = null, mode = "paper", onMode, 
                 <button type="button" role="menuitem" onClick={() => { setDialog("rename"); setMenu(false); }}><T>{"Rename account"}</T></button>
                 <button type="button" role="menuitem" onClick={async () => {
                   setMenu(false);
-                  if (!window.confirm(tr("Reset this practice account? Its positions and history are removed and the balance goes back to the start."))) return;
+                  if (!(await askConfirm(tr("Reset this practice account? Its positions and history are removed and the balance goes back to the start."), { ok: "Reset account", danger: true }))) return;
                   const e = await act({ action: "reset" });
                   flash(!e, e ? tr(e) : tr("Account reset."));
                 }}><T>{"Reset account"}</T></button>
                 <button type="button" role="menuitem" className="is-danger" disabled={(data?.accounts.length ?? 0) <= 1} onClick={async () => {
                   setMenu(false);
-                  if (!window.confirm(tr("Delete this practice account and its history?"))) return;
+                  if (!(await askConfirm(tr("Delete this practice account and its history?"), { ok: "Delete account", danger: true }))) return;
                   const e = await act({ action: "delete" });
                   if (e) flash(false, tr(e));
                 }}><T>{"Delete account"}</T></button>
@@ -461,7 +462,7 @@ export function PaperTradePanel({ paper, broker = null, mode = "paper", onMode, 
                       <small>{when(p.openedAt ?? p.createdAt)}</small>
                       {p.status === "open"
                         ? <button type="button" className="pl-pt-close" disabled={busy} onClick={async () => {
-                          if (isBroker && !window.confirm(`${tr("Close this position on your broker account?")}\n${p.symbol} ${p.lots.toFixed(2)} ${tr("lots")}`)) return;
+                          if (isBroker && !(await askConfirm(`${tr("Close this position on your broker account?")}\n${p.symbol} ${p.lots.toFixed(2)} ${tr("lots")}`, { ok: "Close position", danger: true }))) return;
                           const e = await act({ action: "close", id: p.id }); flash(!e, e ? tr(e) : tr("Position closed."));
                         }}><T>{"Close position"}</T></button>
                         : <button type="button" className="pl-pt-close" disabled={busy} onClick={async () => { const e = await act({ action: "cancel", id: p.id }); flash(!e, e ? tr(e) : tr("Order cancelled.")); }}><T>{"Cancel order"}</T></button>}

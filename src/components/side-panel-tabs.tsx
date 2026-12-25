@@ -14,6 +14,7 @@ import { MarketIcon } from "./chart-pickers";
 import { when } from "./replay-chart";
 import { TOOL_LABEL } from "./replay-chart-tv";
 import { T, useT } from "./prefs";
+import { askConfirm } from "@/lib/popups";
 
 /* ── Object tree ─────────────────────────────────────────────────────── */
 
@@ -36,7 +37,7 @@ export function ObjectTreeTab({ drawings, setDrawings }: { drawings: Drawing[]; 
         <span>{drawings.length} {tr(drawings.length === 1 ? "drawing" : "drawings")}</span>
         {drawings.length > 0 && <>
           <button type="button" onClick={() => setDrawings((ds) => ds.map((d) => ({ ...d, hidden: allHidden ? undefined : true })))}><T>{allHidden ? "Show all" : "Hide all"}</T></button>
-          <button type="button" className="is-danger" onClick={() => { if (window.confirm(tr("Delete every drawing on this chart?"))) setDrawings([]); }}><T>{"Delete all"}</T></button>
+          <button type="button" className="is-danger" onClick={() => { void askConfirm(tr("Delete every drawing on this chart?"), { ok: "Delete all", danger: true }).then((ok) => { if (ok) setDrawings([]); }); }}><T>{"Delete all"}</T></button>
         </>}
       </div>
       <div className="pl-wp-list">
