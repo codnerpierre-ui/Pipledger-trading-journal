@@ -214,40 +214,55 @@ async function conversion(now: Date, byEmail: Map<string, GrantRow>) {
     return !(g && g.kind !== "trial" && grantActive(g, now)); // gifts aren't asked to pay
   });
   const ids = candidates.map((u) => u.id);
+  const where = { userId: { in: ids } };
   const [sessions, trades, backtests, entries, pushes, notices, events] = await Promise.all([
-    db.session.groupBy({ by: ["userId"], where: { userId: { in: ids } }, _max: { createdAt: true } }),
-    db.trade.groupBy({ by: ["userId"], where: { userId: { in: ids } }, _count: { _all: true }, _max: { createdAt: true } }),
-    db.backtestSession.groupBy({ by: ["userId"], where: { userId: { in: ids } }, _count: { _all: true }, _max: { updatedAt: true } }),
-    db.journalEntry.groupBy({ by: ["userId"], where: { userId: { in: ids } }, _max: { updatedAt: true } }),
-    db.pushSubscription.groupBy({ by: ["userId"], where: { userId: { in: ids } }, _count: { _all: true } }),
+    db.session.findMany({ where, select: { userId: true, createdAt: true } }),
+    db.trade.findMany({ where, select: { userId: true, createdAt: true } }),
+    db.backtestSession.findMany({ where, select: { userId: true, updatedAt: true } }),
+    db.journalEntry.findMany({ where, select: { userId: true, updatedAt: true } }),
+    db.pushSubscription.findMany({ where, select: { userId: true } }),
     db.notice.findMany({ where: { userId: { in: ids }, key: { startsWith: "trial-ended:" } }, select: { userId: true, seenAt: true } }),
-    db.checkoutEvent.findMany({ where: { userId: { in: ids } }, select: { userId: true, kind: true, detail: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
+    db.checkoutEvent.findMany({ where, select: { userId: true, kind: true, detail: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
   ]);
-  const by = <T extends { userId: string }>(rows: T[]) => new Map(rows.map((r) => [r.userId, r]));
-  const sMap = by(sessions), tMap = by(trades), bMap = by(backtests), eMap = by(entries), pMap = by(pushes), nMap = by(notices);
+  // Per account: how many rows, and the latest date among them.
+  const stat = (rows: { userId: string; at: Date }[]) => {
+    const m = new Map<string, { n: number; last: Date }>();
+    for (const r of rows) {
+      const cur = m.get(r.userId);
+      if (!cur) m.set(r.userId, { n: 1, last: r.at });
+      else { cur.n++; if (r.at > cur.last) cur.last = r.at; }
+    }
+    return m;
+  };
+  const sMap = stat(sessions.map((r) => ({ userId: r.userId, at: r.createdAt })));
+  const tMap = stat(trades.map((r) => ({ userId: r.userId, at: r.createdAt })));
+  const bMap = stat(backtests.map((r) => ({ userId: r.userId, at: r.updatedAt })));
+  const eMap = stat(entries.map((r) => ({ userId: r.userId, at: r.updatedAt })));
+  const pushSet = new Set(pushes.map((r) => r.userId));
+  const nMap = new Map(notices.map((r) => [r.userId, r.seenAt] as const));
   const rows = candidates.map((u) => {
     const g = byEmail.get(u.email.toLowerCase());
     const trialEnds = g && g.kind === "trial" ? g.expiresAt : null;
     const ev = events.filter((e) => e.userId === u.id);
     const after = (e: { createdAt: Date }) => !trialEnds || e.createdAt >= trialEnds;
     const t = tMap.get(u.id), b = bMap.get(u.id);
-    const lastActive = latest(u.lastSeenAt, sMap.get(u.id)?._max.createdAt, t?._max.createdAt, b?._max.updatedAt, eMap.get(u.id)?._max.updatedAt);
+    const lastActive = latest(u.lastSeenAt, sMap.get(u.id)?.last, t?.last, b?.last, eMap.get(u.id)?.last);
     const facts = {
       createdAt: u.createdAt, lastActive, trialEnds,
-      trades: t?._count._all ?? 0,
+      trades: t?.n ?? 0,
       pricingViews: ev.filter((e) => e.kind === "pricing" && after(e)).length,
       starts: ev.filter((e) => e.kind === "start").length,
       cancels: ev.filter((e) => e.kind === "cancel").length,
       fails: ev.filter((e) => e.kind === "fail").length,
       paid: ev.filter((e) => e.kind === "paid").length,
     };
-    const n = nMap.get(u.id);
+    const seen = nMap.get(u.id);
     return {
       id: u.id, email: u.email, name: u.name, createdAt: u.createdAt, trialEnds, lastActive,
-      trades: facts.trades, backtests: b?._count._all ?? 0, push: (pMap.get(u.id)?._count._all ?? 0) > 0,
+      trades: facts.trades, backtests: b?.n ?? 0, push: pushSet.has(u.id),
       pricing: ev.filter((e) => e.kind === "pricing").length, starts: facts.starts, cancels: facts.cancels, fails: facts.fails,
       lastFail: ev.filter((e) => e.kind === "fail").at(-1)?.detail ?? null,
-      trialNotice: !n ? (trialEnds && trialEnds <= now ? "none" : null) : n.seenAt ? "seen" : "unseen",
+      trialNotice: seen === undefined ? (trialEnds && trialEnds <= now ? "none" : null) : seen ? "seen" : "unseen",
       bucket: bucketOf(facts, now) as Bucket,
     };
   });
