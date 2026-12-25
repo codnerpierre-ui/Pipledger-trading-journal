@@ -102,6 +102,7 @@ model User {
   cancelAtPeriodEnd    Boolean   @default(false)
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
+  lastSeenAt           DateTime? // last visit, written at most once an hour
 
   sessions    Session[]
   trades      Trade[]
@@ -115,6 +116,7 @@ model User {
   entries     JournalEntry[]
   paper       PaperAccount[]
   brokers     BrokerConnection[]
+  checkouts   CheckoutEvent[]
 }
 
 // A signed-in browser. The id is a SHA-256 hash of the cookie token.
@@ -382,4 +384,18 @@ model CalendarEvent {
   createdAt DateTime @default(now())
 
   @@index([time])
+}
+
+// Steps toward paying, for the owner's "why haven't they paid" report:
+// kind = "pricing" (opened the price page), "start", "cancel", "fail", "paid".
+model CheckoutEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  provider  String? // "paypal" | "stripe"
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

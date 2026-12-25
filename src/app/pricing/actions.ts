@@ -6,8 +6,9 @@ import { requireUser } from "@/lib/auth";
 import { ensureCustomer } from "@/lib/billing";
 import { stripe, stripeConfigured } from "@/lib/stripe";
 import { paypalConfigured } from "@/lib/paypal";
-import { isPremium } from "@/lib/plan";
+import { canSubscribe } from "@/lib/plan";
 import { cancelSubscription, createSubscription, syncPaypal } from "@/lib/paypal-billing";
+import { logCheckout } from "@/lib/checkout-events";
 
 async function origin() {
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, "");
@@ -20,7 +21,8 @@ async function origin() {
 /** Send the user to Stripe Checkout for the Premium subscription. */
 export async function startCheckout(): Promise<void> {
   const user = await requireUser("/pricing");
-  if (!stripeConfigured()) redirect("/pricing?error=billing-not-configured");
+  if (!stripeConfigured()) { await logCheckout(user.id, "fail", "stripe", "card payments not set up"); redirect("/pricing?error=billing-not-configured"); }
+  await logCheckout(user.id, "start", "stripe");
   const base = await origin();
   const customer = await ensureCustomer(user);
   const session = await stripe<{ url: string }>("/checkout/sessions", {
@@ -51,13 +53,17 @@ export async function openBillingPortal(): Promise<void> {
 /** Send the user to PayPal to approve a monthly Premium subscription. */
 export async function startPaypalCheckout(): Promise<void> {
   const user = await requireUser("/pricing");
-  if (!paypalConfigured()) redirect("/pricing?error=paypal-not-configured");
-  if (isPremium(user)) redirect("/settings"); // never start a second subscription
+  if (!paypalConfigured()) { await logCheckout(user.id, "fail", "paypal", "PayPal not set up"); redirect("/pricing?error=paypal-not-configured"); }
+  // Never start a second subscription, but do let someone on the free trial subscribe (the trial
+  // counts as Premium, and this used to send trial users back to Settings instead of PayPal).
+  if (!canSubscribe(user)) redirect("/settings");
+  await logCheckout(user.id, "start", "paypal");
   let approve: string;
   try {
     approve = await createSubscription(user, await origin());
   } catch (e) {
     console.error(e);
+    await logCheckout(user.id, "fail", "paypal", (e as Error).message);
     redirect("/pricing?error=paypal-failed");
   }
   redirect(approve);

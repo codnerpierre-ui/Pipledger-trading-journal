@@ -3566,3 +3566,18 @@ html.light .pl-ix-zoom .pl-ix-auto.is-on { color: #1e53e5; }
 .pl-csp-item > button:first-child { all: unset; flex: 1; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; font-size: 13px; color: var(--pl-strong); }
 .pl-csp-item > button:first-child:hover { background: rgb(var(--pl-ink) / 0.07); }
 .pl-csp-item.is-on > button:first-child { color: #5eead4; background: rgba(94, 234, 212, 0.1); }
+
+/* Admin: why sign-ups haven't paid */
+.pl-why-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; margin: 10px 0 14px; }
+.pl-why-tile { display: grid; gap: 3px; padding: 12px; border-radius: 12px; border: 1px solid var(--pl-line-2); background: rgb(var(--pl-ink) / 0.03); color: inherit; text-decoration: none; }
+.pl-why-tile b { font: 700 24px var(--pl-mono); color: var(--pl-strong); }
+.pl-why-tile span { font-weight: 600; font-size: 13px; color: var(--pl-strong); }
+.pl-why-tile small { font-size: 11.5px; color: var(--pl-muted); line-height: 1.35; }
+.pl-why-tile.is-payfail { border-color: rgba(244, 63, 94, 0.55); }
+.pl-why-tile.is-payfail b, .pl-why-badge.is-payfail { color: #fb7185; }
+.pl-why-tile.is-abandoned b, .pl-why-badge.is-abandoned { color: #fbbf24; }
+.pl-why-tile.is-trial b, .pl-why-badge.is-trial { color: #5eead4; }
+.pl-why-tile.is-free b, .pl-why-badge.is-free { color: #93c5fd; }
+.pl-why-table td small { display: block; margin-top: 2px; font-size: 11px; color: var(--pl-muted); }
+.pl-why-steps { display: grid; gap: 2px; font-size: 12px; white-space: nowrap; }
+.pl-why-badge { white-space: nowrap; }

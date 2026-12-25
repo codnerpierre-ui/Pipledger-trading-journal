@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { db } from "./db";
 import { isAdmin, isPremium } from "./plan";
 import { SESSION_COOKIE, SESSION_DAYS, hashToken, newToken } from "./session-token";
+import { touchLastSeen } from "./checkout-events";
 
 /** The signed-in user for this request, or null. Memoized per request. */
 export const getUser = cache(async () => {
@@ -11,6 +12,7 @@ export const getUser = cache(async () => {
   if (!token) return null;
   const session = await db.session.findUnique({ where: { id: hashToken(token) }, include: { user: true } });
   if (!session || session.expiresAt < new Date()) return null;
+  await touchLastSeen(session.user);
   // Premium the owner gave this email, if any.
   const grant = await db.premiumGrant.findUnique({ where: { email: session.user.email.toLowerCase() }, select: { expiresAt: true, kind: true } });
   const user = await refreshPaypal(session.user);
