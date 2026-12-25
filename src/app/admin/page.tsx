@@ -235,7 +235,7 @@ async function conversion(now: Date, byEmail: Map<string, GrantRow>) {
     return m;
   };
   const sMap = stat(sessions.map((r) => ({ userId: r.userId, at: r.createdAt })));
-  const tMap = stat(trades.map((r) => ({ userId: r.userId, at: r.createdAt })));
+  const tMap = stat(trades.flatMap((r) => (r.userId ? [{ userId: r.userId, at: r.createdAt }] : []))); // Trade.userId is optional
   const bMap = stat(backtests.map((r) => ({ userId: r.userId, at: r.updatedAt })));
   const eMap = stat(entries.map((r) => ({ userId: r.userId, at: r.updatedAt })));
   const pushSet = new Set(pushes.map((r) => r.userId));
